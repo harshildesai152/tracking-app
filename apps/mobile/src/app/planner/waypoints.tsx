@@ -2,12 +2,10 @@ import { spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { Alert, StyleSheet, View } from 'react-native';
 import { Screen } from '../../components/Screen';
-import { Button, Card, Chip, IconButton, Notice, SectionTitle, T } from '../../components/ui';
+import { Button, Card, Chip, IconButton, ListRow, Notice, SectionTitle, T, ToggleRow } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { useApp } from '../../state/app';
 import { usePlanner } from '../../state/planner';
-
-const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 export default function WaypointsScreen() {
   const { colors: c } = useApp();
@@ -25,14 +23,36 @@ export default function WaypointsScreen() {
 
   return (
     <Screen
-      title="Edit stops"
+      title="Waypoints"
       right={<Chip label="Reverse" icon="swap-vert" onPress={p.reverse} />}
       footer={<Button label={p.route ? `Done (${f.distance(p.route.distance)})` : 'Done'} onPress={() => router.back()} loading={p.loading} />}
     >
+      <Card style={{ padding: 0 }}>
+        <ListRow icon="trip-origin" title="Start point" subtitle={wps[0]?.name ?? (wps[0] ? `${wps[0].lat.toFixed(5)}, ${wps[0].lon.toFixed(5)}` : 'Search for a start')} onPress={() => router.push('/search?target=start')} />
+        <ListRow
+          icon="flag"
+          title="End point"
+          subtitle={p.loop ? 'Back at the start' : wps.length > 1 ? (wps[wps.length - 1]?.name ?? 'Picked on the map') : 'Search for a destination'}
+          onPress={() => router.push('/search?target=end')}
+        />
+        <ListRow icon="add-location-alt" title="Add waypoint" subtitle="Search for a place to stop on the way" onPress={() => router.push('/search?target=via')} />
+      </Card>
+      <ToggleRow icon="loop" title="Round trip" subtitle="End where you started" value={p.loop} onChange={() => p.toggleLoop()} />
       <View style={s.row}>
-        <Chip label="Make round trip" icon="loop" onPress={p.closeLoop} />
-        <Chip label="Add a stop by search" icon="add-location-alt" onPress={() => router.push('/search?target=via')} />
         <Chip label="Add water on the way" icon="water-drop" onPress={() => router.push('/pois')} />
+        <Chip label="Undo" icon="undo" onPress={p.undo} />
+        <Chip
+          label="Delete all"
+          icon="delete-outline"
+          onPress={() =>
+            wps.length
+              ? Alert.alert('Delete all waypoints?', 'The route on the Plan tab is cleared. Saved routes are not changed.', [
+                  { text: 'Delete all', style: 'destructive', onPress: p.clear },
+                  { text: 'Cancel', style: 'cancel' },
+                ])
+              : undefined
+          }
+        />
       </View>
       {p.roundTrip ? <Notice>This is a generated loop from the start point. Stops are not used until you switch back to A to B.</Notice> : null}
       <SectionTitle>Route stops ({wps.length})</SectionTitle>
@@ -43,7 +63,7 @@ export default function WaypointsScreen() {
           <Card key={w.id} style={s.card}>
             <View style={[s.badge, { backgroundColor: i === 0 ? c.primary : i === wps.length - 1 ? c.secondary : c.surfaceContainerHigh }]}>
               <T v="labelLg" tone={i === 0 || i === wps.length - 1 ? 'onPrimary' : 'default'}>
-                {LETTERS[i] ?? i + 1}
+                {i === 0 ? 'S' : i === wps.length - 1 ? 'E' : String(i)}
               </T>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>

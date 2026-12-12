@@ -17,6 +17,7 @@ import * as Speech from 'expo-speech';
 import { getRepos } from './db';
 import { onFixes, startLocationUpdates, stopLocationUpdates } from './location';
 import { getOrsKey, providerContext } from './providers';
+import { bindRecordingNotification, ensureNotificationPermission } from './recordingNotification';
 
 export interface ActiveRoute extends NavigableRoute {
   /** Saved route id, when navigating a saved route. */
@@ -93,6 +94,10 @@ class Session {
     this.set({ voice: on });
   }
 
+  get units() {
+    return this.settings?.units ?? 'metric';
+  }
+
   get active() {
     return this.recorder !== null;
   }
@@ -113,6 +118,7 @@ class Session {
   async start(sport: Sport, route: ActiveRoute | null) {
     if (this.recorder) throw new Error('A recording is already running.');
     const repos = await getRepos();
+    await ensureNotificationPermission();
     await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
     const id = await repos.activities.start({ sport, routeId: route?.id ?? null });
     this.recorder = new ActivityRecorder(sport, fixFilterFor(sport));
@@ -308,3 +314,12 @@ class Session {
 
 export const session = new Session();
 onFixes((fixes) => session.handleFixes(fixes));
+bindRecordingNotification({
+  get snapshot() {
+    return session.snapshot;
+  },
+  subscribe: session.subscribe,
+  units: () => session.units,
+  pause: () => session.pause(),
+  resume: () => session.resume(),
+});

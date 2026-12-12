@@ -1,16 +1,19 @@
-import { type LatLng } from '@tracking/core';
-import { describeWeather, windFrom } from '@tracking/providers';
+import { haversine, type LatLng } from '@tracking/core';
+import { describeWeather, reverseGeocode, windFrom } from '@tracking/providers';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ElevationChart } from '../../components/ElevationChart';
+import { PlaceCard, type PlaceCardAction } from '../../components/PlaceCard';
+import { PlanMenu } from '../../components/PlanMenu';
 import { SurfaceBar } from '../../components/SurfaceBar';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Icon, IconButton, Notice, Pill, SectionTitle, StatRow, T } from '../../components/ui';
 import { DIFFICULTY_LABEL, useFormat } from '../../lib/format';
 import { currentPosition } from '../../lib/location';
+import { providerContext } from '../../lib/providers';
 import { activeRouteFrom, savePlanned } from '../../lib/routes';
 import { session } from '../../lib/session';
 import { SPORT_INFO, SPORT_ORDER } from '../../lib/sports';
@@ -27,6 +30,9 @@ export default function PlanScreen() {
   const [me, setMe] = useState<LatLng | null>(null);
   const [offlineReady, setOfflineReady] = useState(false);
   const [busy, setBusy] = useState<'save' | 'nav' | 'offline' | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [picked, setPicked] = useState<{ at: LatLng; name: string | null; address: string | null; loading: boolean } | null>(null);
+  const pickSeq = useRef(0);
   const weatherAt = p.waypoints[0] ?? me;
   const { forecast } = useWeather(weatherAt);
 
@@ -52,6 +58,70 @@ export default function PlanScreen() {
     if (!at) return setOfflineReady(false);
     repos.offline.regionsAt(at.lat, at.lon).then((r) => setOfflineReady(r.some((x) => x.status === 'complete')));
   }, [p.waypoints, me, repos]);
+
+  /** Tapping the map picks a place and shows its card, with the address when online services are on. */
+  const pick = (at: LatLng) => {
+    const seq = ++pickSeq.current;
+    const zone = settings.privacyZone;
+    if (zone && haversine(at, zone) <= zone.radius) {
+      setPicked({ at, name: 'Inside your privacy zone', address: null, loading: false });
+      return;
+    }
+    const online = settings.allowOnlineServices;
+    setPicked({ at, name: null, address: null, loading: online });
+    if (!online) return;
+    reverseGeocode(providerContext(), at)
+      .then((place) => {
+        if (seq !== pickSeq.current) return;
+        setPicked((cur) => (cur ? { ...cur, name: place?.name ?? null, address: place?.detail ?? null, loading: false } : cur));
+      })
+      .catch(() => {
+        if (seq === pickSeq.current) setPicked((cur) => (cur ? { ...cur, loading: false } : cur));
+      });
+  };
+
+  const pickedName = picked ? picked.name ?? `${picked.at.lat.toFixed(5)}, ${picked.at.lon.toFixed(5)}` : '';
+  const placeActions: PlaceCardAction[] = [];
+  if (picked) {
+    const at = picked.at;
+    const name = picked.name ?? undefined;
+    const done = () => setPicked(null);
+    if (!p.waypoints.length) {
+      placeActions.push({ key: 'start', label: 'Start here', icon: 'trip-origin', kind: 'tonal', onPress: () => (p.setEndpoint('start', at, name), done()) });
+      placeActions.push({
+        key: 'to',
+        label: 'Route to here',
+        icon: 'directions',
+        kind: 'primary',
+        onPress: async () => {
+          done();
+          const pos = me ?? (await currentPosition().catch(() => null));
+          if (!pos) {
+            Alert.alert('Location unavailable', 'Your location is needed to plan from where you are. This place is set as the start instead.');
+            p.setEndpoint('start', at, name);
+            return;
+          }
+          setMe(pos);
+          p.setEndpoint('start', pos, 'My location');
+          p.setEndpoint('end', at, name);
+        },
+      });
+    } else {
+      placeActions.push({
+        key: 'end',
+        label: p.waypoints.length === 1 ? 'Route to here' : 'Add to end',
+        icon: 'add-location',
+        kind: 'primary',
+        onPress: () => {
+          done();
+          if (p.loop) p.insertWaypoint(p.waypoints.length - 1, at, name);
+          else p.addWaypoint(at, name);
+        },
+      });
+      if (p.waypoints.length >= 2) placeActions.push({ key: 'along', label: 'Add along the way', icon: 'alt-route', kind: 'tonal', onPress: () => (p.addAlongTheWay(at, name), done()) });
+      placeActions.push({ key: 'start', label: 'Start here', icon: 'trip-origin', kind: 'outline', onPress: () => (p.setEndpoint('start', at, name), done()) });
+    }
+  }
 
   const route = p.route;
   const waypointsForSave = p.waypoints.map((w, i) => ({ lat: w.lat, lon: w.lon, ...(w.name ? { name: w.name } : {}), kind: i === 0 ? ('start' as const) : i === p.waypoints.length - 1 ? ('end' as const) : ('via' as const) }));
@@ -111,19 +181,76 @@ export default function PlanScreen() {
   const lines = [
     ...p.routes.map((r, i) => ({ id: `alt${i}`, points: r.coordinates, color: i === p.selected ? c.primary : c.outline, width: i === p.selected ? 5 : 4 })).sort((a) => (a.id === `alt${p.selected}` ? 1 : -1)),
   ];
-  const pins = p.waypoints.map((w, i) => ({
-    id: w.id,
-    at: w,
-    color: i === 0 ? c.primary : i === p.waypoints.length - 1 ? c.secondary : c.primary,
-    hollow: i > 0 && i < p.waypoints.length - 1,
-    size: i === 0 || i === p.waypoints.length - 1 ? 20 : 14,
-    label: `Waypoint ${i + 1}`,
-    onPress: () =>
-      Alert.alert(label(w, 'Waypoint'), undefined, [
-        { text: 'Remove', style: 'destructive', onPress: () => p.removeWaypoint(w.id) },
-        { text: 'Cancel', style: 'cancel' },
-      ]),
-  }));
+  // Start is a green dot, stops along the way are numbered 1, 2, 3, and the end is a flag.
+  // On a loop the closing stop sits on the start, so only the start is drawn there.
+  const last = p.waypoints.length - 1;
+  const pinFor = (w: (typeof p.waypoints)[number], i: number) => {
+    const isStart = i === 0;
+    const isEnd = i === last && last > 0;
+    const role = isStart ? 'Start' : isEnd ? 'End' : `Stop ${i}`;
+    return {
+      id: w.id,
+      at: w,
+      color: isEnd ? c.secondary : c.primary,
+      label: `${role}: ${label(w, 'point')}`,
+      onPress: () =>
+        Alert.alert(`${role}`, label(w, 'Waypoint'), [
+          { text: 'Remove', style: 'destructive', onPress: () => p.removeWaypoint(w.id) },
+          { text: 'Cancel', style: 'cancel' },
+        ]),
+      children: (
+        <View style={[s.pinBadge, { backgroundColor: isStart ? c.primary : isEnd ? c.secondary : c.surfaceContainerLowest, borderColor: isStart || isEnd ? '#FFFFFF' : c.primary }]}>
+          {isStart ? (
+            <Icon name="trip-origin" size={12} color={c.onPrimary} />
+          ) : isEnd ? (
+            <Icon name="flag" size={13} color={c.onSecondary} />
+          ) : (
+            <T v="labelSm" style={{ color: c.primary }}>
+              {String(i)}
+            </T>
+          )}
+        </View>
+      ),
+    };
+  };
+  const pins = [
+    ...p.waypoints.map(pinFor).filter((_, i) => !(p.loop && i === last)),
+    ...(picked
+      ? [
+          {
+            id: 'picked',
+            at: picked.at,
+            color: c.tertiary,
+            label: 'Picked place',
+            children: (
+              <View style={s.pickedPin}>
+                <Icon name="place" size={36} color={c.tertiary} />
+              </View>
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  const menuItems = [
+    { key: 'reverse', label: 'Reverse route', icon: 'swap-vert' as const, onPress: p.reverse, disabled: p.waypoints.length < 2 },
+    { key: 'loop', label: 'Round trip', icon: 'loop' as const, onPress: p.toggleLoop, disabled: p.waypoints.length < 2 && !p.loop, checked: p.loop },
+    { key: 'list', label: 'See waypoints list', icon: 'format-list-numbered' as const, onPress: () => router.push('/planner/waypoints') },
+    { key: 'undo', label: 'Undo', icon: 'undo' as const, onPress: p.undo, disabled: !p.canUndo },
+    { key: 'redo', label: 'Redo', icon: 'redo' as const, onPress: p.redo, disabled: !p.canRedo },
+    {
+      key: 'reset',
+      label: 'Reset route',
+      icon: 'restart-alt' as const,
+      danger: true,
+      disabled: !p.waypoints.length && !p.roundTrip,
+      onPress: () =>
+        Alert.alert('Reset this route?', 'All waypoints are removed. Saved routes are not changed.', [
+          { text: 'Reset', style: 'destructive', onPress: () => (p.clear(), setPicked(null)) },
+          { text: 'Cancel', style: 'cancel' },
+        ]),
+    },
+  ];
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
@@ -137,8 +264,9 @@ export default function PlanScreen() {
           </View>
           <View style={s.row}>
             {weather && forecast ? <Pill icon={weather.icon as never} label={`${f.temp(forecast.current.temperature)} • ${weather.label}`} /> : null}
-            <IconButton icon="undo" label="Undo last change" onPress={p.undo} size={36} disabled={!p.waypoints.length} />
-            <IconButton icon="delete-outline" label="Clear route" onPress={p.clear} size={36} disabled={!p.waypoints.length} />
+            <IconButton icon="undo" label="Undo" onPress={p.undo} size={36} disabled={!p.canUndo} />
+            <IconButton icon="redo" label="Redo" onPress={p.redo} size={36} disabled={!p.canRedo} />
+            <IconButton icon="more-vert" label="Route menu" onPress={() => setMenuOpen(true)} size={36} />
           </View>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
@@ -181,7 +309,7 @@ export default function PlanScreen() {
           {...(me ? { initialCenter: me } : {})}
           lines={lines}
           pins={pins}
-          onPress={(pt) => p.addWaypoint(pt)}
+          onPress={pick}
           compassTop={spacing.md}
           layers
         />
@@ -203,17 +331,30 @@ export default function PlanScreen() {
           />
           {me ? <IconButton icon="add-location-alt" label="Add my location as a waypoint" onPress={() => p.addWaypoint(me, 'My location')} /> : null}
         </View>
-        <View style={s.badges}>
-          {offlineReady ? <Pill icon="offline-pin" label="Offline map ready" inverse /> : null}
-          {!p.waypoints.length ? <Pill icon="touch-app" label="Tap the map to add points" inverse /> : null}
-        </View>
+        {!picked ? (
+          <View style={s.badges}>
+            {offlineReady ? <Pill icon="offline-pin" label="Offline map ready" inverse /> : null}
+            {!p.waypoints.length ? <Pill icon="touch-app" label="Tap the map to pick a place" inverse /> : null}
+          </View>
+        ) : null}
         {p.loading ? (
           <View style={[s.loading, { backgroundColor: c.surfaceContainerLowest }]}>
             <ActivityIndicator color={c.primary} size="small" />
             <T v="labelMd">Planning route</T>
           </View>
         ) : null}
+        {picked ? (
+          <PlaceCard
+            title={pickedName}
+            address={picked.address}
+            loading={picked.loading}
+            distanceFromYou={me ? f.distance(haversine(me, picked.at)) : null}
+            actions={placeActions}
+            onClose={() => setPicked(null)}
+          />
+        ) : null}
       </View>
+      <PlanMenu open={menuOpen} onClose={() => setMenuOpen(false)} items={menuItems} />
 
       <View style={[s.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
         <View style={[s.handle, { backgroundColor: c.outlineVariant }]} />
@@ -246,8 +387,9 @@ export default function PlanScreen() {
               <StatRow
                 items={[
                   { label: 'Distance', value: f.distance(route.distance) },
-                  { label: 'Elevation', value: f.elevation(route.gain) },
                   { label: 'Est. time', value: f.duration(route.duration) },
+                  { label: 'Climb', value: `↑ ${f.elevation(route.gain)}` },
+                  { label: 'Descent', value: `↓ ${f.elevation(route.loss)}` },
                 ]}
               />
               <View style={{ gap: spacing.xs }}>
@@ -291,7 +433,7 @@ export default function PlanScreen() {
             <View style={{ gap: spacing.md }}>
               <T v="titleLg">{p.waypoints.length === 1 ? 'Add a destination, or make a loop' : 'Plan a route'}</T>
               <T tone="muted">
-                Tap the map to drop a start, then a destination. Add more taps for stops along the way. Search finds places by name.
+                Tap the map to pick a place, then choose Start here or Route to here. Pick more places to add them to the end or along the way. Search finds places by name.
               </T>
               {p.waypoints.length === 1 ? (
                 <View style={s.rowWrap}>
@@ -327,4 +469,6 @@ const s = StyleSheet.create({
   sheet: { marginTop: -spacing.md, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: spacing.page, paddingTop: spacing.sm },
   handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: spacing.sm },
   actions: { flexDirection: 'row', gap: spacing.sm },
+  pinBadge: { width: 24, height: 24, borderRadius: 12, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
+  pickedPin: { width: 36, height: 72, alignItems: 'center', justifyContent: 'flex-start' },
 });

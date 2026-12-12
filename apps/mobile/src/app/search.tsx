@@ -55,7 +55,7 @@ export default function SearchScreen() {
   }, [q, near, repos, settings.allowOnlineServices, planner.waypoints]);
 
   const pick = (p: LatLng, name: string) => {
-    if (target === 'via') planner.insertWaypoint(Math.max(1, planner.waypoints.length - 1), p, name);
+    if (target === 'via') planner.addAlongTheWay(p, name);
     else planner.setEndpoint(target === 'start' ? 'start' : 'end', p, name);
     if (planner.roundTrip && target !== 'start') planner.setRoundTrip(null);
     router.back();

@@ -6,8 +6,8 @@ The look follows the Stitch mockups in [`design/`](design/README.md). The mockup
 
 ## What works
 
-- **Plan:** tap the map or search places, A to B or round trips, alternatives, undo, reorder stops, surfaces and way types, elevation profile, climbs, water and huts along the route, wind along the route, split into days.
-- **Navigate and record:** GPS recording that keeps going with the screen off, turn-by-turn voice, off-route warning and automatic rerouting, pause and resume, crash-safe (points are written to the database as they arrive).
+- **Plan:** tap the map to pick a place, with its address and how far it is from you, then Start here, Route to here, Add to end or Add along the way. Numbered stops on the map, a menu with Reverse route, Round trip, the waypoints list, Undo, Redo and Reset route, and distance, time, climb and descent for the route. Also search, generated loops, alternatives, reorder stops, surfaces and way types, elevation profile, climbs, water and huts along the route, wind along the route, split into days.
+- **Navigate and record:** GPS recording that keeps going with the screen off, turn-by-turn voice, off-route warning and automatic rerouting, pause and resume, crash-safe (points are written to the database as they arrive). While recording, the notification shows a running timer, distance, climb and descent, with Pause or Resume and Open app; on Android 16 and later it asks to show as a live update chip next to the clock (the app's own module in `apps/mobile/modules/recording-notification`).
 - **Discover:** marked trails near you from OpenStreetMap, weather from Open-Meteo, recent activities.
 - **Saved:** routes, activities, collections, places with photos, GPX import and export, backup and restore.
 - **Offline maps:** download the area around a route or the visible map (capped at 3,000 tiles).

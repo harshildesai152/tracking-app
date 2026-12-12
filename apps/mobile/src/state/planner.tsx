@@ -1,4 +1,4 @@
-import type { LatLng, Sport } from '@tracking/core';
+import { bestInsertIndex, isClosedLoop, type LatLng, type Sport } from '@tracking/core';
 import { FITNESS_SPEED_FACTOR, type RouteWaypoint, type SavedRoute } from '@tracking/db';
 import { planRoute, ProviderError, type PlannedRoute } from '@tracking/providers';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -16,13 +16,22 @@ interface PlannerState {
   waypoints: PlannerWaypoint[];
   addWaypoint: (p: LatLng, name?: string) => void;
   insertWaypoint: (index: number, p: LatLng, name?: string) => void;
+  /** Adds a stop where it makes the smallest detour between the stops already there. */
+  addAlongTheWay: (p: LatLng, name?: string) => void;
   /** Replaces the start or end, or adds it when missing. */
   setEndpoint: (which: 'start' | 'end', p: LatLng, name?: string) => void;
   removeWaypoint: (id: string) => void;
   moveWaypoint: (from: number, to: number) => void;
   renameWaypoint: (id: string, name: string) => void;
   undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
   reverse: () => void;
+  /** The route ends back at the start (last stop is the start again). */
+  loop: boolean;
+  /** Turns "end where you started" on or off by adding or removing the closing stop. */
+  toggleLoop: () => void;
   /** Adds the start as the last stop so the route ends where it began. */
   closeLoop: () => void;
   clear: () => void;
@@ -52,6 +61,9 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
   const [sport, setSport] = useState<Sport>(settings.sports[0] ?? settings.defaultSport);
   const [waypoints, setWaypoints] = useState<PlannerWaypoint[]>([]);
   const [history, setHistory] = useState<PlannerWaypoint[][]>([]);
+  const [future, setFuture] = useState<PlannerWaypoint[][]>([]);
+  const current = useRef<PlannerWaypoint[]>([]);
+  current.current = waypoints;
   const [roundTrip, setRoundTrip] = useState<{ length: number; seed: number } | null>(null);
   const [routes, setRoutes] = useState<PlannedRoute[]>([]);
   const [selected, setSelected] = useState(0);
@@ -63,10 +75,13 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
   const abort = useRef<AbortController | null>(null);
 
   const change = useCallback((fn: (w: PlannerWaypoint[]) => PlannerWaypoint[]) => {
-    setWaypoints((cur) => {
-      setHistory((h) => [...h.slice(-30), cur]);
-      return fn(cur);
-    });
+    const cur = current.current;
+    const next = fn(cur);
+    if (next === cur) return;
+    current.current = next;
+    setHistory((h) => [...h.slice(-30), cur]);
+    setFuture([]);
+    setWaypoints(next);
   }, []);
 
   // Plan whenever the inputs change, cancelling any request still running.
@@ -139,14 +154,47 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
           if (it) n.splice(to, 0, it);
           return n;
         }),
-      renameWaypoint: (id, name) => setWaypoints((w) => w.map((x) => (x.id === id ? { ...x, name } : x))),
-      undo: () =>
-        setHistory((h) => {
-          const prev = h[h.length - 1];
-          if (prev) setWaypoints(prev);
-          return h.slice(0, -1);
+      renameWaypoint: (id, name) => {
+        const next = current.current.map((x) => (x.id === id ? { ...x, name } : x));
+        current.current = next;
+        setWaypoints(next);
+      },
+      addAlongTheWay: (p, name) =>
+        change((w) => {
+          const n = [...w];
+          // On a loop the closing stop stays last.
+          const stops = isClosedLoop(w) ? w.slice(0, -1) : w;
+          const at = stops.length < 2 ? stops.length : bestInsertIndex(stops, p);
+          n.splice(at, 0, { id: wid(), lat: p.lat, lon: p.lon, ...(name ? { name } : {}) });
+          return n;
         }),
+      undo: () => {
+        const prev = history[history.length - 1];
+        if (!prev) return;
+        setFuture((f) => [...f, current.current]);
+        setHistory(history.slice(0, -1));
+        current.current = prev;
+        setWaypoints(prev);
+      },
+      redo: () => {
+        const next = future[future.length - 1];
+        if (!next) return;
+        setHistory((h) => [...h, current.current]);
+        setFuture(future.slice(0, -1));
+        current.current = next;
+        setWaypoints(next);
+      },
+      canUndo: history.length > 0,
+      canRedo: future.length > 0,
       reverse: () => change((w) => [...w].reverse()),
+      loop: isClosedLoop(waypoints),
+      toggleLoop: () =>
+        change((w) => {
+          if (isClosedLoop(w)) return w.slice(0, -1);
+          const first = w[0];
+          if (!first || w.length < 2) return w;
+          return [...w, { id: wid(), lat: first.lat, lon: first.lon, ...(first.name ? { name: first.name } : {}) }];
+        }),
       closeLoop: () =>
         change((w) => {
           const first = w[0];
@@ -177,7 +225,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       },
       replan: () => setTick((t) => t + 1),
     }),
-    [sport, waypoints, change, roundTrip, routes, selected, loading, error, needsKey, editingId],
+    [sport, waypoints, history, future, change, roundTrip, routes, selected, loading, error, needsKey, editingId],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
