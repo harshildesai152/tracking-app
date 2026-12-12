@@ -1,7 +1,6 @@
 import { cumulativeDistances, haversine, projectOnLine, simplify, type LatLng, type TrackPoint } from '@tracking/core';
-import { getJson, type ProviderContext } from './http';
-
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+import type { ProviderContext } from './http';
+import { overpassQuery } from './overpassClient';
 
 export type PoiKind = 'water' | 'shelter' | 'toilets' | 'bike-repair' | 'transit' | 'viewpoint' | 'peak' | 'food';
 
@@ -15,6 +14,9 @@ const POI_FILTERS: Record<PoiKind, string[]> = {
   peak: ['["natural"="peak"]["name"]'],
   food: ['["amenity"="cafe"]', '["amenity"="restaurant"]'],
 };
+
+/** Every kind, for asking once and filtering on the phone. */
+export const POI_KINDS = Object.keys(POI_FILTERS) as PoiKind[];
 
 export const POI_LABEL: Record<PoiKind, string> = {
   water: 'Drinking water',
@@ -65,11 +67,7 @@ export async function poisAlongRoute(ctx: ProviderContext, route: readonly Track
   if (route.length < 2 || !kinds.length) return [];
   let line = simplify(route, 30);
   for (let tol = 60; line.length > 120; tol *= 2) line = simplify(route, tol);
-  const res = await getJson<{ elements?: Array<{ id: number; lat: number; lon: number; tags?: Record<string, string> }> }>(ctx, 'OpenStreetMap POIs', OVERPASS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `data=${encodeURIComponent(buildPoiQuery(line, kinds, radius))}`,
-  });
+  const res = await overpassQuery<{ elements?: Array<{ id: number; lat: number; lon: number; tags?: Record<string, string> }> }>(ctx, 'OpenStreetMap POIs', buildPoiQuery(line, kinds, radius));
   const cum = cumulativeDistances(route);
   const out: Poi[] = [];
   for (const e of res.elements ?? []) {
@@ -105,12 +103,8 @@ export interface TrailSummary extends LatLng {
 
 /** Named hiking, cycling and mountain bike routes near a point, from OpenStreetMap route relations. */
 export async function trailsNear(ctx: ProviderContext, at: LatLng, radius = 15_000): Promise<TrailSummary[]> {
-  const q = `[out:json][timeout:25];relation["type"="route"]["route"~"^(hiking|foot|bicycle|mtb)$"]["name"](around:${radius},${at.lat.toFixed(4)},${at.lon.toFixed(4)});out tags center 60;`;
-  const res = await getJson<{ elements?: Array<{ id: number; center?: LatLng; tags?: Record<string, string> }> }>(ctx, 'OpenStreetMap trails', OVERPASS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `data=${encodeURIComponent(q)}`,
-  });
+  const q = `[out:json][timeout:25];relation["type"="route"]["route"~"^(hiking|foot|bicycle|mtb)$"]["name"](around:${radius},${at.lat.toFixed(2)},${at.lon.toFixed(2)});out tags center 60;`;
+  const res = await overpassQuery<{ elements?: Array<{ id: number; center?: LatLng; tags?: Record<string, string> }> }>(ctx, 'OpenStreetMap trails', q);
   const out: TrailSummary[] = [];
   for (const e of res.elements ?? []) {
     if (!e.center || !e.tags?.name) continue;
@@ -171,11 +165,7 @@ export function joinWays(ways: LatLng[][]): LatLng[] {
 /** Full geometry of one OpenStreetMap route relation. */
 export async function trailGeometry(ctx: ProviderContext, relationId: number): Promise<LatLng[]> {
   const q = `[out:json][timeout:25];relation(${Math.floor(relationId)});way(r);out geom;`;
-  const res = await getJson<{ elements?: Array<{ type: string; geometry?: LatLng[] }> }>(ctx, 'OpenStreetMap trails', OVERPASS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `data=${encodeURIComponent(q)}`,
-  });
+  const res = await overpassQuery<{ elements?: Array<{ type: string; geometry?: LatLng[] }> }>(ctx, 'OpenStreetMap trails', q);
   return joinWays((res.elements ?? []).filter((e) => e.type === 'way' && e.geometry).map((e) => (e.geometry as LatLng[]).map((p) => ({ lat: p.lat, lon: p.lon }))));
 }
 

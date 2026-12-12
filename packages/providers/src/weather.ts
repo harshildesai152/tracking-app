@@ -1,5 +1,5 @@
 import type { LatLng } from '@tracking/core';
-import { getJson, type ProviderContext } from './http';
+import { getJson, ProviderError, type ProviderContext } from './http';
 
 export interface HourlyWeather {
   time: string;
@@ -120,7 +120,16 @@ export async function getElevations(ctx: ProviderContext, points: readonly LatLn
       latitude: chunk.map((p) => p.lat.toFixed(5)).join(','),
       longitude: chunk.map((p) => p.lon.toFixed(5)).join(','),
     });
-    const r = await getJson<{ elevation?: number[] }>(ctx, 'Elevation', `https://api.open-meteo.com/v1/elevation?${params}`);
+    const url = `https://api.open-meteo.com/v1/elevation?${params}`;
+    let r: { elevation?: number[] };
+    try {
+      r = await getJson<{ elevation?: number[] }>(ctx, 'Elevation', url);
+    } catch (e) {
+      // Long tracks need many requests; if the free service says slow down, wait a moment and try once more.
+      if (!(e instanceof ProviderError && e.status === 429)) throw e;
+      await new Promise((res) => setTimeout(res, 3000));
+      r = await getJson<{ elevation?: number[] }>(ctx, 'Elevation', url);
+    }
     out.push(...(r.elevation ?? chunk.map(() => Number.NaN)));
   }
   return out;

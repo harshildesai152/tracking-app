@@ -1,6 +1,7 @@
 export * from './http';
 export * from './mapStyles';
 export * from './overpass';
+export * from './overpassClient';
 export * from './routing';
 export * from './search';
 export * from './weather';

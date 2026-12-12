@@ -15,6 +15,8 @@ const CELL = 0.1;
 const MIN_OVERLAY_ZOOM = 11;
 const MIN_FIRE_ZOOM = 5;
 const routeCache = new Map<string, OverlayLine[]>();
+/** Cells that failed are not asked again for a minute, so panning a busy map does not repeat requests. */
+const routeFailedAt = new Map<string, number>();
 const fireCache = new Map<string, { at: number; spots: FireSpot[] }>();
 
 const SPORT_NAME: Record<SportOverlay, string> = { hiking: 'hiking', cycling: 'cycling', mtb: 'mountain bike' };
@@ -61,12 +63,17 @@ export function useMapOverlays(region: MapRegion | null, enabled: boolean) {
         const key = `${sport}:${x}:${y}`;
         let lines = routeCache.get(key);
         if (!lines) {
+          if (Date.now() - (routeFailedAt.get(key) ?? 0) < 60_000) continue;
+          if (id !== run.current) return;
           setHint(`Loading ${SPORT_NAME[sport]} routes…`);
           try {
             lines = await overlayRoutesInBox(providerContext(), sport, { west: x * CELL, south: y * CELL, east: (x + 1) * CELL, north: (y + 1) * CELL });
             routeCache.set(key, lines);
           } catch (err) {
             failed = (err as Error).message;
+            routeFailedAt.set(key, Date.now());
+            // A busy server stays busy for the next cells too; stop instead of sending more.
+            if ((err as { status?: number }).status === 429) break;
             continue;
           }
         }
@@ -79,7 +86,7 @@ export function useMapOverlays(region: MapRegion | null, enabled: boolean) {
       }
       if (id !== run.current) return;
       setRoutes(out);
-      setHint(failed ? `Routes could not load: ${failed}` : null);
+      setHint(failed ? `Some routes could not load. ${failed}` : null);
     }, 700);
     return () => clearTimeout(timer);
     // Bounds are compared by value through the string key.

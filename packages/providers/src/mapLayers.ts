@@ -1,5 +1,6 @@
 import { latToTileY, lonToTileX, type BBox, type LatLng } from '@tracking/core';
 import { getJson, ProviderError, type ProviderContext } from './http';
+import { overpassQuery } from './overpassClient';
 
 /**
  * Extra base maps. Each one was checked against its provider's published terms (Dec 2026):
@@ -198,12 +199,7 @@ export const OVERLAY_MAX_SPAN = 0.3;
  */
 export async function overlayRoutesInBox(ctx: ProviderContext, kind: SportOverlay, b: BBox): Promise<OverlayLine[]> {
   if (b.east - b.west > OVERLAY_MAX_SPAN || b.north - b.south > OVERLAY_MAX_SPAN) return [];
-  const res = await getJson<{ elements?: Array<{ type: string; id: number; geometry?: LatLng[]; tags?: Record<string, string> }> }>(
-    ctx,
-    'OpenStreetMap routes',
-    'https://overpass-api.de/api/interpreter',
-    { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `data=${encodeURIComponent(buildOverlayQuery(kind, b))}` },
-  );
+  const res = await overpassQuery<{ elements?: Array<{ type: string; id: number; geometry?: LatLng[]; tags?: Record<string, string> }> }>(ctx, 'OpenStreetMap routes', buildOverlayQuery(kind, b));
   return (res.elements ?? [])
     .filter((e) => e.type === 'way' && (e.geometry?.length ?? 0) > 1)
     .map((e) => ({ id: `w${e.id}`, name: e.tags?.name ?? '', points: (e.geometry as LatLng[]).map((p) => ({ lat: p.lat, lon: p.lon })) }));

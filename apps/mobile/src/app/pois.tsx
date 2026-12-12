@@ -1,11 +1,11 @@
 import { bboxOf, cumulativeDistances, haversine, projectOnLine } from '@tracking/core';
-import { OSM_ATTRIBUTION, POI_LABEL, poisAlongRoute, type Poi, type PoiKind } from '@tracking/providers';
+import { OSM_ATTRIBUTION, POI_KINDS, POI_LABEL, poisAlongRoute, type Poi, type PoiKind } from '@tracking/providers';
 import { spacing } from '@tracking/ui-tokens';
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Screen } from '../components/Screen';
-import { Chip, Empty, ListRow, Notice, T, type IconName } from '../components/ui';
+import { Button, Chip, Empty, ListRow, Notice, T, type IconName } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { providerContext } from '../lib/providers';
 import { useRouteSource } from '../lib/useRouteSource';
@@ -30,17 +30,20 @@ export default function PoisScreen() {
   const planner = usePlanner();
   const f = useFormat();
   const [kinds, setKinds] = useState<PoiKind[]>(['water', 'shelter', 'food']);
-  const [pois, setPois] = useState<Poi[] | null>(null);
+  // Every kind is asked for once per route and filtered here, so ticking a kind sends nothing.
+  const [allPois, setAllPois] = useState<Poi[] | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [fromCache, setFromCache] = useState(false);
   const [loading, setLoading] = useState(false);
   const pts = src.coordinates;
+  const routeKey = `${pts.length}:${pts[0]?.lat}:${pts[0]?.lon}:${pts[pts.length - 1]?.lat}:${pts[pts.length - 1]?.lon}`;
 
   const fromSaved = useCallback(async () => {
     const b = bboxOf(pts);
     if (!b) return [];
     const cum = cumulativeDistances(pts);
-    const rows = await repos.cache.placesIn(b, kinds);
+    const rows = await repos.cache.placesIn(b, POI_KINDS);
     return rows
       .map((r) => {
         const pr = projectOnLine(r, pts, cum);
@@ -48,37 +51,41 @@ export default function PoisScreen() {
       })
       .filter((p) => (p.offRoute ?? 0) <= 300)
       .sort((a, b) => (a.distanceAlong ?? 0) - (b.distanceAlong ?? 0));
-  }, [pts, kinds, repos]);
+  }, [pts, repos]);
 
   useEffect(() => {
     if (pts.length < 2) return;
     let live = true;
-    (async () => {
+    const timer = setTimeout(async () => {
       setLoading(true);
       setError(null);
       try {
         if (!settings.allowOnlineServices) throw new Error('Online services are turned off in Settings.');
-        const res = await poisAlongRoute(providerContext(), pts, kinds);
+        const res = await poisAlongRoute(providerContext(), pts, POI_KINDS);
         await repos.cache.putPlaces(res.map((p) => ({ id: p.id, kind: p.kind, name: p.name, lat: p.lat, lon: p.lon, tags: p.tags })));
         if (live) {
-          setPois(res);
+          setAllPois(res);
           setFromCache(false);
         }
       } catch (e) {
         const cached = await fromSaved();
         if (live) {
           setError((e as Error).message);
-          setPois(cached);
+          setAllPois(cached);
           setFromCache(true);
         }
       } finally {
         if (live) setLoading(false);
       }
-    })();
+    }, 400);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [pts, kinds, settings.allowOnlineServices, repos, fromSaved]);
+    // The route is compared by its points, not by the array object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, settings.allowOnlineServices, repos, attempt]);
+  const pois = useMemo(() => (allPois ? allPois.filter((p) => kinds.includes(p.kind)) : null), [allPois, kinds]);
 
   const toggle = (k: PoiKind) => setKinds((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
 
@@ -91,7 +98,12 @@ export default function PoisScreen() {
           <Chip key={kind} label={POI_LABEL[kind]} icon={icon} selected={kinds.includes(kind)} onPress={() => toggle(kind)} />
         ))}
       </View>
-      {error ? <Notice tone="warning">{fromCache ? `${error} Showing places saved from earlier searches.` : error}</Notice> : null}
+      {error ? (
+        <>
+          <Notice tone="warning">{fromCache ? `${error} Showing places saved from earlier searches.` : error}</Notice>
+          {settings.allowOnlineServices ? <Button label="Try again" icon="refresh" kind="tonal" onPress={() => setAttempt((n) => n + 1)} loading={loading} /> : null}
+        </>
+      ) : null}
       {loading ? <T tone="muted">Searching OpenStreetMap…</T> : null}
       {pois && !loading && pois.length === 0 ? <T tone="muted">Nothing of these kinds found along the route.</T> : null}
       {(pois ?? []).map((p) => (

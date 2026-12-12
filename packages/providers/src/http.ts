@@ -39,7 +39,9 @@ export async function getJson<T>(ctx: ProviderContext, provider: string, url: st
     } catch {
       // Body was not JSON.
     }
-    const hint = res.status === 401 || res.status === 403 ? ' Check the API key in Settings.' : res.status === 429 ? ' Too many requests; try again in a minute.' : '';
+    // A busy free service is not the person's fault and the code means nothing to them.
+    if (res.status === 429) throw new ProviderError(`${provider} is busy right now. Try again in a minute.`, 429, provider);
+    const hint = res.status === 401 || res.status === 403 ? ' Check the API key in Settings.' : '';
     throw new ProviderError(`${provider} returned an error (${res.status}).${detail ? ` ${detail}` : ''}${hint}`, res.status, provider);
   }
   return (await res.json()) as T;
