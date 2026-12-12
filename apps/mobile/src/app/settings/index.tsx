@@ -94,10 +94,27 @@ export default function SettingsScreen() {
       <ListRow icon="record-voice-over" title="Voice navigation" subtitle={settings.voiceEnabled ? 'On' : 'Off'} onPress={() => router.push('/settings/voice')} />
       <ListRow icon="privacy-tip" title="Privacy zone" subtitle={settings.privacyZone ? `${settings.privacyZone.radius} m around a set point` : 'Not set'} onPress={() => router.push('/settings/privacy')} />
 
-      <SectionTitle>Display</SectionTitle>
-      <Segmented options={[{ key: 'metric', label: 'Kilometres' }, { key: 'imperial', label: 'Miles' }]} value={settings.units} onChange={set('units')} />
-      <Segmented options={[{ key: 'system', label: 'Auto' }, { key: 'light', label: 'Light' }, { key: 'dark', label: 'Dark' }]} value={settings.theme} onChange={set('theme')} />
+      <SectionTitle>Appearance</SectionTitle>
+      <T v="labelMd" tone="muted">
+        App theme
+      </T>
+      <Segmented
+        options={[
+          { key: 'light', label: 'Light', icon: 'light-mode' },
+          { key: 'dark', label: 'Dark', icon: 'dark-mode' },
+          { key: 'system', label: 'Same as phone', icon: 'brightness-auto' },
+        ]}
+        value={settings.theme}
+        onChange={set('theme')}
+      />
+      <T v="labelMd" tone="muted">
+        Map style
+      </T>
       <Segmented options={[{ key: 'outdoor', label: 'Outdoor' }, { key: 'light', label: 'Light map' }, { key: 'dark', label: 'Night map' }]} value={settings.mapStyle} onChange={set('mapStyle')} />
+      <T v="labelMd" tone="muted">
+        Units
+      </T>
+      <Segmented options={[{ key: 'metric', label: 'Kilometres' }, { key: 'imperial', label: 'Miles' }]} value={settings.units} onChange={set('units')} />
 
       <SectionTitle>Recording and GPS</SectionTitle>
       <Segmented options={[{ key: 'high', label: 'Best GPS' }, { key: 'balanced', label: 'Balanced' }, { key: 'low-power', label: 'Battery saver' }]} value={settings.gpsMode} onChange={set('gpsMode')} />

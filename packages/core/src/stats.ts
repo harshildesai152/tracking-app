@@ -146,25 +146,37 @@ export function computeTrackStats(segments: readonly (readonly TrackPoint[])[], 
 export interface FixFilterOptions {
   /** Discard fixes whose accuracy radius is worse than this many metres. */
   maxAccuracy?: number;
-  /** Discard fixes closer than this to the last kept fix (reduces jitter while standing still). */
+  /** Smallest move (metres) from the last kept fix that is stored, even with perfect accuracy. */
   minDistance?: number;
   /** Discard fixes implying a speed above this (m/s), which are GPS jumps. */
   maxSpeed?: number;
+  /** Device-reported speed (m/s) below which the user is treated as standing still. */
+  stationarySpeed?: number;
 }
 
 /**
  * Decides whether a new GPS fix should be stored, given the last stored fix.
  * Used live while recording, so it only looks at one previous point.
+ *
+ * Standing still, GPS positions wander by about their accuracy radius (much more indoors).
+ * A fix is only kept when it is further from the last kept fix than that uncertainty,
+ * and further still when the phone itself reports that it is not moving.
  */
 export function acceptFix(prev: TrackPoint | undefined, next: TrackPoint, options: FixFilterOptions = {}): boolean {
-  const maxAccuracy = options.maxAccuracy ?? 50;
-  const minDistance = options.minDistance ?? 3;
+  const maxAccuracy = options.maxAccuracy ?? 35;
+  const minDistance = options.minDistance ?? 4;
   const maxSpeed = options.maxSpeed ?? 70;
+  const stationarySpeed = options.stationarySpeed ?? 0.5;
   if (!Number.isFinite(next.lat) || !Number.isFinite(next.lon)) return false;
   if (next.accuracy !== undefined && next.accuracy > maxAccuracy) return false;
   if (!prev) return true;
   const d = haversine(prev, next);
-  if (d < minDistance) return false;
+  const acc = next.accuracy ?? prev.accuracy ?? 0;
+  const prevAcc = prev.accuracy ?? acc;
+  const uncertainty = Math.max(minDistance, (acc + prevAcc) / 2);
+  if (d < uncertainty) return false;
+  // The phone's own speed comes from the Doppler shift and is reliable when it says "not moving".
+  if (next.speed !== undefined && next.speed >= 0 && next.speed < stationarySpeed && d < uncertainty * 2.5) return false;
   if (prev.time !== undefined && next.time !== undefined) {
     const dt = (next.time - prev.time) / 1000;
     if (dt <= 0) return false;

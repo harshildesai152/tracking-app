@@ -29,7 +29,7 @@ function Idle() {
 
   useEffect(() => {
     currentPosition()
-      .then((p) => p && map.current?.centerOn(p, 15))
+      .then((p) => p && map.current?.centerOn(p, 16))
       .catch(() => {});
   }, []);
 
@@ -71,8 +71,24 @@ function Recording() {
   const f = useFormat();
   const insets = useSafeAreaInsets();
   const map = useRef<TrailMapHandle>(null);
-  const [following, setFollowing] = useState(true);
+  const [following, setFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Zoom in on where you are as soon as recording starts, then keep the map on you.
+  useEffect(() => {
+    let live = true;
+    const zoomIn = (p: { lat: number; lon: number } | null) => {
+      if (!live) return;
+      if (p) map.current?.centerOn(p, 17);
+      setTimeout(() => live && setFollowing(true), p ? 900 : 0);
+    };
+    const known = session.snapshot.lastFix;
+    if (known) zoomIn(known);
+    else currentPosition().then(zoomIn, () => zoomIn(null));
+    return () => {
+      live = false;
+    };
+  }, []);
   const rec = s.recording;
   const nav = s.nav;
   const paused = rec?.status === 'paused';
@@ -129,11 +145,23 @@ function Recording() {
   const m = nav?.nextManeuver;
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <TrailMap ref={map} lines={lines} pins={pins} follow={following ? 'course' : null} onFollowChange={setFollowing} compassTop={insets.top + 120} />
+      <TrailMap ref={map} lines={lines} pins={pins} initialZoom={17} initialCenter={s.lastFix ?? undefined} follow={following ? 'default' : null} onFollowChange={setFollowing} compassTop={insets.top + 120} />
 
       {s.route ? (
         <View style={[st.banner, { top: insets.top + 8, backgroundColor: nav?.offRoute ? c.error : c.primary }]}>
-          {nav?.offRoute ? (
+          {nav?.arrived ? (
+            <>
+              <Icon name="flag" size={36} color={c.onPrimary} />
+              <View style={{ flex: 1 }}>
+                <T v="titleLg" tone="onPrimary">
+                  You have arrived
+                </T>
+                <T v="bodySm" tone="onPrimary" numberOfLines={1}>
+                  {s.route.name}
+                </T>
+              </View>
+            </>
+          ) : nav?.offRoute ? (
             <>
               <Icon name="wrong-location" size={36} color={c.onPrimary} />
               <View style={{ flex: 1 }}>
@@ -181,7 +209,10 @@ function Recording() {
 
       {!following ? (
         <View style={[st.recenter, { bottom: 300 }]}>
-          <IconButton icon="my-location" label="Follow my position" filled onPress={() => setFollowing(true)} />
+          <IconButton icon="my-location" label="Follow my position" filled onPress={() => {
+            if (s.lastFix) map.current?.centerOn(s.lastFix, 17);
+            setTimeout(() => setFollowing(true), s.lastFix ? 700 : 0);
+          }} />
         </View>
       ) : null}
 
@@ -193,8 +224,8 @@ function Recording() {
           items={
             nav && s.route
               ? [
-                  { label: 'Left', value: f.distance(nav.remainingDistance) },
-                  { label: 'Arrive in', value: remainingTime != null ? f.duration(remainingTime) : '–' },
+                  { label: 'Left', value: nav.arrived ? 'Arrived' : f.distance(nav.remainingDistance) },
+                  { label: 'Arrive in', value: nav.arrived ? '–' : remainingTime != null ? f.duration(remainingTime) : '–' },
                   { label: 'Speed', value: f.speed(speed) },
                 ]
               : [

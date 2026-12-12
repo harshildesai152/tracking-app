@@ -221,7 +221,8 @@ class Session {
         this.pending.push(f);
         accepted = true;
       }
-      if (this.tracker) this.navigate(f);
+      // Very rough fixes (indoors, before GPS lock) would make navigation jump around.
+      if (this.tracker && (f.accuracy === undefined || f.accuracy <= 35)) this.navigate(f);
     }
     const last = fixes[fixes.length - 1] ?? null;
     this.set({ lastFix: last, recording: rec.snapshot() });
@@ -246,7 +247,6 @@ class Session {
     } else {
       this.offRouteSince = null;
     }
-    if (nav.arrived) this.say('You have arrived.');
   }
 
   /** Plans a new route from the current position to the destination. Needs a connection. */

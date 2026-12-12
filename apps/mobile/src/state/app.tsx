@@ -1,7 +1,8 @@
 import { DEFAULT_SETTINGS, type AppSettings, type Repositories } from '@tracking/db';
 import { darkColors, lightColors, type ColorScheme } from '@tracking/ui-tokens';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useColorScheme } from 'react-native';
+import * as SystemUI from 'expo-system-ui';
+import { Appearance, useColorScheme } from 'react-native';
 import { getRepos } from '../lib/db';
 
 interface AppState {
@@ -47,6 +48,14 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
   }, [repos]);
 
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && system === 'dark');
+
+  // Make native parts (keyboard, dialogs, switches) follow the app's own light or dark choice.
+  useEffect(() => {
+    Appearance.setColorScheme(settings.theme === 'system' ? 'auto' : settings.theme);
+  }, [settings.theme]);
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync((dark ? darkColors : lightColors).surface).catch(() => {});
+  }, [dark]);
   const value = useMemo<AppState | null>(
     () =>
       repos

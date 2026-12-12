@@ -3,7 +3,7 @@ import { spacing } from '@tracking/ui-tokens';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Screen } from '../../components/Screen';
-import { Card, ListRow, SectionTitle, StatRow, T, type IconName } from '../../components/ui';
+import { Card, IconButton, ListRow, SectionTitle, StatRow, T, type IconName } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
@@ -22,7 +22,7 @@ const LINKS: Array<{ icon: IconName; title: string; subtitle: string; href: Href
 ];
 
 export default function ProfileScreen() {
-  const { repos, settings, dataVersion } = useApp();
+  const { repos, settings, setSetting, dark, dataVersion } = useApp();
   const f = useFormat();
   const [totals, setTotals] = useState<Totals | null>(null);
   const [routesDone, setRoutesDone] = useState(0);
@@ -32,7 +32,12 @@ export default function ProfileScreen() {
   }, [repos, dataVersion]);
 
   return (
-    <Screen back={false} title={settings.profileName || 'Your profile'} subtitle="Everything is stored on this phone">
+    <Screen
+      back={false}
+      title={settings.profileName || 'Your profile'}
+      subtitle="Everything is stored on this phone"
+      right={<IconButton icon={dark ? 'light-mode' : 'dark-mode'} label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onPress={() => setSetting('theme', dark ? 'light' : 'dark')} />}
+    >
       <Card style={{ gap: spacing.md }}>
         <T v="labelMd" tone="muted">
           All time

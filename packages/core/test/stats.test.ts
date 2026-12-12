@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { estimateDifficulty, estimateDuration } from '../src/effort';
 import { decodeTerrarium, gainLoss, summarizeElevation } from '../src/elevation';
 import { acceptFix, computeTrackStats } from '../src/stats';
+import { destination } from '../src/geo';
+import { ActivityRecorder } from '../src/recorder';
 import { countTiles, latToTileY, lonToTileX, splitRegion, tileBounds } from '../src/tiles';
 import { formatClock, formatDistance, formatDuration, formatPace, formatSpeed } from '../src/units';
 import { ORIGIN, walk } from './helpers';
@@ -53,6 +55,32 @@ describe('track stats', () => {
     expect(acceptFix(a, { lat: 46.50001, lon: 7.9, time: 1000 })).toBe(false);
     expect(acceptFix(a, { lat: 46.6, lon: 7.9, time: 1000 })).toBe(false);
     expect(acceptFix(a, { lat: 46.5001, lon: 7.9, time: 5000 })).toBe(true);
+  });
+
+  it('ignores GPS wander while standing still', () => {
+    const home = { lat: 46.5, lon: 7.9, time: 0, accuracy: 20 };
+    // 15 m away but inside the 20 m accuracy radius: noise.
+    expect(acceptFix(home, { ...destination(home, 45, 15), time: 5000, accuracy: 20 })).toBe(false);
+    // 30 m away but the phone reports it is not moving: noise.
+    expect(acceptFix(home, { ...destination(home, 45, 30), time: 5000, accuracy: 20, speed: 0 })).toBe(false);
+    // 30 m away while moving at walking pace: a real move.
+    expect(acceptFix(home, { ...destination(home, 45, 30), time: 20000, accuracy: 20, speed: 1.4 })).toBe(true);
+    // Good accuracy outdoors: small steps are kept.
+    const out = { ...home, accuracy: 4 };
+    expect(acceptFix(out, { ...destination(out, 90, 6), time: 4000, accuracy: 4, speed: 1.4 })).toBe(true);
+  });
+
+  it('a recording made while sitting still stays near zero distance', () => {
+    const home = { lat: 46.5, lon: 7.9 };
+    const rec = new ActivityRecorder('walking');
+    rec.start(0);
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 1; i <= 300; i++) {
+      const p = destination(home, rand() * 360, rand() * 25);
+      rec.addFix({ ...p, time: i * 1000, accuracy: 15 + rand() * 15, speed: rand() * 0.3 });
+    }
+    expect(rec.snapshot().stats.distance).toBeLessThan(60);
   });
 });
 

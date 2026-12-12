@@ -1,8 +1,9 @@
-import { Camera, GeoJSONSource, Layer, Map, Marker, UserLocation, type CameraRef } from '@maplibre/maplibre-react-native';
+import { Camera, GeoJSONSource, Layer, Map, Marker, NativeUserLocation, type CameraRef } from '@maplibre/maplibre-react-native';
 import { bboxOf, type LatLng } from '@tracking/core';
 import { MAP_STYLES, type MapStyleId } from '@tracking/providers';
 import { forwardRef, useImperativeHandle, useMemo, useRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useLocationGranted } from '../lib/useLocationGranted';
 import { useApp } from '../state/app';
 
 export interface MapLine {
@@ -53,6 +54,7 @@ export const TrailMap = forwardRef<
 >(function TrailMap({ initialCenter, initialZoom = 12, lines = [], pins = [], onPress, onLongPress, follow, onFollowChange, styleId, showUser = true, compassTop = 12, onRegionChange }, ref) {
   const { settings, dark } = useApp();
   const camera = useRef<CameraRef>(null);
+  const granted = useLocationGranted();
   const style = styleId ?? (settings.mapStyle === 'outdoor' && dark ? 'dark' : settings.mapStyle);
   const initialViewState = useMemo(
     () => (initialCenter ? { center: [initialCenter.lon, initialCenter.lat] as [number, number], zoom: initialZoom } : { center: [8.2, 46.8] as [number, number], zoom: 3 }),
@@ -100,7 +102,7 @@ export const TrailMap = forwardRef<
         <Camera
           ref={camera}
           initialViewState={initialViewState}
-          {...(follow ? { trackUserLocation: follow } : {})}
+          {...(follow && granted ? { trackUserLocation: follow } : {})}
           onTrackUserLocationChange={(e) => onFollowChange?.(e.nativeEvent.trackUserLocation != null)}
         />
         {lines
@@ -120,7 +122,7 @@ export const TrailMap = forwardRef<
               />
             </GeoJSONSource>
           ))}
-        {showUser ? <UserLocation /> : null}
+        {showUser && granted ? <NativeUserLocation mode="heading" /> : null}
         {pins.map((p) => (
           <Marker key={p.id} id={p.id} lngLat={[p.at.lon, p.at.lat]} anchor="center">
             <Pressable onPress={p.onPress} disabled={!p.onPress} hitSlop={8} accessibilityLabel={p.label}>
