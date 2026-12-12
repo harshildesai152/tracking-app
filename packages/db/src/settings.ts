@@ -1,0 +1,105 @@
+import type { Sport, UnitSystem } from '@tracking/core';
+import type { SqlDriver } from './driver';
+
+export interface AppSettings {
+  theme: 'system' | 'light' | 'dark';
+  units: UnitSystem;
+  defaultSport: Sport;
+  voiceEnabled: boolean;
+  voiceLanguage: string;
+  voiceId: string | null;
+  voiceVolume: number;
+  /** Distance multiplier for announcement points (1 = default 500/150/25 m). */
+  announcementScale: number;
+  mapStyle: 'outdoor' | 'light' | 'dark';
+  backgroundTracking: boolean;
+  /** GPS accuracy setting: higher accuracy uses more battery. */
+  gpsMode: 'high' | 'balanced' | 'low-power';
+  keepScreenOn: boolean;
+  /** Weather and place search are optional online features. */
+  allowOnlineServices: boolean;
+  defaultVisibility: 'private' | 'public';
+  /** True once the first-run sport picker has been completed. */
+  onboarded: boolean;
+  /** Sports picked at first run, shown first in the planner. */
+  sports: Sport[];
+  /** 1 (casual) to 5 (very fast). Scales planned durations. */
+  fitnessLevel: 1 | 2 | 3 | 4 | 5;
+  rerouteEnabled: boolean;
+  weatherAlerts: boolean;
+  hapticTurns: boolean;
+  /** Points within this zone are left out of exported and shared tracks. */
+  privacyZone: { lat: number; lon: number; radius: number } | null;
+  profileName: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  /** Local emergency number, dialled from the SOS screen. */
+  emergencyNumber: string;
+  medicalNotes: string;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'system',
+  units: 'metric',
+  defaultSport: 'hiking',
+  voiceEnabled: true,
+  voiceLanguage: 'en-US',
+  voiceId: null,
+  voiceVolume: 1,
+  announcementScale: 1,
+  mapStyle: 'outdoor',
+  backgroundTracking: true,
+  gpsMode: 'high',
+  keepScreenOn: true,
+  allowOnlineServices: true,
+  defaultVisibility: 'private',
+  onboarded: false,
+  sports: ['hiking'],
+  fitnessLevel: 3,
+  rerouteEnabled: true,
+  weatherAlerts: true,
+  hapticTurns: true,
+  privacyZone: null,
+  profileName: '',
+  emergencyContactName: '',
+  emergencyContactPhone: '',
+  emergencyNumber: '112',
+  medicalNotes: '',
+};
+
+/** How much faster or slower than the model's average the user moves, by fitness level. */
+export const FITNESS_SPEED_FACTOR: Record<AppSettings['fitnessLevel'], number> = { 1: 0.8, 2: 0.9, 3: 1, 4: 1.12, 5: 1.25 };
+
+/**
+ * Non-secret settings stored in SQLite so they are included in backups.
+ * API keys never go here; the apps keep them in secure storage.
+ */
+export class SettingsRepository {
+  constructor(private readonly db: SqlDriver) {}
+
+  async getAll(): Promise<AppSettings> {
+    const rows = await this.db.all<{ key: string; value: string }>('SELECT key, value FROM app_settings');
+    const out: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    for (const r of rows) {
+      if (r.key in DEFAULT_SETTINGS) {
+        try {
+          out[r.key] = JSON.parse(r.value);
+        } catch {
+          // Ignore a corrupt value and keep the default.
+        }
+      }
+    }
+    return out as unknown as AppSettings;
+  }
+
+  async set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): Promise<void> {
+    await this.db.run(
+      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+      [key, JSON.stringify(value)],
+    );
+  }
+
+  async reset(): Promise<void> {
+    await this.db.run('DELETE FROM app_settings');
+  }
+}

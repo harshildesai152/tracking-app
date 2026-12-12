@@ -1,0 +1,268 @@
+import { computeTrackStats, type Sport, type TrackPoint } from '@tracking/core';
+import type { SqlDriver, SqlValue } from './driver';
+import { newId } from './ids';
+import type { Visibility } from './routes';
+
+export type ActivityStatus = 'recording' | 'paused' | 'finished';
+
+export interface Activity {
+  id: string;
+  name: string;
+  sport: Sport;
+  status: ActivityStatus;
+  routeId: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  elapsed: number;
+  distance: number;
+  movingTime: number;
+  averageSpeed: number;
+  maxSpeed: number;
+  gain: number;
+  loss: number;
+  maxEle: number | null;
+  minEle: number | null;
+  notes: string;
+  visibility: Visibility;
+  gearId: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ActivityPhoto {
+  id: string;
+  activityId: string;
+  path: string;
+  lat: number | null;
+  lon: number | null;
+  takenAt: number | null;
+  caption: string;
+}
+
+interface ActivityRow {
+  id: string;
+  name: string;
+  sport: string;
+  status: string;
+  route_id: string | null;
+  started_at: number;
+  ended_at: number | null;
+  elapsed_ms: number;
+  distance_m: number;
+  moving_ms: number;
+  avg_speed: number;
+  max_speed: number;
+  gain_m: number;
+  loss_m: number;
+  max_ele: number | null;
+  min_ele: number | null;
+  notes: string;
+  visibility: string;
+  gear_id: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+const fromRow = (r: ActivityRow): Activity => ({
+  id: r.id,
+  name: r.name,
+  sport: r.sport as Sport,
+  status: r.status as ActivityStatus,
+  routeId: r.route_id,
+  startedAt: r.started_at,
+  endedAt: r.ended_at,
+  elapsed: r.elapsed_ms,
+  distance: r.distance_m,
+  movingTime: r.moving_ms,
+  averageSpeed: r.avg_speed,
+  maxSpeed: r.max_speed,
+  gain: r.gain_m,
+  loss: r.loss_m,
+  maxEle: r.max_ele,
+  minEle: r.min_ele,
+  notes: r.notes,
+  visibility: r.visibility as Visibility,
+  gearId: r.gear_id ?? null,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+
+export class ActivityRepository {
+  constructor(private readonly db: SqlDriver) {}
+
+  /** Creates an activity row as soon as recording starts, so points can be saved live. */
+  async start(input: { sport: Sport; name?: string; routeId?: string | null; startedAt?: number }): Promise<string> {
+    const id = newId();
+    const t = input.startedAt ?? Date.now();
+    await this.db.run(
+      `INSERT INTO activity (id, name, sport, status, route_id, started_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'recording', ?, ?, ?, ?)`,
+      [id, input.name ?? defaultName(input.sport, t), input.sport, input.routeId ?? null, t, t, t],
+    );
+    return id;
+  }
+
+  /** Appends GPS points in one transaction. Points are numbered in arrival order. */
+  async appendPoints(activityId: string, segment: number, points: readonly TrackPoint[]): Promise<void> {
+    if (!points.length) return;
+    await this.db.transaction(async () => {
+      const row = await this.db.get<{ n: number | null }>('SELECT MAX(seq) AS n FROM gps_point WHERE activity_id = ?', [activityId]);
+      let seq = (row?.n ?? -1) + 1;
+      for (const p of points) {
+        const values: SqlValue[] = [
+          activityId,
+          seq++,
+          segment,
+          p.lat,
+          p.lon,
+          p.ele ?? null,
+          p.time ?? null,
+          p.accuracy ?? null,
+          p.speed ?? null,
+          p.heading ?? null,
+        ];
+        await this.db.run(
+          'INSERT INTO gps_point (activity_id, seq, segment, lat, lon, ele, time, accuracy, speed, heading) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          values,
+        );
+      }
+    });
+  }
+
+  async setStatus(id: string, status: ActivityStatus, elapsed: number, now = Date.now()) {
+    await this.db.run('UPDATE activity SET status = ?, elapsed_ms = ?, updated_at = ? WHERE id = ?', [status, elapsed, now, id]);
+  }
+
+  async segments(activityId: string): Promise<TrackPoint[][]> {
+    const rows = await this.db.all<{
+      segment: number;
+      lat: number;
+      lon: number;
+      ele: number | null;
+      time: number | null;
+      accuracy: number | null;
+      speed: number | null;
+      heading: number | null;
+    }>('SELECT segment, lat, lon, ele, time, accuracy, speed, heading FROM gps_point WHERE activity_id = ? ORDER BY seq', [activityId]);
+    const out: TrackPoint[][] = [];
+    let current = Number.NaN;
+    for (const r of rows) {
+      if (r.segment !== current) {
+        out.push([]);
+        current = r.segment;
+      }
+      const p: TrackPoint = { lat: r.lat, lon: r.lon };
+      if (r.ele !== null) p.ele = r.ele;
+      if (r.time !== null) p.time = r.time;
+      if (r.accuracy !== null) p.accuracy = r.accuracy;
+      if (r.speed !== null) p.speed = r.speed;
+      if (r.heading !== null) p.heading = r.heading;
+      (out[out.length - 1] as TrackPoint[]).push(p);
+    }
+    return out;
+  }
+
+  /** Computes final statistics from the stored points and marks the activity finished. */
+  async finish(id: string, elapsed: number, now = Date.now()): Promise<Activity> {
+    const segs = await this.segments(id);
+    const s = computeTrackStats(segs);
+    await this.db.run(
+      `UPDATE activity SET status = 'finished', ended_at = ?, elapsed_ms = ?, distance_m = ?, moving_ms = ?,
+        avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?, updated_at = ? WHERE id = ?`,
+      [s.endTime ?? now, elapsed, s.distance, s.movingTime, s.averageSpeed, s.maxSpeed, s.elevationGain, s.elevationLoss, s.maxElevation, s.minElevation, now, id],
+    );
+    const a = await this.get(id);
+    if (!a) throw new Error(`Activity ${id} not found`);
+    return a;
+  }
+
+  /** Saves a finished activity in one step, for GPX imports. */
+  async importFinished(input: { sport: Sport; name: string; segments: TrackPoint[][]; notes?: string }): Promise<string> {
+    const startedAt = input.segments.flat().find((p) => p.time !== undefined)?.time ?? Date.now();
+    const id = await this.start({ sport: input.sport, name: input.name, startedAt });
+    for (const [i, seg] of input.segments.entries()) await this.appendPoints(id, i, seg);
+    const stats = computeTrackStats(input.segments);
+    await this.finish(id, stats.duration);
+    if (input.notes) await this.update(id, { notes: input.notes });
+    return id;
+  }
+
+  async update(id: string, patch: Partial<Pick<Activity, 'name' | 'notes' | 'visibility' | 'sport' | 'gearId'>>, now = Date.now()) {
+    const sets: string[] = [];
+    const params: SqlValue[] = [];
+    for (const [k, col] of [['name', 'name'], ['notes', 'notes'], ['visibility', 'visibility'], ['sport', 'sport'], ['gearId', 'gear_id']] as const) {
+      if (patch[k] !== undefined) {
+        sets.push(`${col} = ?`);
+        params.push(patch[k] as string | null);
+      }
+    }
+    if (!sets.length) return;
+    params.push(now, id);
+    await this.db.run(`UPDATE activity SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`, params);
+  }
+
+  async get(id: string): Promise<Activity | null> {
+    const r = await this.db.get<ActivityRow>('SELECT * FROM activity WHERE id = ?', [id]);
+    return r ? fromRow(r) : null;
+  }
+
+  /** An activity left recording or paused when the app was closed. */
+  async findUnfinished(): Promise<Activity | null> {
+    const r = await this.db.get<ActivityRow>("SELECT * FROM activity WHERE status != 'finished' ORDER BY started_at DESC LIMIT 1");
+    return r ? fromRow(r) : null;
+  }
+
+  async list(options: { sport?: Sport; limit?: number; offset?: number } = {}): Promise<Activity[]> {
+    const params: SqlValue[] = [];
+    let where = "WHERE status = 'finished'";
+    if (options.sport) {
+      where += ' AND sport = ?';
+      params.push(options.sport);
+    }
+    params.push(options.limit ?? 50, options.offset ?? 0);
+    const rows = await this.db.all<ActivityRow>(`SELECT * FROM activity ${where} ORDER BY started_at DESC LIMIT ? OFFSET ?`, params);
+    return rows.map(fromRow);
+  }
+
+  async delete(id: string) {
+    await this.db.run('DELETE FROM activity WHERE id = ?', [id]);
+  }
+
+  async addPhoto(photo: Omit<ActivityPhoto, 'id'>): Promise<string> {
+    const id = newId();
+    await this.db.run(
+      'INSERT INTO activity_photo (id, activity_id, path, lat, lon, taken_at, caption) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, photo.activityId, photo.path, photo.lat, photo.lon, photo.takenAt, photo.caption],
+    );
+    return id;
+  }
+
+  async photos(activityId: string): Promise<ActivityPhoto[]> {
+    const rows = await this.db.all<{ id: string; activity_id: string; path: string; lat: number | null; lon: number | null; taken_at: number | null; caption: string }>(
+      'SELECT * FROM activity_photo WHERE activity_id = ? ORDER BY taken_at',
+      [activityId],
+    );
+    return rows.map((r) => ({ id: r.id, activityId: r.activity_id, path: r.path, lat: r.lat, lon: r.lon, takenAt: r.taken_at, caption: r.caption }));
+  }
+
+  async deletePhoto(id: string) {
+    await this.db.run('DELETE FROM activity_photo WHERE id = ?', [id]);
+  }
+}
+
+const SPORT_LABEL: Record<Sport, string> = {
+  hiking: 'Hike',
+  walking: 'Walk',
+  running: 'Run',
+  'road-cycling': 'Road ride',
+  'gravel-cycling': 'Gravel ride',
+  'mountain-biking': 'Mountain bike ride',
+  trekking: 'Trek',
+};
+
+/** "Morning hike", "Evening run", from the local start time. */
+export function defaultName(sport: Sport, startedAt: number): string {
+  const h = new Date(startedAt).getHours();
+  const part = h < 5 ? 'Night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night';
+  return `${part} ${SPORT_LABEL[sport].toLowerCase()}`;
+}

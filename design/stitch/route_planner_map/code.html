@@ -1,0 +1,385 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Route Planner &amp; Map — Komoot Outdoor</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-olive': '#4F7B00',
+        'brand-lime': '#A3D65C',
+        'trail-orange': '#C85A17',
+        'alpine-blue': '#1E6B94',
+        'light-primary': '#3D6000',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#4F7B00',
+        'light-on-primary-container': '#DCFFAA',
+        'light-secondary': '#A04100',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FF8340',
+        'light-on-secondary-container': '#682800',
+        'light-tertiary': '#005C84',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#2C759F',
+        'light-on-tertiary-container': '#E9F4FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD5',
+        'light-on-error-container': '#930009',
+        'light-background': '#F7FBEF',
+        'light-on-background': '#181D16',
+        'light-surface': '#F7FBEF',
+        'light-surface-dim': '#D7DCD0',
+        'light-surface-bright': '#F7FBEF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5E9',
+        'light-surface-container': '#EBEFE4',
+        'light-surface-container-high': '#E5EADE',
+        'light-surface-container-highest': '#E0E4D9',
+        'light-on-surface': '#181D16',
+        'light-surface-variant': '#DFE5CF',
+        'light-on-surface-variant': '#434939',
+        'light-outline': '#737967',
+        'light-outline-variant': '#C3C9B4',
+        'light-inverse-surface': '#2D322A',
+        'light-inverse-on-surface': '#EEF2E7',
+        'light-inverse-primary': '#A3D65C',
+        'dark-primary': '#A3D65C',
+        'dark-on-primary': '#203600',
+        'dark-primary-container': '#4F7B00',
+        'dark-on-primary-container': '#DCFFAA',
+        'dark-secondary': '#FFB693',
+        'dark-on-secondary': '#562000',
+        'dark-secondary-container': '#AF4800',
+        'dark-on-secondary-container': '#FFE2D6',
+        'dark-tertiary': '#8CCEFC',
+        'dark-on-tertiary': '#00344D',
+        'dark-tertiary-container': '#2C759F',
+        'dark-on-tertiary-container': '#E9F4FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690004',
+        'dark-error-container': '#930009',
+        'dark-on-error-container': '#FFDAD5',
+        'dark-background': '#10150E',
+        'dark-on-background': '#E0E4D9',
+        'dark-surface': '#10150E',
+        'dark-surface-dim': '#10150E',
+        'dark-surface-bright': '#363B33',
+        'dark-surface-container-lowest': '#0B0F09',
+        'dark-surface-container-low': '#181D16',
+        'dark-surface-container': '#1C211A',
+        'dark-surface-container-high': '#262B24',
+        'dark-surface-container-highest': '#31362E',
+        'dark-on-surface': '#E0E4D9',
+        'dark-surface-variant': '#434939',
+        'dark-on-surface-variant': '#C3C9B4',
+        'dark-outline': '#8D9380',
+        'dark-outline-variant': '#434939',
+        'dark-inverse-surface': '#E0E4D9',
+        'dark-inverse-on-surface': '#2D322A',
+        'dark-inverse-primary': '#436900',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mona Sans"', 'sans-serif'],
+        'headline': ['"Mona Sans"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '800' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['17px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '240ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@600;700;800&amp;family=Commissioner:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-light-surface flex flex-col relative pb-20" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Floating Planner Header -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin pt-gutter-md pb-gutter-md flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary text-light-on-primary">
+            <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">explore</span>
+          </span>
+          <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">komoot</span>
+        </div>
+        <div class="flex items-center gap-gutter-xs">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-tertiary border border-light-outline-variant">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">partly_cloudy_day</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">16°C • Clear</span>
+          </span>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Undo last waypoint" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">undo</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Sport Selector Rail -->
+      <div class="flex items-center gap-gutter-sm overflow-x-auto pb-gutter-xs" role="group" aria-label="Activity type">
+        <button data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" onclick="selectSport(this, &#39;Hiking&#39;, &#39;14.8 km&#39;, &#39;540 m&#39;, &#39;3h 45m&#39;)" class="sport-chip shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-body-md" aria-hidden="true">hiking</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Hiking</span>
+        </button>
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" onclick="selectSport(this, &#39;Gravel&#39;, &#39;28.4 km&#39;, &#39;620 m&#39;, &#39;1h 50m&#39;)" class="sport-chip shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-body-md text-light-primary" aria-hidden="true">directions_bike</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Gravel</span>
+        </button>
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" onclick="selectSport(this, &#39;MTB&#39;, &#39;21.6 km&#39;, &#39;790 m&#39;, &#39;2h 05m&#39;)" class="sport-chip shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-body-md text-light-secondary" aria-hidden="true">terrain</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">MTB</span>
+        </button>
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" onclick="selectSport(this, &#39;Road&#39;, &#39;46.0 km&#39;, &#39;810 m&#39;, &#39;1h 55m&#39;)" class="sport-chip shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-body-md text-light-tertiary" aria-hidden="true">pedal_bike</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Road</span>
+        </button>
+      </div>
+
+      <!-- A-to-B Waypoints Input Box -->
+      <div class="rounded-lg bg-light-surface-container-low border border-light-outline-variant p-gutter-sm flex items-center gap-gutter-sm">
+        <div class="flex flex-col items-center gap-gutter-xs px-gutter-xs" aria-hidden="true">
+          <span class="w-2.5 h-2.5 rounded-full bg-light-primary"></span>
+          <span class="w-0.5 h-4 bg-light-outline-variant"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-light-secondary"></span>
+        </div>
+        <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-xs">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Marin Headlands Trailhead</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Start</span>
+          </div>
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Hawk Hill Ridge Loop</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-secondary">Loop</span>
+          </div>
+        </div>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Swap start and end points" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">swap_vert</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Map Canvas & Floating Controls -->
+    <main class="flex-1 flex flex-col">
+      <section class="relative w-full h-80 overflow-hidden bg-light-surface-container-high" aria-label="Interactive topographic route map">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAvyP7p7iO7x-oP-NEdloMKLvOLNSd2trjJzxAEaXt96XI8-l5hc_g2UTpoF1g3q4x2c79TW4N5ng2arvWXWh32YGAccvdAqCY21CpJtJPB4nYqS8-kuSoBPNIT3MxWx9mgvyPLJQUzbBEcWad2E08NiUdZrctBOIvgw-OQm_rY88I83W8KHGMQANljFD8v0gbVsqTksLLOBm78aDK0tV62Y6VjVBFjcHqzobfi3mKtYOgNM69EIA" alt="Topographic trail map of Marin Headlands showing elevation contours and coastal ridges" class="w-full h-full object-cover">
+
+        <!-- Crisp SVG Route Polyline & Waypoint Pins -->
+        <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 390 320" fill="none" aria-hidden="true">
+          <path d="M72 248 C98 210, 128 190, 152 150 C172 116, 224 96, 272 118 C312 136, 304 205, 250 228 C196 250, 130 264, 72 248 Z" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>
+          <path d="M72 248 C98 210, 128 190, 152 150 C172 116, 224 96, 272 118 C312 136, 304 205, 250 228 C196 250, 130 264, 72 248 Z" stroke="#3D6000" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          <!-- Start Pin -->
+          <circle cx="72" cy="248" r="9" fill="#3D6000" stroke="#FFFFFF" stroke-width="3"></circle>
+          <!-- Highlight POI Pin -->
+          <circle cx="272" cy="118" r="8" fill="#A04100" stroke="#FFFFFF" stroke-width="3"></circle>
+          <!-- Waypoint Pin -->
+          <circle cx="152" cy="150" r="6" fill="#FFFFFF" stroke="#3D6000" stroke-width="3"></circle>
+        </svg>
+
+        <!-- Floating Map Controls -->
+        <div class="absolute top-gutter-md right-gutter-md flex flex-col gap-gutter-sm">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Switch map layers" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant shadow-sm hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">layers</span>
+          </button>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Center map on GPS location" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest text-light-primary border border-light-outline-variant shadow-sm hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">my_location</span>
+          </button>
+        </div>
+
+        <!-- Floating Offline Ready Badge -->
+        <div class="absolute bottom-gutter-md left-gutter-md">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-inverse-surface text-light-inverse-on-surface shadow-sm">
+            <span class="material-symbols-outlined text-body-md text-dark-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">offline_pin</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Offline Topo Ready</span>
+          </span>
+        </div>
+      </section>
+
+      <!-- Route Details Bottom Sheet -->
+      <section class="bg-light-surface-container-lowest rounded-t-xl border-t border-light-outline-variant px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg -mt-3 relative z-10">
+        <div class="w-10 h-1 rounded-full bg-light-outline-variant mx-auto" aria-hidden="true"></div>
+
+        <!-- Title & Key Telemetry -->
+        <div class="flex flex-col gap-gutter-sm">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div>
+              <h1 id="route-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Hawk Hill Coastal Ridge</h1>
+              <p id="route-subtitle" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Hiking • Moderate • 3 Community Highlights</p>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary shrink-0">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">air</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">12 km/h W</span>
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-gutter-sm p-gutter-md rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Distance</span>
+              <span id="stat-dist" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface tabular-nums">14.8 km</span>
+            </div>
+            <div class="flex flex-col border-l border-light-outline-variant pl-gutter-md">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Elevation</span>
+              <span id="stat-elev" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface tabular-nums">540 m</span>
+            </div>
+            <div class="flex flex-col border-l border-light-outline-variant pl-gutter-md">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Est. Time</span>
+              <span id="stat-time" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface tabular-nums">3h 45m</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Elevation Profile Chart -->
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Elevation Profile</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Max 281 m • Avg 6%</span>
+          </div>
+          <div class="w-full h-24 rounded-md bg-light-surface-container-low border border-light-outline-variant p-gutter-sm flex items-end">
+            <svg class="w-full h-full" viewBox="0 0 340 72" preserveAspectRatio="none" aria-label="Elevation profile graph peaking at 281 meters">
+              <defs>
+                <linearGradient id="elevFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#4F7B00" stop-opacity="0.35"></stop>
+                  <stop offset="100%" stop-color="#4F7B00" stop-opacity="0.04"></stop>
+                </linearGradient>
+              </defs>
+              <path d="M0 64 L35 56 L78 44 L118 28 L162 12 L208 24 L256 42 L302 52 L340 62 L340 72 L0 72 Z" fill="url(#elevFill)"></path>
+              <path d="M0 64 L35 56 L78 44 L118 28 L162 12 L208 24 L256 42 L302 52 L340 62" fill="none" stroke="#3D6000" stroke-width="2.5" stroke-linecap="round"></path>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Waytype & Surface Breakdown -->
+        <div class="flex flex-col gap-gutter-sm">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Surface &amp; Waytypes</span>
+          <div class="w-full h-2.5 rounded-full overflow-hidden flex gap-0.5 bg-light-surface-container-high" aria-hidden="true">
+            <div class="h-full bg-light-primary" style="width: 54%;"></div>
+            <div class="h-full bg-light-secondary" style="width: 31%;"></div>
+            <div class="h-full bg-light-tertiary" style="width: 15%;"></div>
+          </div>
+          <div class="grid grid-cols-3 gap-gutter-sm">
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-full bg-light-primary shrink-0"></span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Singletrack 54%</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-full bg-light-secondary shrink-0"></span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Gravel 31%</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-full bg-light-tertiary shrink-0"></span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Asphalt 15%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Actions -->
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-md rounded-full bg-light-surface-container-lowest text-light-primary border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">download_for_offline</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Save Offline</span>
+          </button>
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-md rounded-full bg-light-primary text-light-on-primary shadow-sm hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">navigation</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Start Nav</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Shared Bottom Navigation Shell -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-40 bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-sm py-gutter-sm grid grid-cols-4 gap-gutter-xs">
+      <a href="#discover" class="flex flex-col items-center justify-center gap-0.5 py-gutter-xs rounded-md text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">explore</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Discover</span>
+      </a>
+      <a href="#plan" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 py-gutter-xs rounded-md text-light-primary">
+        <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">route</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Plan</span>
+      </a>
+      <a href="#navigate" class="flex flex-col items-center justify-center gap-0.5 py-gutter-xs rounded-md text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">near_me</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Navigate</span>
+      </a>
+      <a href="#offline" class="flex flex-col items-center justify-center gap-0.5 py-gutter-xs rounded-md text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">watch</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Offline</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    function selectSport(btn, sport, dist, elev, time) {
+      document.querySelectorAll('.sport-chip').forEach((chip) => {
+        chip.setAttribute('aria-pressed', 'false');
+        chip.className = 'sport-chip shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change';
+      });
+      btn.setAttribute('aria-pressed', 'true');
+      btn.className = 'sport-chip shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change';
+      document.getElementById('route-subtitle').textContent = sport + ' • Moderate • 3 Community Highlights';
+      document.getElementById('stat-dist').textContent = dist;
+      document.getElementById('stat-elev').textContent = elev;
+      document.getElementById('stat-time').textContent = time;
+    }
+  </script>
+
+
+</body></html>

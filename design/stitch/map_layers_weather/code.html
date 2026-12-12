@@ -1,0 +1,252 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Map Layers &amp; Weather — Komoot Outdoor</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-olive': '#4F7B00',
+        'brand-lime': '#A3D65C',
+        'trail-orange': '#C85A17',
+        'alpine-blue': '#1E6B94',
+        'light-primary': '#3D6000',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#4F7B00',
+        'light-on-primary-container': '#DCFFAA',
+        'light-secondary': '#A04100',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FF8340',
+        'light-on-secondary-container': '#682800',
+        'light-tertiary': '#005C84',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#2C759F',
+        'light-on-tertiary-container': '#E9F4FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD5',
+        'light-on-error-container': '#930009',
+        'light-background': '#F7FBEF',
+        'light-on-background': '#181D16',
+        'light-surface': '#F7FBEF',
+        'light-surface-dim': '#D7DCD0',
+        'light-surface-bright': '#F7FBEF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5E9',
+        'light-surface-container': '#EBEFE4',
+        'light-surface-container-high': '#E5EADE',
+        'light-surface-container-highest': '#E0E4D9',
+        'light-on-surface': '#181D16',
+        'light-surface-variant': '#DFE5CF',
+        'light-on-surface-variant': '#434939',
+        'light-outline': '#737967',
+        'light-outline-variant': '#C3C9B4',
+        'light-inverse-surface': '#2D322A',
+        'light-inverse-on-surface': '#EEF2E7',
+        'light-inverse-primary': '#A3D65C',
+        'dark-primary': '#A3D65C',
+        'dark-on-primary': '#203600',
+        'dark-primary-container': '#4F7B00',
+        'dark-on-primary-container': '#DCFFAA',
+        'dark-secondary': '#FFB693',
+        'dark-on-secondary': '#562000',
+        'dark-secondary-container': '#AF4800',
+        'dark-on-secondary-container': '#FFE2D6',
+        'dark-tertiary': '#8CCEFC',
+        'dark-on-tertiary': '#00344D',
+        'dark-tertiary-container': '#2C759F',
+        'dark-on-tertiary-container': '#E9F4FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690004',
+        'dark-error-container': '#930009',
+        'dark-on-error-container': '#FFDAD5',
+        'dark-background': '#10150E',
+        'dark-on-background': '#E0E4D9',
+        'dark-surface': '#10150E',
+        'dark-surface-dim': '#10150E',
+        'dark-surface-bright': '#363B33',
+        'dark-surface-container-lowest': '#0B0F09',
+        'dark-surface-container-low': '#181D16',
+        'dark-surface-container': '#1C211A',
+        'dark-surface-container-high': '#262B24',
+        'dark-surface-container-highest': '#31362E',
+        'dark-on-surface': '#E0E4D9',
+        'dark-surface-variant': '#434939',
+        'dark-on-surface-variant': '#C3C9B4',
+        'dark-outline': '#8D9380',
+        'dark-outline-variant': '#434939',
+        'dark-inverse-surface': '#E0E4D9',
+        'dark-inverse-on-surface': '#2D322A',
+        'dark-inverse-primary': '#436900',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mona Sans"', 'sans-serif'],
+        'headline': ['"Mona Sans"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '800' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['17px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '240ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@600;700;800&amp;family=Commissioner:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-light-surface flex flex-col relative pb-12" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Map Layers</h1>
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close map layers" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+      </button>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-lg">
+      <!-- Map Style Cards -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface-variant">Base Map</h2>
+        <div class="grid grid-cols-3 gap-gutter-sm">
+          <button type="button" class="rounded-lg bg-light-surface-container-lowest border-2 border-light-primary p-gutter-sm flex flex-col items-center gap-gutter-xs">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAvyP7p7iO7x-oP-NEdloMKLvOLNSd2trjJzxAEaXt96XI8-l5hc_g2UTpoF1g3q4x2c79TW4N5ng2arvWXWh32YGAccvdAqCY21CpJtJPB4nYqS8-kuSoBPNIT3MxWx9mgvyPLJQUzbBEcWad2E08NiUdZrctBOIvgw-OQm_rY88I83W8KHGMQANljFD8v0gbVsqTksLLOBm78aDK0tV62Y6VjVBFjcHqzobfi3mKtYOgNM69EIA" alt="Komoot Topo" class="w-full h-16 rounded-sm object-cover">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Komoot Topo</span>
+          </button>
+          <button type="button" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-sm flex flex-col items-center gap-gutter-xs">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrA_PKXaSOkGFyTenaDwa2YqDnMQN4KxuXiSw8AcMbwFoQmWCRA_revL79tH9SIFy6blUozq7AOoe29_RGEEfGlMptOTs5_1ZK6jubF87PnMVzOAhdH5sOxsoaX5OTyHclFhamRHK4clSQDqkh7VeCaiDTJk4CXK0mEJhUWXGmym2gpBBgZrd9v1B6230SK3hSDASMyppEkJ-rrrIhf-PamX2KBtCBJBRqqoSGxTnLcLyBT5QSoFl6uq" alt="Satellite" class="w-full h-16 rounded-sm object-cover">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Satellite</span>
+          </button>
+          <button type="button" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-sm flex flex-col items-center gap-gutter-xs">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAe_LOHts8p0g7FlNLIx6pW5dWu0U_CfQeEKy9XsaRXSBhKy5KuaKlqgLfeAfBSR6M55VNNsQjNlL6NW9SnArTayXKW7pupARj7g-HdaeWK9x_E_nqyxYUufoivCA-flAbKVmSWqNGOaYbfr-rGr38wWmjbpJASm85XxcJQIl-LgsXdTpwe4TZtYw3o8A_qg1FQkLmuygP_aT_zth4LpIUNgttt8ykNCklC6oc5Kf5T61wv4-k" alt="Dark Night" class="w-full h-16 rounded-sm object-cover">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Night Mode</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Sport-Specific Trail Overlays -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface-variant">Sport-Specific Networks</h2>
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant divide-y divide-light-outline-variant">
+          <div class="p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">hiking</span>
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Hiking Trails &amp; SAC Scale</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Color-coded alpine &amp; forest paths</p>
+              </div>
+            </div>
+            <input type="checkbox" checked aria-label="Toggle Hiking Trails" class="rounded text-light-primary focus:ring-light-primary">
+          </div>
+          <div class="p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-md text-light-tertiary" aria-hidden="true">directions_bike</span>
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Cycling &amp; Gravel Network</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Dedicated bike lanes &amp; EuroVelo</p>
+              </div>
+            </div>
+            <input type="checkbox" aria-label="Toggle Cycling Network" class="rounded text-light-primary focus:ring-light-primary">
+          </div>
+          <div class="p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">terrain</span>
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">MTB Singletrack Difficulty</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">S0–S5 technical trail ratings</p>
+              </div>
+            </div>
+            <input type="checkbox" aria-label="Toggle MTB Singletrack" class="rounded text-light-primary focus:ring-light-primary">
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Weather & Community Overlays -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface-variant">Live Overlays</h2>
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant divide-y divide-light-outline-variant">
+          <div class="p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-md text-light-tertiary" aria-hidden="true">rainy</span>
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Live Rain &amp; Wind Radar</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Next 3h precipitation overlay</p>
+              </div>
+            </div>
+            <input type="checkbox" checked aria-label="Toggle Weather Radar" class="rounded text-light-primary focus:ring-light-primary">
+          </div>
+          <div class="p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">local_fire_department</span>
+              <div>
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Community Heatmap</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Popular local trails &amp; Highlights</p>
+              </div>
+            </div>
+            <input type="checkbox" checked aria-label="Toggle Community Heatmap" class="rounded text-light-primary focus:ring-light-primary">
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>
