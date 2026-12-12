@@ -15,7 +15,8 @@ import { planRouteAny } from '@tracking/providers';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { getRepos } from './db';
-import { onFixes, startLocationUpdates, stopLocationUpdates } from './location';
+import { currentPosition, onFixes, startLocationUpdates, stopLocationUpdates } from './location';
+import { deletePhotoFile } from './photos';
 import { getOrsKey, providerContext } from './providers';
 import { bindRecordingNotification, ensureNotificationPermission } from './recordingNotification';
 
@@ -39,6 +40,8 @@ export interface SessionState {
   voice: boolean;
   /** Colour of the recorded line for this recording. */
   lineColor: string | null;
+  /** Stops added during this recording, in order, for the map. */
+  stops: Array<{ id: string; lat: number; lon: number }>;
 }
 
 type Listener = () => void;
@@ -60,6 +63,7 @@ class Session {
     rerouteError: null,
     voice: true,
     lineColor: null,
+    stops: [],
   };
   /** Distance and timer time at the last spoken split, for the per-kilometre announcements. */
   private lastSplit = { distance: 0, elapsed: 0 };
@@ -120,6 +124,7 @@ class Session {
     this.lastSplit = { distance: Math.floor(snap.stats.distance / step) * step, elapsed: a.elapsed };
     this.set({ activityId: a.id, recording: snap, lineColor: a.lineColor });
     this.startTicker();
+    void this.refreshStops();
     return true;
   }
 
@@ -134,7 +139,7 @@ class Session {
     this.recorder.start();
     this.lastSplit = { distance: 0, elapsed: 0 };
     this.setRoute(route);
-    this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null, lineColor });
+    this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null, lineColor, stops: [] });
     this.startTicker();
     if (route) this.say(`Starting navigation to ${route.name}.`);
   }
@@ -209,8 +214,34 @@ class Session {
     const id = this.state.activityId;
     await stopLocationUpdates();
     this.recorder?.discard();
-    if (id) await (await getRepos()).activities.delete(id);
+    if (id) {
+      const repos = await getRepos();
+      // Photos taken at stops are files in the app's folder; remove them with the recording.
+      for (const p of await repos.activities.photos(id)) await deletePhotoFile(p.path);
+      await repos.activities.delete(id);
+    }
     this.reset();
+  }
+
+  /** Adds a stop where you are now to the running recording. Returns the stop's id. */
+  async addStop(): Promise<string> {
+    const id = this.state.activityId;
+    if (!id) throw new Error('No recording is running.');
+    const fresh = this.state.lastFix && this.state.lastFix.time !== undefined && Date.now() - this.state.lastFix.time < 60_000 ? this.state.lastFix : null;
+    const at = fresh ?? (await currentPosition()) ?? this.state.lastFix;
+    if (!at) throw new Error('Your position is not known yet. Wait for GPS and try again.');
+    const repos = await getRepos();
+    const stopId = await repos.activities.addStop({ activityId: id, lat: at.lat, lon: at.lon, arrivedAt: Date.now() });
+    await this.refreshStops();
+    return stopId;
+  }
+
+  /** Reloads the running recording's stops after one is added, changed or deleted. */
+  async refreshStops() {
+    const id = this.state.activityId;
+    if (!id) return;
+    const stops = await (await getRepos()).activities.stops(id);
+    if (this.state.activityId === id) this.set({ stops: stops.map((s) => ({ id: s.id, lat: s.lat, lon: s.lon })) });
   }
 
   private reset() {
@@ -221,7 +252,7 @@ class Session {
     this.announcer = null;
     this.pending = [];
     this.lastSplit = { distance: 0, elapsed: 0 };
-    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null });
+    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [] });
   }
 
   /** Called by the background location task with new fixes. */

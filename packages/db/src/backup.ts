@@ -11,6 +11,7 @@ export const BACKUP_TABLES = [
   'route_segment',
   'activity',
   'gps_point',
+  'activity_stop',
   'activity_photo',
   'collection',
   'saved_place',

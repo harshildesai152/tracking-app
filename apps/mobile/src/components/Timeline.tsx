@@ -1,11 +1,11 @@
 import { isVehicle } from '@tracking/core';
-import type { Activity } from '@tracking/db';
+import type { Activity, ActivityPhoto, ActivityStop } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFormat } from '../lib/format';
-import { usePlaceNames } from '../lib/places';
+import { stopTitle, usePlaceNames, useStopPlaces } from '../lib/places';
 import { activityColor } from '../lib/routeColor';
 import { SPORT_INFO, usesSpeed } from '../lib/sports';
 import { useApp } from '../state/app';
@@ -40,7 +40,48 @@ const dayKey = (ms: number) => {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
 
-function Entry({ a, place, last, showMap }: { a: Activity; place?: { start: string; end: string }; last: boolean; showMap: boolean }) {
+type StopInfo = { stops: ActivityStop[]; photos: ActivityPhoto[] };
+
+/** Stops between the start and the end of one timeline entry, with their photos. */
+function StopRows({ info, stopPlaces }: { info: StopInfo; stopPlaces: Record<string, string> }) {
+  const { colors: c } = useApp();
+  return (
+    <>
+      {info.stops.map((x, i) => {
+        const own = info.photos.filter((p) => p.stopId === x.id);
+        const title = stopTitle(x, i, stopPlaces[x.id]);
+        return (
+          <View key={x.id} style={{ gap: 4 }}>
+            <Pressable onPress={() => router.push(`/stop/${x.id}`)} accessibilityRole="button" accessibilityLabel={`Stop ${i + 1}, ${title}`} style={st.place}>
+              <View style={[st.letter, { backgroundColor: c.tertiary }]}>
+                <T v="labelSm" style={{ color: '#FFFFFF' }}>
+                  {String(i + 1)}
+                </T>
+              </View>
+              <T v="bodyMd" numberOfLines={1} style={{ flex: 1 }}>
+                {title}
+              </T>
+              <T v="bodySm" tone="muted">
+                {clock(x.arrivedAt)}
+              </T>
+            </Pressable>
+            {own.length ? (
+              <ScrollView horizontal contentContainerStyle={{ gap: 6, paddingLeft: 28 }}>
+                {own.map((p) => (
+                  <Pressable key={p.id} onPress={() => router.push(`/stop/${x.id}`)} accessibilityLabel={`Photo at ${title}`}>
+                    <Image source={{ uri: p.path }} style={st.thumb} />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+function Entry({ a, place, last, showMap, stopInfo, stopPlaces }: { a: Activity; place?: { start: string; end: string }; last: boolean; showMap: boolean; stopInfo?: StopInfo; stopPlaces: Record<string, string> }) {
   const { colors: c, settings } = useApp();
   const f = useFormat();
   const info = SPORT_INFO[a.sport];
@@ -92,6 +133,7 @@ function Entry({ a, place, last, showMap }: { a: Activity; place?: { start: stri
               {place?.start ?? waiting}
             </T>
           </View>
+          {stopInfo?.stops.length ? <StopRows info={stopInfo} stopPlaces={stopPlaces} /> : null}
           <View style={st.place}>
             <View style={[st.letter, { backgroundColor: c.secondary }]}>
               <T v="labelSm" style={{ color: '#FFFFFF' }}>
@@ -157,6 +199,27 @@ export function Timeline({ activities, pageSize = 8, showMaps = true }: { activi
   const [count, setCount] = useState(pageSize);
   const visible = useMemo(() => [...activities].sort((x, y) => y.startedAt - x.startedAt).slice(0, count), [activities, count]);
   const places = usePlaceNames(visible);
+  const { repos, dataVersion } = useApp();
+  const [stopInfo, setStopInfo] = useState<Record<string, StopInfo>>({});
+  const visibleKey = visible.map((a) => a.id).join(',');
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const out: Record<string, StopInfo> = {};
+      for (const a of visible) {
+        // Finds stops where older activities stood still, once each.
+        const stops = await repos.activities.scanStops(a.id);
+        out[a.id] = { stops, photos: stops.length ? (await repos.activities.photos(a.id)).filter((p) => p.stopId) : [] };
+      }
+      if (live) setStopInfo(out);
+    })().catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleKey, repos, dataVersion]);
+  const allStops = useMemo(() => Object.values(stopInfo).flatMap((x) => x.stops), [stopInfo]);
+  const stopPlaces = useStopPlaces(allStops);
   const days = useMemo(() => {
     const out: Array<{ key: string; label: string; items: Activity[] }> = [];
     for (const a of visible) {
@@ -177,7 +240,7 @@ export function Timeline({ activities, pageSize = 8, showMaps = true }: { activi
             <T v="bodySm" tone="muted">{`${d.items.length} ${d.items.length === 1 ? 'activity' : 'activities'} • ${f.distance(d.items.reduce((s, a) => s + a.distance, 0))}`}</T>
           </View>
           {d.items.map((a, i) => (
-            <Entry key={a.id} a={a} place={places[a.id]} last={i === d.items.length - 1} showMap={showMaps} />
+            <Entry key={a.id} a={a} place={places[a.id]} last={i === d.items.length - 1} showMap={showMaps} stopInfo={stopInfo[a.id]} stopPlaces={stopPlaces} />
           ))}
         </View>
       ))}
@@ -195,4 +258,5 @@ const st = StyleSheet.create({
   place: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   link: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 6, borderRadius: radii.base, borderWidth: 1 },
   letter: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: 64, height: 64, borderRadius: radii.base },
 });

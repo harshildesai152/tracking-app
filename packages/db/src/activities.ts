@@ -1,4 +1,4 @@
-import { computeTrackStats, STATS_VERSION, type ElevationSource, type Sport, type TrackPoint } from '@tracking/core';
+import { computeTrackStats, detectStops, sameStop, STATS_VERSION, type ElevationSource, type Sport, type TrackPoint } from '@tracking/core';
 import type { SqlDriver, SqlValue } from './driver';
 import { newId } from './ids';
 import type { Visibility } from './routes';
@@ -46,7 +46,35 @@ export interface ActivityPhoto {
   lon: number | null;
   takenAt: number | null;
   caption: string;
+  /** The stop this photo belongs to, if any. */
+  stopId: string | null;
 }
+
+/** A stop along a recording: added with the Add stop button, or found where the track stood still. */
+export interface ActivityStop {
+  id: string;
+  activityId: string;
+  lat: number;
+  lon: number;
+  arrivedAt: number;
+  /** When the track moved on. Null for a stop added by hand until the stay is measured when the recording finishes. */
+  leftAt: number | null;
+  name: string;
+  note: string;
+  /** True when the app found it, false when added by hand. */
+  auto: boolean;
+  /** Place name looked up once, or empty when nothing was found. Null until looked up. */
+  place: string | null;
+  createdAt: number;
+}
+
+interface PhotoRow { id: string; activity_id: string; path: string; lat: number | null; lon: number | null; taken_at: number | null; caption: string; stop_id?: string | null }
+const photoFromRow = (r: PhotoRow): ActivityPhoto => ({ id: r.id, activityId: r.activity_id, path: r.path, lat: r.lat, lon: r.lon, takenAt: r.taken_at, caption: r.caption, stopId: r.stop_id ?? null });
+
+interface StopRow { id: string; activity_id: string; lat: number; lon: number; arrived_at: number; left_at: number | null; name: string; note: string; auto: number; place: string | null; created_at: number }
+const stopFromRow = (r: StopRow): ActivityStop => ({
+  id: r.id, activityId: r.activity_id, lat: r.lat, lon: r.lon, arrivedAt: r.arrived_at, leftAt: r.left_at, name: r.name, note: r.note, auto: r.auto === 1, place: r.place, createdAt: r.created_at,
+});
 
 interface ActivityRow {
   id: string;
@@ -198,6 +226,7 @@ export class ActivityRepository {
         avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?, elevation_source = ?, stats_version = ?, updated_at = ? WHERE id = ?`,
       [s.endTime ?? now, elapsed, s.distance, s.movingTime, s.averageSpeed, s.maxSpeed, s.elevationGain, s.elevationLoss, s.maxElevation, s.minElevation, source, STATS_VERSION, now, id],
     );
+    await this.scanStops(id);
     const a = await this.get(id);
     if (!a) throw new Error(`Activity ${id} not found`);
     return a;
@@ -309,21 +338,95 @@ export class ActivityRepository {
     await this.db.run('DELETE FROM activity WHERE id = ?', [id]);
   }
 
-  async addPhoto(photo: Omit<ActivityPhoto, 'id'>): Promise<string> {
+  async addPhoto(photo: Omit<ActivityPhoto, 'id' | 'stopId'> & { stopId?: string | null }): Promise<string> {
     const id = newId();
     await this.db.run(
-      'INSERT INTO activity_photo (id, activity_id, path, lat, lon, taken_at, caption) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, photo.activityId, photo.path, photo.lat, photo.lon, photo.takenAt, photo.caption],
+      'INSERT INTO activity_photo (id, activity_id, path, lat, lon, taken_at, caption, stop_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, photo.activityId, photo.path, photo.lat, photo.lon, photo.takenAt, photo.caption, photo.stopId ?? null],
     );
     return id;
   }
 
   async photos(activityId: string): Promise<ActivityPhoto[]> {
-    const rows = await this.db.all<{ id: string; activity_id: string; path: string; lat: number | null; lon: number | null; taken_at: number | null; caption: string }>(
-      'SELECT * FROM activity_photo WHERE activity_id = ? ORDER BY taken_at',
-      [activityId],
+    const rows = await this.db.all<PhotoRow>('SELECT * FROM activity_photo WHERE activity_id = ? ORDER BY taken_at', [activityId]);
+    return rows.map(photoFromRow);
+  }
+
+  /** Adds a stop. Returns its id. */
+  async addStop(input: { activityId: string; lat: number; lon: number; arrivedAt: number; leftAt?: number | null; name?: string; note?: string; auto?: boolean }, now = Date.now()): Promise<string> {
+    const id = newId();
+    await this.db.run(
+      'INSERT INTO activity_stop (id, activity_id, lat, lon, arrived_at, left_at, name, note, auto, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, input.activityId, input.lat, input.lon, input.arrivedAt, input.leftAt ?? null, input.name ?? '', input.note ?? '', input.auto ? 1 : 0, now],
     );
-    return rows.map((r) => ({ id: r.id, activityId: r.activity_id, path: r.path, lat: r.lat, lon: r.lon, takenAt: r.taken_at, caption: r.caption }));
+    return id;
+  }
+
+  async stop(id: string): Promise<ActivityStop | null> {
+    const r = await this.db.get<StopRow>('SELECT * FROM activity_stop WHERE id = ?', [id]);
+    return r ? stopFromRow(r) : null;
+  }
+
+  /** Stops of one activity in the order they were reached. */
+  async stops(activityId: string): Promise<ActivityStop[]> {
+    const rows = await this.db.all<StopRow>('SELECT * FROM activity_stop WHERE activity_id = ? ORDER BY arrived_at', [activityId]);
+    return rows.map(stopFromRow);
+  }
+
+  /** Number of stops per activity, for lists. */
+  async stopCounts(): Promise<Record<string, number>> {
+    const rows = await this.db.all<{ activity_id: string; n: number }>('SELECT activity_id, COUNT(*) AS n FROM activity_stop GROUP BY activity_id');
+    return Object.fromEntries(rows.map((r) => [r.activity_id, r.n]));
+  }
+
+  async updateStop(id: string, patch: Partial<Pick<ActivityStop, 'name' | 'note' | 'place'>>) {
+    const sets: string[] = [];
+    const params: SqlValue[] = [];
+    for (const k of ['name', 'note', 'place'] as const) {
+      if (patch[k] !== undefined) {
+        sets.push(`${k} = ?`);
+        params.push(patch[k] as string | null);
+      }
+    }
+    if (!sets.length) return;
+    params.push(id);
+    await this.db.run(`UPDATE activity_stop SET ${sets.join(', ')} WHERE id = ?`, params);
+  }
+
+  /** Deletes a stop and its photos' rows. Returns the photo file paths so the caller can remove the files. */
+  async deleteStop(id: string): Promise<string[]> {
+    const rows = await this.db.all<{ path: string }>('SELECT path FROM activity_photo WHERE stop_id = ?', [id]);
+    await this.db.transaction(async () => {
+      await this.db.run('DELETE FROM activity_photo WHERE stop_id = ?', [id]);
+      await this.db.run('DELETE FROM activity_stop WHERE id = ?', [id]);
+    });
+    return rows.map((r) => r.path);
+  }
+
+  /**
+   * Finds the places a finished activity stood still and saves them as stops, once per activity.
+   * Stops added by hand are kept; when one matches a found stay, it gets the stay's times instead of a duplicate.
+   */
+  async scanStops(id: string, options: { radius?: number; minDuration?: number } = {}): Promise<ActivityStop[]> {
+    const a = await this.db.get<{ status: string; stops_scanned: number }>('SELECT status, stops_scanned FROM activity WHERE id = ?', [id]);
+    if (!a || a.status !== 'finished' || a.stops_scanned) return this.stops(id);
+    const found = detectStops(await this.segments(id), options);
+    const saved = await this.stops(id);
+    await this.db.transaction(async () => {
+      for (const d of found) {
+        const match = saved.find((s) => sameStop(s, d));
+        if (match) {
+          await this.db.run('UPDATE activity_stop SET arrived_at = MIN(arrived_at, ?), left_at = ? WHERE id = ?', [d.arrivedAt, Math.max(d.leftAt, match.arrivedAt), match.id]);
+        } else {
+          await this.db.run(
+            'INSERT INTO activity_stop (id, activity_id, lat, lon, arrived_at, left_at, auto, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
+            [newId(), id, d.lat, d.lon, d.arrivedAt, d.leftAt, Date.now()],
+          );
+        }
+      }
+      await this.db.run('UPDATE activity SET stops_scanned = 1 WHERE id = ?', [id]);
+    });
+    return this.stops(id);
   }
 
   /** Saves the looked-up start and end place names. An empty string means "looked up, nothing found". */
@@ -333,10 +436,10 @@ export class ActivityRepository {
 
   /** Every photo of every activity, newest first. */
   async allPhotos(): Promise<ActivityPhoto[]> {
-    const rows = await this.db.all<{ id: string; activity_id: string; path: string; lat: number | null; lon: number | null; taken_at: number | null; caption: string }>(
+    const rows = await this.db.all<PhotoRow>(
       `SELECT p.* FROM activity_photo p JOIN activity a ON a.id = p.activity_id ORDER BY COALESCE(p.taken_at, a.started_at) DESC`,
     );
-    return rows.map((r) => ({ id: r.id, activityId: r.activity_id, path: r.path, lat: r.lat, lon: r.lon, takenAt: r.taken_at, caption: r.caption }));
+    return rows.map(photoFromRow);
   }
 
   /**

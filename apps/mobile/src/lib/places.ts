@@ -1,5 +1,5 @@
 import { haversine, type LatLng } from '@tracking/core';
-import type { Activity, Repositories } from '@tracking/db';
+import type { Activity, ActivityStop, Repositories } from '@tracking/db';
 import { reverseGeocode } from '@tracking/providers';
 import { useEffect, useState } from 'react';
 import { useApp } from '../state/app';
@@ -74,4 +74,54 @@ export function usePlaceNames(activities: readonly Activity[]): Record<string, {
   }, [key, allow, repos, zone]);
 
   return names;
+}
+
+const stopTried = new Set<string>();
+
+/**
+ * Place names for stops, saved on each stop once found. Looked up one at a time with the online
+ * place search, only when online services are on; stops inside the privacy zone are never sent.
+ */
+export function useStopPlaces(stops: readonly ActivityStop[]): Record<string, string> {
+  const { repos, settings } = useApp();
+  const [names, setNames] = useState<Record<string, string>>({});
+  const allow = settings.allowOnlineServices;
+  const zone = settings.privacyZone;
+  const key = stops.map((s) => `${s.id}:${s.place ?? ''}`).join(',');
+
+  useEffect(() => {
+    let live = true;
+    const known: Record<string, string> = {};
+    for (const s of stops) if (s.place) known[s.id] = s.place;
+    setNames((n) => ({ ...n, ...known }));
+    if (!allow) return;
+    for (const s of stops) {
+      if (s.place !== null || stopTried.has(s.id)) continue;
+      stopTried.add(s.id);
+      queue = queue
+        .then(async () => {
+          if (!live) return null;
+          const name = await placeFor(s, zone);
+          await new Promise((r) => setTimeout(r, 1100));
+          // An empty string means "looked up, nothing found", so it is not asked again.
+          await repos.activities.updateStop(s.id, { place: name ?? '' });
+          return name;
+        })
+        .then((got) => {
+          if (got && live) setNames((n) => ({ ...n, [s.id]: got }));
+        })
+        .catch(() => stopTried.delete(s.id));
+    }
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, allow, repos, zone]);
+
+  return names;
+}
+
+/** What to call a stop: its own name, then the place found for it, then its number. */
+export function stopTitle(s: Pick<ActivityStop, 'name' | 'place'>, index: number, place?: string): string {
+  return s.name.trim() || place || s.place || `Stop ${index + 1}`;
 }

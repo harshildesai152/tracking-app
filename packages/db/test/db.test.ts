@@ -153,6 +153,50 @@ describe('database', () => {
     expect((await offline.regions())[0]?.id).toBe(r);
   });
 
+  it('saves stops with photos, finds stops where the track stood still, and keeps them in backups', async () => {
+    const r = await memoryRepos();
+    const id = await r.activities.start({ sport: 'walking', startedAt: 0 });
+    const pts: { lat: number; lon: number; time: number; accuracy: number }[] = [];
+    let t = 0;
+    // Walk 300 m north, stand 5 minutes, walk on, stand 4 minutes, walk on.
+    const walk = (fromM: number, metres: number) => {
+      for (let d = 0; d <= metres; d += 7) pts.push({ lat: 21 + (fromM + d) / 111195, lon: 72, time: (t += 5000), accuracy: 5 });
+    };
+    const stand = (atM: number, seconds: number) => {
+      for (let s = 0; s < seconds; s += 5) pts.push({ lat: 21 + (atM + Math.sin(s) * 8) / 111195, lon: 72, time: (t += 5000), accuracy: 12 });
+    };
+    walk(0, 300);
+    stand(300, 300);
+    walk(300, 300);
+    // A stop added by hand during the second stand.
+    const handAt = t + 30_000;
+    stand(600, 240);
+    walk(600, 300);
+    await r.activities.appendPoints(id, 0, pts);
+    const manual = await r.activities.addStop({ activityId: id, lat: 21 + 600 / 111195, lon: 72, arrivedAt: handAt, name: 'Tea stall' });
+    await r.activities.addPhoto({ activityId: id, path: 'file:///tea.jpg', lat: 21, lon: 72, takenAt: handAt, caption: '', stopId: manual });
+    await r.activities.finish(id, t);
+    const stops = await r.activities.stops(id);
+    expect(stops).toHaveLength(2);
+    expect(stops[0]?.auto).toBe(true);
+    expect(stops[1]?.id).toBe(manual);
+    expect(stops[1]?.name).toBe('Tea stall');
+    expect(stops[1]!.leftAt! - stops[1]!.arrivedAt).toBeGreaterThan(200_000);
+    expect((await r.activities.photos(id))[0]?.stopId).toBe(manual);
+    expect(await r.activities.stopCounts()).toEqual({ [id]: 2 });
+    // Scanning again adds nothing.
+    expect(await r.activities.scanStops(id)).toHaveLength(2);
+    await r.activities.updateStop(stops[0]!.id, { name: 'Bench', note: 'Shade' });
+    expect((await r.activities.stop(stops[0]!.id))?.note).toBe('Shade');
+    const backup = JSON.parse(JSON.stringify(await exportBackup(r.db)));
+    const b = await memoryRepos();
+    await importBackup(b.db, backup);
+    expect((await b.activities.stops(id)).map((s) => s.name)).toEqual(['Bench', 'Tea stall']);
+    expect(await r.activities.deleteStop(manual)).toEqual(['file:///tea.jpg']);
+    expect(await r.activities.photos(id)).toHaveLength(0);
+    expect(await r.activities.stops(id)).toHaveLength(1);
+  });
+
   it('round-trips a backup and rejects foreign files', async () => {
     const a = await memoryRepos();
     await a.routes.create(newRoute('Backed up'));

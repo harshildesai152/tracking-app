@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LineColorPicker } from '../../components/LineColorPicker';
+import { Letter } from '../../components/TrackMap';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Icon, IconButton, type IconName, Notice, StatRow, T } from '../../components/ui';
 import { useFormat } from '../../lib/format';
@@ -235,8 +236,23 @@ function Recording() {
     return out;
   }, [s.route, rec?.segments, c, s.lineColor]);
 
-  const pins = s.route ? [{ id: 'dest', at: s.route.destination, color: c.secondary, size: 18 }] : [];
+  const pins = [
+    ...(s.route ? [{ id: 'dest', at: s.route.destination, color: c.secondary, size: 18 }] : []),
+    ...s.stops.map((p, i) => ({ id: `stop-${p.id}`, at: p, color: c.tertiary, children: <Letter letter={String(i + 1)} color={c.tertiary} />, onPress: () => router.push(`/stop/${p.id}`) })),
+  ];
   const stats = rec?.stats;
+  const [adding, setAdding] = useState(false);
+  const addStop = async () => {
+    setAdding(true);
+    try {
+      const id = await session.addStop();
+      router.push(`/stop/${id}?new=1`);
+    } catch (e) {
+      Alert.alert('Stop not added', (e as Error).message);
+    } finally {
+      setAdding(false);
+    }
+  };
   const speed = s.lastFix?.speed ?? 0;
   const remainingTime =
     nav && stats && stats.averageSpeed > 0.5 ? (nav.remainingDistance / stats.averageSpeed) * 1000 : nav && s.route ? null : null;
@@ -387,6 +403,12 @@ function Recording() {
         {s.rerouteError && !nav?.offRoute ? <Notice tone="warning">{s.rerouteError}</Notice> : null}
           </>
         )}
+        <View style={st.controls}>
+          <Button label="Add stop" icon="add-location-alt" kind="outline" compact style={{ flex: 1 }} onPress={addStop} loading={adding} accessibilityLabel="Add a stop here, with photos" />
+          {s.stops.length ? (
+            <Chip label={`${s.stops.length} ${s.stops.length === 1 ? 'stop' : 'stops'}`} icon="place" onPress={() => router.push(`/stop/${s.stops[s.stops.length - 1]!.id}`)} />
+          ) : null}
+        </View>
         <View style={st.controls}>
           <IconButton icon={s.voice ? 'volume-up' : 'volume-off'} label={s.voice ? 'Mute voice' : 'Turn voice on'} onPress={() => session.setVoice(!s.voice)} />
           <IconButton icon="delete-outline" label="Discard activity" onPress={discard} />

@@ -13,3 +13,4 @@ export * from './analysis';
 export * from './join';
 export * from './planning';
 export * from './activity';
+export * from './stops';

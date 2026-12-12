@@ -1,5 +1,5 @@
-import { ELEVATION_RULES, STATS_VERSION, trimPrivacyZone, type TrackPoint } from '@tracking/core';
-import type { Activity, ActivityPhoto, Gear } from '@tracking/db';
+import { ELEVATION_RULES, haversine, STATS_VERSION, trimPrivacyZone, type TrackPoint } from '@tracking/core';
+import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
 import { getElevations } from '@tracking/providers';
 import { radii, spacing } from '@tracking/ui-tokens';
@@ -7,6 +7,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { CollectionPicker } from '../../components/CollectionPicker';
+import { PhotoViewer } from '../../components/PhotoViewer';
 import { ProfileChart } from '../../components/ProfileChart';
 import { Screen } from '../../components/Screen';
 import { Letter } from '../../components/TrackMap';
@@ -16,6 +17,7 @@ import { ACTIVITY_VERB, axisDistance, clockLabel, EFFORT_NAMES, paceLabel, useAc
 import { useFormat } from '../../lib/format';
 import { routeFromLine } from '../../lib/importLine';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
+import { stopTitle, useStopPlaces } from '../../lib/places';
 import { providerContext } from '../../lib/providers';
 import { activityColor } from '../../lib/routeColor';
 import { activeRouteFrom } from '../../lib/routes';
@@ -25,7 +27,7 @@ import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
 
-type Section = 'route' | 'elevation' | 'pace';
+type Section = 'route' | 'stops' | 'elevation' | 'pace';
 
 export default function ActivityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,10 +36,12 @@ export default function ActivityDetail() {
   const f = useFormat();
   const map = useRef<TrailMapHandle>(null);
   const scroll = useRef<ScrollViewInstance>(null);
-  const offsets = useRef<Record<Section, number>>({ route: 0, elevation: 0, pace: 0 });
+  const offsets = useRef<Record<Section, number>>({ route: 0, stops: 0, elevation: 0, pace: 0 });
   const [a, setA] = useState<Activity | null | undefined>(undefined);
   const [segments, setSegments] = useState<TrackPoint[][]>([]);
   const [photos, setPhotos] = useState<ActivityPhoto[]>([]);
+  const [stops, setStops] = useState<ActivityStop[]>([]);
+  const [viewing, setViewing] = useState<{ list: ActivityPhoto[]; start: number } | null>(null);
   const [gear, setGear] = useState<Gear[]>([]);
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
@@ -60,12 +64,34 @@ export default function ActivityDetail() {
       setNotes(x.notes);
       setSegments(await repos.activities.segments(id));
       setPhotos(await repos.activities.photos(id));
+      // Finds stops where the track stood still, once per activity (older activities included).
+      setStops(await repos.activities.scanStops(id));
       setGear(await repos.gear.list());
     })();
   }, [id, repos, dataVersion]);
 
   const all = useMemo(() => segments.flat(), [segments]);
   const an = useActivityAnalysis(a, segments, f.units);
+  const stopPlaces = useStopPlaces(stops);
+  // Distance along the track where each stop was reached, from the nearest recorded time.
+  const stopDistance = useMemo(() => {
+    const out: Record<string, number> = {};
+    const series = an?.series ?? [];
+    for (const st0 of stops) {
+      let best: number | undefined;
+      let gap = Infinity;
+      for (const x of series) {
+        if (x.time === undefined) continue;
+        const g = Math.abs(x.time - st0.arrivedAt);
+        if (g < gap) {
+          gap = g;
+          best = x.d;
+        }
+      }
+      if (best !== undefined && gap < 15 * 60_000) out[st0.id] = best;
+    }
+    return out;
+  }, [stops, an]);
   useEffect(() => {
     if (all.length) setTimeout(() => map.current?.fitTo(all, 40), 300);
   }, [all]);
@@ -191,6 +217,16 @@ export default function ActivityDetail() {
     scroll.current?.scrollTo({ y: Math.max(0, offsets.current[s] - spacing.md), animated: true });
   };
 
+  // Stops go into shared GPX files as waypoints, except inside the privacy zone.
+  const zone = settings.privacyZone;
+  const gpxStops = stops
+    .filter((x) => !zone || haversine(x, zone) > zone.radius)
+    .map((x) => {
+      const i = stops.indexOf(x);
+      const w: { lat: number; lon: number; time: number; name: string; description?: string; type: string } = { lat: x.lat, lon: x.lon, time: x.arrivedAt, name: stopTitle(x, i, stopPlaces[x.id]), type: 'stop' };
+      if (x.note) w.description = x.note;
+      return w;
+    });
   const summaryText = `${a.name}: ${info.label.toLowerCase()} of ${f.distance(a.distance)} with ${f.elevation(a.gain)} of climbing in ${clockLabel(a.movingTime)}. Recorded with Tracking App.`;
   const placeLine = a.startPlace || a.endPlace ? (a.startPlace && a.endPlace && a.startPlace !== a.endPlace ? `${a.startPlace} to ${a.endPlace}` : a.startPlace || a.endPlace) : null;
   const openMap = (view: 'elevation' | 'pace') => router.push(`/activity/map/${a.id}?view=${view}`);
@@ -205,7 +241,8 @@ export default function ActivityDetail() {
             initialCenter={first}
             lines={segments.map((s, i) => ({ id: `s${i}`, points: s, color, width: 5 }))}
             pins={[
-              ...photos.filter((p) => p.lat != null && p.lon != null).map((p) => ({ id: p.id, at: { lat: p.lat!, lon: p.lon! }, color: c.tertiary, size: 12 })),
+              ...photos.filter((p) => !p.stopId && p.lat != null && p.lon != null).map((p) => ({ id: p.id, at: { lat: p.lat!, lon: p.lon! }, color: c.tertiary, size: 12 })),
+              ...stops.map((x, i) => ({ id: `stop-${x.id}`, at: x, color: c.tertiary, children: <Letter letter={String(i + 1)} color={c.tertiary} />, onPress: () => router.push(`/stop/${x.id}`) })),
               ...(first ? [{ id: 'a', at: first, color: c.primary, children: <Letter letter="A" color={c.primary} /> }] : []),
               ...(last && all.length > 1 ? [{ id: 'b', at: last, color: c.secondary, children: <Letter letter="B" color={c.secondary} /> }] : []),
               ...(cursorSample ? [{ id: 'cursor', at: cursorSample, color: c.onSurface, size: 16 }] : []),
@@ -260,6 +297,7 @@ export default function ActivityDetail() {
         <Segmented<Section>
           options={[
             { key: 'route', label: 'Route' },
+            ...(stops.length ? [{ key: 'stops' as const, label: `Stops (${stops.length})` }] : []),
             { key: 'elevation', label: 'Elevation' },
             { key: 'pace', label: speedSport ? 'Speed' : 'Pace' },
           ]}
@@ -299,6 +337,64 @@ export default function ActivityDetail() {
             </Card>
           ) : null}
         </View>
+
+        {stops.length ? (
+          <View style={st.section} onLayout={(e) => (offsets.current.stops = e.nativeEvent.layout.y)}>
+            <SectionTitle>{`Stops (${stops.length})`}</SectionTitle>
+            {stops.map((x, i) => {
+              const own = photos.filter((p) => p.stopId === x.id);
+              const stayed = x.leftAt ? x.leftAt - x.arrivedAt : null;
+              const place = stopPlaces[x.id] ?? x.place ?? '';
+              const title = stopTitle(x, i, place || undefined);
+              const parts = [
+                `${clock(x.arrivedAt)}${x.leftAt ? ` to ${clock(x.leftAt)}` : ''}`,
+                stayed && stayed >= 60_000 ? f.duration(stayed) : null,
+                stopDistance[x.id] !== undefined ? `at ${f.distance(stopDistance[x.id]!)}` : null,
+              ].filter(Boolean);
+              return (
+                <Pressable
+                  key={x.id}
+                  onPress={() => router.push(`/stop/${x.id}`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Stop ${i + 1}, ${title}. Open to add photos or a note.`}
+                  style={[st.stop, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLowest }]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                    <Letter letter={String(i + 1)} color={c.tertiary} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <T v="titleMd" numberOfLines={1}>
+                        {title}
+                      </T>
+                      <T v="bodySm" tone="muted" numberOfLines={1}>
+                        {parts.join(' • ')}
+                      </T>
+                    </View>
+                    <Icon name="chevron-right" color={c.onSurfaceVariant} />
+                  </View>
+                  {place && x.name.trim() ? (
+                    <T v="bodySm" tone="muted" numberOfLines={1}>
+                      {place}
+                    </T>
+                  ) : null}
+                  {x.note ? <T v="bodyMd">{x.note}</T> : null}
+                  {own.length ? (
+                    <ScrollView horizontal contentContainerStyle={{ gap: spacing.sm }}>
+                      {own.map((p, k) => (
+                        <Pressable key={p.id} onPress={() => setViewing({ list: own, start: k })} accessibilityLabel={`Photo ${k + 1} at this stop`}>
+                          <Image source={{ uri: p.path }} style={st.stopThumb} />
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  ) : (
+                    <T v="bodySm" tone="primary">
+                      {x.auto ? 'Found where you stayed a while. Tap to add photos.' : 'Tap to add photos.'}
+                    </T>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
 
         <View style={st.section} onLayout={(e) => (offsets.current.elevation = e.nativeEvent.layout.y)}>
           <SectionTitle right={<Chip label="Full map" icon="map" onPress={() => openMap('elevation')} />}>Elevation</SectionTitle>
@@ -452,14 +548,14 @@ export default function ActivityDetail() {
         </SectionTitle>
         {photos.length ? (
           <ScrollView horizontal contentContainerStyle={{ gap: spacing.sm }}>
-            {photos.map((p) => (
-              <Pressable key={p.id} onLongPress={() => removePhoto(p)} accessibilityLabel="Photo. Long press to remove.">
+            {photos.map((p, k) => (
+              <Pressable key={p.id} onPress={() => setViewing({ list: photos, start: k })} onLongPress={() => removePhoto(p)} accessibilityLabel="Photo. Tap to open, long press to remove.">
                 <Image source={{ uri: p.path }} style={{ width: 140, height: 140, borderRadius: radii.md }} />
               </Pressable>
             ))}
           </ScrollView>
         ) : (
-          <T tone="muted">No photos yet. Long press a photo to remove it.</T>
+          <T tone="muted">No photos yet. Photos added at stops show here too.</T>
         )}
 
         <SectionTitle>Details</SectionTitle>
@@ -495,7 +591,7 @@ export default function ActivityDetail() {
             label="Share GPX"
             icon="ios-share"
             onPress={() =>
-              shareGpx({ name: a.name, time: a.startedAt, tracks: [{ name: a.name, type: a.sport, segments: shared.filter((s) => s.length > 1) }], routes: [], waypoints: [] }, a.name).catch(
+              shareGpx({ name: a.name, time: a.startedAt, tracks: [{ name: a.name, type: a.sport, segments: shared.filter((s) => s.length > 1) }], routes: [], waypoints: gpxStops }, a.name).catch(
                 (e: Error) => Alert.alert('Export failed', e.message),
               )
             }
@@ -544,6 +640,7 @@ export default function ActivityDetail() {
           />
         </Card>
       </ScrollView>
+      <PhotoViewer photos={viewing?.list ?? []} start={viewing ? viewing.start : null} onClose={() => setViewing(null)} />
     </Screen>
   );
 }
@@ -594,4 +691,6 @@ const st = StyleSheet.create({
   colKm: { width: 40 },
   colPace: { width: 78 },
   colEle: { width: 64, textAlign: 'right' },
+  stop: { borderWidth: 1, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },
+  stopThumb: { width: 96, height: 96, borderRadius: radii.md },
 });

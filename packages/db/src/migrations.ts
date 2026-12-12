@@ -247,6 +247,25 @@ ALTER TABLE activity ADD COLUMN elevation_source TEXT;
 ALTER TABLE activity ADD COLUMN stats_version INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE gps_point ADD COLUMN map_ele REAL;
 `,
+  // Stops along a recording, added by hand or found where the track stood still, with photos.
+  `
+CREATE TABLE activity_stop (
+  id TEXT PRIMARY KEY,
+  activity_id TEXT NOT NULL REFERENCES activity (id) ON DELETE CASCADE,
+  lat REAL NOT NULL,
+  lon REAL NOT NULL,
+  arrived_at INTEGER NOT NULL,
+  left_at INTEGER,
+  name TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  auto INTEGER NOT NULL DEFAULT 0,
+  place TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_stop_activity ON activity_stop (activity_id);
+ALTER TABLE activity_photo ADD COLUMN stop_id TEXT REFERENCES activity_stop (id) ON DELETE SET NULL;
+ALTER TABLE activity ADD COLUMN stops_scanned INTEGER NOT NULL DEFAULT 0;
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
