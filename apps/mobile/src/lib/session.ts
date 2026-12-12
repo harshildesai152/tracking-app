@@ -1,0 +1,309 @@
+import {
+  ActivityRecorder,
+  Announcer,
+  RouteTracker,
+  type LatLng,
+  type NavigableRoute,
+  type NavigationState,
+  type RecordingSnapshot,
+  type Sport,
+  type TrackPoint,
+} from '@tracking/core';
+import { FITNESS_SPEED_FACTOR, type AppSettings } from '@tracking/db';
+import { planRoute } from '@tracking/providers';
+import * as Haptics from 'expo-haptics';
+import * as Speech from 'expo-speech';
+import { getRepos } from './db';
+import { onFixes, startLocationUpdates, stopLocationUpdates } from './location';
+import { getOrsKey, providerContext } from './providers';
+
+export interface ActiveRoute extends NavigableRoute {
+  /** Saved route id, when navigating a saved route. */
+  id: string | null;
+  name: string;
+  /** Destination and remaining via points, used when replanning after going off route. */
+  destination: LatLng;
+}
+
+export interface SessionState {
+  activityId: string | null;
+  recording: RecordingSnapshot | null;
+  route: ActiveRoute | null;
+  nav: NavigationState | null;
+  lastFix: TrackPoint | null;
+  lastSpoken: string | null;
+  rerouting: boolean;
+  rerouteError: string | null;
+  voice: boolean;
+}
+
+type Listener = () => void;
+
+/**
+ * One recording or navigation session for the whole app. GPS fixes arrive from the
+ * background location task, are saved to SQLite straight away, and drive the tracker
+ * and voice prompts. The UI reads it through useSession().
+ */
+class Session {
+  private state: SessionState = {
+    activityId: null,
+    recording: null,
+    route: null,
+    nav: null,
+    lastFix: null,
+    lastSpoken: null,
+    rerouting: false,
+    rerouteError: null,
+    voice: true,
+  };
+  private recorder: ActivityRecorder | null = null;
+  private tracker: RouteTracker | null = null;
+  private announcer: Announcer | null = null;
+  private listeners = new Set<Listener>();
+  private pending: TrackPoint[] = [];
+  private flushing: Promise<void> | null = null;
+  private settings: AppSettings | null = null;
+  private lastReroute = 0;
+  private offRouteSince: number | null = null;
+  private lastManeuverIndex: number | null = null;
+  private ticker: ReturnType<typeof setInterval> | null = null;
+
+  get snapshot(): SessionState {
+    return this.state;
+  }
+
+  subscribe = (l: Listener) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+
+  private set(patch: Partial<SessionState>) {
+    this.state = { ...this.state, ...patch };
+    for (const l of this.listeners) l();
+  }
+
+  configure(settings: AppSettings) {
+    this.settings = settings;
+    this.set({ voice: settings.voiceEnabled });
+  }
+
+  setVoice(on: boolean) {
+    if (!on) Speech.stop();
+    this.set({ voice: on });
+  }
+
+  get active() {
+    return this.recorder !== null;
+  }
+
+  /** Picks up a recording left unfinished when the app was closed. */
+  async restore(): Promise<boolean> {
+    if (this.recorder) return true;
+    const repos = await getRepos();
+    const a = await repos.activities.findUnfinished();
+    if (!a) return false;
+    const segments = await repos.activities.segments(a.id);
+    this.recorder = ActivityRecorder.restore(a.sport, segments, a.startedAt, a.elapsed);
+    this.set({ activityId: a.id, recording: this.recorder.snapshot() });
+    this.startTicker();
+    return true;
+  }
+
+  async start(sport: Sport, route: ActiveRoute | null) {
+    if (this.recorder) throw new Error('A recording is already running.');
+    const repos = await getRepos();
+    await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
+    const id = await repos.activities.start({ sport, routeId: route?.id ?? null });
+    this.recorder = new ActivityRecorder(sport);
+    this.recorder.start();
+    this.setRoute(route);
+    this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null });
+    this.startTicker();
+    if (route) this.say(`Starting navigation to ${route.name}.`);
+  }
+
+  setRoute(route: ActiveRoute | null) {
+    this.tracker = route ? new RouteTracker(route) : null;
+    this.announcer = route
+      ? new Announcer({
+          units: this.settings?.units ?? 'metric',
+          farDistance: 500 * (this.settings?.announcementScale ?? 1),
+          nearDistance: 150 * (this.settings?.announcementScale ?? 1),
+        })
+      : null;
+    this.offRouteSince = null;
+    this.lastManeuverIndex = null;
+    this.set({ route, nav: null });
+  }
+
+  private startTicker() {
+    if (this.ticker) return;
+    // Refresh the elapsed clock once a second even without new fixes.
+    this.ticker = setInterval(() => {
+      if (this.recorder) this.set({ recording: this.recorder.snapshot() });
+    }, 1000);
+  }
+
+  private stopTicker() {
+    if (this.ticker) clearInterval(this.ticker);
+    this.ticker = null;
+  }
+
+  async pause() {
+    if (!this.recorder || !this.state.activityId) return;
+    this.recorder.pause();
+    await this.flush();
+    const repos = await getRepos();
+    await repos.activities.setStatus(this.state.activityId, 'paused', this.recorder.elapsed());
+    this.set({ recording: this.recorder.snapshot() });
+  }
+
+  async resume() {
+    if (!this.recorder || !this.state.activityId) return;
+    await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
+    this.recorder.resume();
+    const repos = await getRepos();
+    await repos.activities.setStatus(this.state.activityId, 'recording', this.recorder.elapsed());
+    this.set({ recording: this.recorder.snapshot() });
+  }
+
+  /** Saves the activity and returns its id, or null if nothing was recorded. */
+  async finish(): Promise<string | null> {
+    if (!this.recorder || !this.state.activityId) return null;
+    const id = this.state.activityId;
+    const snap = this.recorder.finish();
+    await this.flush();
+    await stopLocationUpdates();
+    const repos = await getRepos();
+    const points = snap.segments.reduce((n, s) => n + s.length, 0);
+    let result: string | null = id;
+    if (points < 2) {
+      await repos.activities.delete(id);
+      result = null;
+    } else {
+      await repos.activities.finish(id, snap.elapsed);
+      if (this.state.nav?.arrived && this.state.route?.id) await repos.routes.markCompleted(this.state.route.id);
+    }
+    this.reset();
+    return result;
+  }
+
+  async discard() {
+    const id = this.state.activityId;
+    await stopLocationUpdates();
+    this.recorder?.discard();
+    if (id) await (await getRepos()).activities.delete(id);
+    this.reset();
+  }
+
+  private reset() {
+    this.stopTicker();
+    Speech.stop();
+    this.recorder = null;
+    this.tracker = null;
+    this.announcer = null;
+    this.pending = [];
+    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null });
+  }
+
+  /** Called by the background location task with new fixes. */
+  async handleFixes(fixes: TrackPoint[]) {
+    if (!this.recorder) {
+      // The task can outlive the UI; reload the session from the database.
+      if (!(await this.restore())) return;
+      (this.recorder as ActivityRecorder | null)?.resume();
+    }
+    const rec = this.recorder;
+    if (!rec) return;
+    let accepted = false;
+    for (const f of fixes) {
+      if (rec.addFix(f)) {
+        this.pending.push(f);
+        accepted = true;
+      }
+      if (this.tracker) this.navigate(f);
+    }
+    const last = fixes[fixes.length - 1] ?? null;
+    this.set({ lastFix: last, recording: rec.snapshot() });
+    if (accepted) await this.flush();
+  }
+
+  private navigate(fix: TrackPoint) {
+    if (!this.tracker || !this.announcer) return;
+    const nav = this.tracker.update(fix);
+    this.set({ nav });
+    const msg = this.announcer.next(nav, fix.speed ?? 0);
+    if (msg) this.say(msg);
+    if (nav.nextManeuver && nav.distanceToNextManeuver !== null && nav.distanceToNextManeuver < 30 && this.lastManeuverIndex !== nav.nextManeuver.index) {
+      this.lastManeuverIndex = nav.nextManeuver.index;
+      if (this.settings?.hapticTurns) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    if (nav.offRoute) {
+      this.offRouteSince ??= Date.now();
+      if (this.settings?.rerouteEnabled !== false && Date.now() - this.offRouteSince > 8000 && Date.now() - this.lastReroute > 30_000) {
+        void this.reroute(fix);
+      }
+    } else {
+      this.offRouteSince = null;
+    }
+    if (nav.arrived) this.say('You have arrived.');
+  }
+
+  /** Plans a new route from the current position to the destination. Needs a connection. */
+  private async reroute(from: LatLng) {
+    const route = this.state.route;
+    if (!route || this.state.rerouting || !this.recorder) return;
+    this.lastReroute = Date.now();
+    this.set({ rerouting: true, rerouteError: null });
+    try {
+      const key = await getOrsKey();
+      const [best] = await planRoute(providerContext(), key, {
+        sport: this.recorder.sport,
+        waypoints: [from, route.destination],
+        speedFactor: FITNESS_SPEED_FACTOR[this.settings?.fitnessLevel ?? 3],
+      });
+      if (best && this.recorder) {
+        this.setRoute({ ...route, coordinates: best.coordinates, maneuvers: best.maneuvers });
+        this.say('New route found.');
+      }
+    } catch (e) {
+      this.set({ rerouteError: `Could not find a new route: ${(e as Error).message} Follow the arrow back to the route.` });
+    } finally {
+      this.set({ rerouting: false });
+    }
+  }
+
+  private say(text: string) {
+    this.set({ lastSpoken: text });
+    if (!this.state.voice) return;
+    Speech.speak(text, {
+      language: this.settings?.voiceLanguage ?? 'en-US',
+      ...(this.settings?.voiceId ? { voice: this.settings.voiceId } : {}),
+      volume: this.settings?.voiceVolume ?? 1,
+    });
+  }
+
+  private async flush() {
+    if (this.flushing) await this.flushing;
+    if (!this.pending.length || !this.state.activityId || !this.recorder) return;
+    const batch = this.pending;
+    this.pending = [];
+    const segment = Math.max(0, this.recorder.snapshot().segments.length - 1);
+    const id = this.state.activityId;
+    this.flushing = (async () => {
+      try {
+        const repos = await getRepos();
+        await repos.activities.appendPoints(id, segment, batch);
+        await repos.activities.setStatus(id, 'recording', this.recorder?.elapsed() ?? 0);
+      } catch {
+        // Keep the points and try again with the next fix.
+        this.pending = [...batch, ...this.pending];
+      }
+    })();
+    await this.flushing;
+    this.flushing = null;
+  }
+}
+
+export const session = new Session();
+onFixes((fixes) => session.handleFixes(fixes));

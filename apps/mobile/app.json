@@ -1,0 +1,75 @@
+{
+  "expo": {
+    "name": "Tracking App",
+    "slug": "tracking-app",
+    "scheme": "trackingapp",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.trackingapp.outdoor",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Tracking App uses your location to show where you are, record your activities and guide you along a route.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Tracking App keeps recording and guiding while the screen is off. Your location stays on your phone.",
+        "NSCameraUsageDescription": "Tracking App uses the camera so you can add photos to activities and places.",
+        "NSPhotoLibraryUsageDescription": "Tracking App lets you pick photos to add to activities and places.",
+        "UIBackgroundModes": ["location", "audio"]
+      }
+    },
+    "android": {
+      "package": "com.trackingapp.outdoor",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#4F7B00"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "CAMERA",
+        "CALL_PHONE"
+      ],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#F7FBEF",
+          "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#10150E" }
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Tracking App keeps recording and guiding while the screen is off. Your location stays on your phone.",
+          "locationWhenInUsePermission": "Tracking App uses your location to show where you are, record your activities and guide you along a route.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Tracking App lets you pick photos to add to activities and places.",
+          "cameraPermission": "Tracking App uses the camera so you can add photos to activities and places."
+        }
+      ],
+      "@maplibre/maplibre-react-native",
+      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}
