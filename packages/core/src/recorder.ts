@@ -1,0 +1,101 @@
+import { acceptFix, computeTrackStats, type FixFilterOptions, type TrackStats } from './stats';
+import type { Sport, TrackPoint } from './types';
+
+export type RecorderStatus = 'idle' | 'recording' | 'paused' | 'finished' | 'discarded';
+
+export interface RecordingSnapshot {
+  status: RecorderStatus;
+  sport: Sport;
+  segments: TrackPoint[][];
+  startedAt: number | null;
+  /** Milliseconds recorded, excluding pauses. */
+  elapsed: number;
+  stats: TrackStats;
+}
+
+/**
+ * Activity recording state machine: start, pause, resume, finish, discard.
+ * Each pause starts a new segment. Persistence is done by the caller (the app writes
+ * accepted fixes to SQLite as they arrive so nothing is lost if the app is killed).
+ */
+export class ActivityRecorder {
+  private status: RecorderStatus = 'idle';
+  private segments: TrackPoint[][] = [];
+  private startedAt: number | null = null;
+  private runningSince: number | null = null;
+  private accumulated = 0;
+
+  constructor(
+    readonly sport: Sport,
+    private readonly filter: FixFilterOptions = {},
+  ) {}
+
+  start(now = Date.now()) {
+    if (this.status !== 'idle') throw new Error(`Cannot start while ${this.status}`);
+    this.status = 'recording';
+    this.startedAt = now;
+    this.runningSince = now;
+    this.segments.push([]);
+  }
+
+  pause(now = Date.now()) {
+    if (this.status !== 'recording') return;
+    this.accumulated += now - (this.runningSince ?? now);
+    this.runningSince = null;
+    this.status = 'paused';
+  }
+
+  resume(now = Date.now()) {
+    if (this.status !== 'paused') return;
+    this.status = 'recording';
+    this.runningSince = now;
+    this.segments.push([]);
+  }
+
+  /** Returns true when the fix was stored. */
+  addFix(fix: TrackPoint): boolean {
+    if (this.status !== 'recording') return false;
+    const seg = this.segments[this.segments.length - 1] as TrackPoint[];
+    if (!acceptFix(seg[seg.length - 1], fix, this.filter)) return false;
+    seg.push(fix);
+    return true;
+  }
+
+  finish(now = Date.now()): RecordingSnapshot {
+    if (this.status === 'recording') this.pause(now);
+    if (this.status !== 'paused') throw new Error(`Cannot finish while ${this.status}`);
+    this.status = 'finished';
+    this.segments = this.segments.filter((s) => s.length > 0);
+    return this.snapshot(now);
+  }
+
+  discard() {
+    this.status = 'discarded';
+    this.segments = [];
+  }
+
+  elapsed(now = Date.now()): number {
+    return this.accumulated + (this.runningSince !== null ? now - this.runningSince : 0);
+  }
+
+  snapshot(now = Date.now()): RecordingSnapshot {
+    return {
+      status: this.status,
+      sport: this.sport,
+      segments: this.segments.map((s) => s.slice()),
+      startedAt: this.startedAt,
+      elapsed: this.elapsed(now),
+      stats: computeTrackStats(this.segments),
+    };
+  }
+
+  /** Restores an unfinished recording after the app was restarted. */
+  static restore(sport: Sport, segments: TrackPoint[][], startedAt: number, elapsed: number, filter?: FixFilterOptions) {
+    const r = new ActivityRecorder(sport, filter);
+    r.status = 'paused';
+    r.segments = segments.map((s) => s.slice());
+    r.startedAt = startedAt;
+    r.accumulated = elapsed;
+    return r;
+  }
+}

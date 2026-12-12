@@ -1,0 +1,24 @@
+{
+  "name": "tracking-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first outdoor navigation for hiking, cycling and running: route planning, offline maps, GPS recording and voice navigation.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^22.10.0",
+    "turbo": "^2.11.14",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}

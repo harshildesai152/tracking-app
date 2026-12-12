@@ -1,0 +1,174 @@
+import { gainLoss } from './elevation';
+import { haversine } from './geo';
+import type { TrackPoint } from './types';
+
+export interface TrackStats {
+  /** Metres. */
+  distance: number;
+  /** Milliseconds from the first to the last point, including pauses inside segments. */
+  duration: number;
+  /** Milliseconds spent moving. */
+  movingTime: number;
+  /** Metres per second over moving time. */
+  averageSpeed: number;
+  /** Metres per second, smoothed so single GPS jumps do not count. */
+  maxSpeed: number;
+  elevationGain: number;
+  elevationLoss: number;
+  maxElevation: number | null;
+  minElevation: number | null;
+  startTime: number | null;
+  endTime: number | null;
+  pointCount: number;
+}
+
+export interface StatsOptions {
+  /** Below this speed (m/s) the user is treated as stopped. */
+  movingSpeedThreshold?: number;
+  /** Gaps longer than this (ms) inside a segment are not counted as moving time. */
+  maxMovingGap?: number;
+  /** Elevation hysteresis threshold in metres. */
+  elevationThreshold?: number;
+  /** Max speed is measured over at least this many milliseconds and two fixes. */
+  maxSpeedWindow?: number;
+}
+
+/**
+ * Drops single fixes that jump away and straight back (classic GPS multipath spikes).
+ * Only used for max speed; distance keeps every stored fix.
+ */
+export function removeSpikes(seg: readonly TrackPoint[]): TrackPoint[] {
+  if (seg.length < 3) return seg.slice();
+  const out: TrackPoint[] = [seg[0] as TrackPoint];
+  for (let i = 1; i < seg.length - 1; i++) {
+    const a = out[out.length - 1] as TrackPoint;
+    const b = seg[i] as TrackPoint;
+    const c = seg[i + 1] as TrackPoint;
+    const detour = haversine(a, b) + haversine(b, c);
+    if (detour > haversine(a, c) * 2 + 20) continue;
+    out.push(b);
+  }
+  out.push(seg[seg.length - 1] as TrackPoint);
+  return out;
+}
+
+/**
+ * Highest speed measured as straight-line distance over a window of at least `window` ms
+ * spanning two or more fix intervals. A single bad fix jumps out and back, so it cancels.
+ */
+export function windowedMaxSpeed(seg: readonly TrackPoint[], window = 15_000): number {
+  let max = 0;
+  let j = 0;
+  for (let i = 0; i < seg.length; i++) {
+    const a = seg[i] as TrackPoint;
+    if (a.time === undefined) continue;
+    if (j < i + 2) j = i + 2;
+    while (j < seg.length && ((seg[j] as TrackPoint).time ?? Infinity) - a.time < window) j++;
+    if (j >= seg.length) break;
+    const b = seg[j] as TrackPoint;
+    if (b.time === undefined) continue;
+    const dt = (b.time - a.time) / 1000;
+    if (dt > 0) max = Math.max(max, haversine(a, b) / dt);
+  }
+  return max;
+}
+
+/**
+ * Statistics for a recording made of segments (each pause starts a new segment).
+ * Distance between segments is not counted.
+ */
+export function computeTrackStats(segments: readonly (readonly TrackPoint[])[], options: StatsOptions = {}): TrackStats {
+  const movingThreshold = options.movingSpeedThreshold ?? 0.5;
+  const maxGap = options.maxMovingGap ?? 120_000;
+  let distance = 0;
+  let movingTime = 0;
+  let maxSpeed = 0;
+  let gain = 0;
+  let loss = 0;
+  let maxEle: number | null = null;
+  let minEle: number | null = null;
+  let startTime: number | null = null;
+  let endTime: number | null = null;
+  let pointCount = 0;
+
+  for (const seg of segments) {
+    pointCount += seg.length;
+    for (let i = 1; i < seg.length; i++) {
+      const a = seg[i - 1] as TrackPoint;
+      const b = seg[i] as TrackPoint;
+      const d = haversine(a, b);
+      distance += d;
+      if (a.time !== undefined && b.time !== undefined) {
+        const dt = b.time - a.time;
+        if (dt > 0) {
+          const v = d / (dt / 1000);
+          if (v >= movingThreshold && dt <= maxGap) movingTime += dt;
+        }
+      }
+    }
+    const segMax = windowedMaxSpeed(removeSpikes(seg), options.maxSpeedWindow ?? 15_000);
+    if (segMax > maxSpeed) maxSpeed = segMax;
+
+    const eles = seg.map((p) => p.ele).filter((e): e is number => e !== undefined && Number.isFinite(e));
+    if (eles.length) {
+      const gl = gainLoss(eles, options.elevationThreshold ?? 3);
+      gain += gl.gain;
+      loss += gl.loss;
+      const sMax = Math.max(...eles);
+      const sMin = Math.min(...eles);
+      maxEle = maxEle === null ? sMax : Math.max(maxEle, sMax);
+      minEle = minEle === null ? sMin : Math.min(minEle, sMin);
+    }
+    for (const p of seg) {
+      if (p.time === undefined) continue;
+      if (startTime === null || p.time < startTime) startTime = p.time;
+      if (endTime === null || p.time > endTime) endTime = p.time;
+    }
+  }
+
+  const duration = startTime !== null && endTime !== null ? endTime - startTime : 0;
+  return {
+    distance,
+    duration,
+    movingTime,
+    averageSpeed: movingTime > 0 ? distance / (movingTime / 1000) : 0,
+    maxSpeed,
+    elevationGain: gain,
+    elevationLoss: loss,
+    maxElevation: maxEle,
+    minElevation: minEle,
+    startTime,
+    endTime,
+    pointCount,
+  };
+}
+
+export interface FixFilterOptions {
+  /** Discard fixes whose accuracy radius is worse than this many metres. */
+  maxAccuracy?: number;
+  /** Discard fixes closer than this to the last kept fix (reduces jitter while standing still). */
+  minDistance?: number;
+  /** Discard fixes implying a speed above this (m/s), which are GPS jumps. */
+  maxSpeed?: number;
+}
+
+/**
+ * Decides whether a new GPS fix should be stored, given the last stored fix.
+ * Used live while recording, so it only looks at one previous point.
+ */
+export function acceptFix(prev: TrackPoint | undefined, next: TrackPoint, options: FixFilterOptions = {}): boolean {
+  const maxAccuracy = options.maxAccuracy ?? 50;
+  const minDistance = options.minDistance ?? 3;
+  const maxSpeed = options.maxSpeed ?? 70;
+  if (!Number.isFinite(next.lat) || !Number.isFinite(next.lon)) return false;
+  if (next.accuracy !== undefined && next.accuracy > maxAccuracy) return false;
+  if (!prev) return true;
+  const d = haversine(prev, next);
+  if (d < minDistance) return false;
+  if (prev.time !== undefined && next.time !== undefined) {
+    const dt = (next.time - prev.time) / 1000;
+    if (dt <= 0) return false;
+    if (d / dt > maxSpeed) return false;
+  }
+  return true;
+}

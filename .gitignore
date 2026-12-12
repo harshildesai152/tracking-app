@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+.next/
+out/
+.expo/
+ios/
+android/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.mbtiles
+*.pmtiles
+valhalla_tiles/
+.DS_Store
