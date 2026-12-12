@@ -11,6 +11,7 @@ import {
   type TrackPoint,
 } from '@tracking/core';
 import { getJson, ProviderError, type ProviderContext } from './http';
+import { planRouteValhalla } from './valhalla';
 
 /** openrouteservice profile used for each sport. */
 export const ORS_PROFILE: Record<Sport, string> = {
@@ -61,7 +62,7 @@ export interface PlannedRoute {
   wayTypes: Breakdown[];
   /** Per-segment surface labels, by coordinate index range. */
   segments: Array<{ fromIndex: number; toIndex: number; surface?: string; wayType?: string; distance: number }>;
-  provider: 'openrouteservice';
+  provider: 'openrouteservice' | 'valhalla';
 }
 
 export interface OrsExtra {
@@ -182,4 +183,13 @@ export async function planRoute(ctx: ProviderContext, apiKey: string, req: Route
   const features = res.features ?? [];
   if (!features.length) throw new ProviderError('No route was found between these points.', undefined, 'openrouteservice');
   return features.map((f) => parseOrsFeature(f, req.sport, req.speedFactor ?? 1));
+}
+
+/**
+ * Plans with the user's own openrouteservice key when there is one, and otherwise with the
+ * free keyless Valhalla server, so routes work out of the box.
+ */
+export async function planRouteAny(ctx: ProviderContext, apiKey: string, req: RouteRequest, valhallaServer?: string): Promise<PlannedRoute[]> {
+  if (apiKey) return planRoute(ctx, apiKey, req);
+  return planRouteValhalla(ctx, req, valhallaServer || undefined);
 }

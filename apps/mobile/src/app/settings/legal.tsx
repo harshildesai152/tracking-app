@@ -7,7 +7,9 @@ import { ListRow, T } from '../../components/ui';
 const SOURCES: Array<{ title: string; detail: string; url: string }> = [
   { title: 'Maps', detail: MAP_ATTRIBUTION, url: 'https://openfreemap.org' },
   { title: 'Map data', detail: OSM_ATTRIBUTION, url: 'https://www.openstreetmap.org/copyright' },
-  { title: 'Routing', detail: 'openrouteservice, with your own key', url: 'https://openrouteservice.org' },
+  { title: 'Routing', detail: 'Valhalla on the free FOSSGIS server, data © OpenStreetMap contributors', url: 'https://fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/' },
+  { title: 'Report a map error', detail: 'Fix or report wrong roads and paths in OpenStreetMap', url: 'https://www.openstreetmap.org/fixthemap' },
+  { title: 'Routing with your own key', detail: 'openrouteservice, when you add a key', url: 'https://openrouteservice.org' },
   { title: 'Place search and names', detail: 'Photon, data from OpenStreetMap', url: 'https://photon.komoot.io' },
   { title: 'Weather', detail: WEATHER_ATTRIBUTION, url: 'https://open-meteo.com' },
 ];

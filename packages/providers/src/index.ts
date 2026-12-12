@@ -5,3 +5,4 @@ export * from './routing';
 export * from './search';
 export * from './weather';
 export * from './mapLayers';
+export * from './valhalla';

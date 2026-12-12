@@ -1,9 +1,9 @@
 import { haversine, type LatLng } from '@tracking/core';
-import { describeWeather, reverseGeocode, windFrom } from '@tracking/providers';
+import { describeWeather, OSM_FIX_THE_MAP, reverseGeocode, VALHALLA_ATTRIBUTION, windFrom } from '@tracking/providers';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ElevationChart } from '../../components/ElevationChart';
 import { PlaceCard, type PlaceCardAction } from '../../components/PlaceCard';
@@ -364,12 +364,6 @@ export default function PlanScreen() {
               {p.error}
             </Notice>
           ) : null}
-          {p.needsKey ? (
-            <Notice tone="warning" icon="vpn-key">
-              Route planning uses openrouteservice, which needs a free personal key. Add it once in Settings and it stays on this phone.
-            </Notice>
-          ) : null}
-          {p.needsKey ? <Button label="Add routing key" icon="vpn-key" kind="tonal" onPress={() => router.push('/settings')} /> : null}
           {route ? (
             <>
               <View style={s.rowBetween}>
@@ -428,6 +422,17 @@ export default function PlanScreen() {
                 <Button label="Start" icon="navigation" onPress={onNavigate} loading={busy === 'nav'} style={{ flex: 1 }} />
               </View>
               <Button label={p.editingId ? 'Save changes' : 'Save route'} icon="bookmark-add" kind="tonal" onPress={onSave} loading={busy === 'save'} />
+              {route.provider === 'valhalla' ? (
+                <Pressable onPress={() => void Linking.openURL(OSM_FIX_THE_MAP)} accessibilityRole="link" accessibilityLabel="Report a map error on OpenStreetMap">
+                  <T v="bodySm" tone="muted">
+                    {VALHALLA_ATTRIBUTION}. <T v="bodySm" tone="primary">Report a map error</T>
+                  </T>
+                </Pressable>
+              ) : (
+                <T v="bodySm" tone="muted">
+                  Routes by openrouteservice with your own key, data © OpenStreetMap contributors.
+                </T>
+              )}
             </>
           ) : !p.error && !p.loading ? (
             <View style={{ gap: spacing.md }}>

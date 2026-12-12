@@ -27,7 +27,7 @@ export default function NotificationsScreen() {
         <ToggleRow icon="record-voice-over" title="Spoken directions" subtitle="Turns and warnings read out loud" value={settings.voiceEnabled} onChange={(v) => setSetting('voiceEnabled', v)} />
         <ListRow icon="tune" title="Voice, volume and timing" onPress={() => router.push('/settings/voice')} />
         <ToggleRow icon="vibration" title="Vibrate at turns" value={settings.hapticTurns} onChange={(v) => setSetting('hapticTurns', v)} />
-        <ToggleRow icon="alt-route" title="Find a new route when off course" subtitle="Needs a connection and your routing key" value={settings.rerouteEnabled} onChange={(v) => setSetting('rerouteEnabled', v)} />
+        <ToggleRow icon="alt-route" title="Find a new route when off course" subtitle="Needs a connection" value={settings.rerouteEnabled} onChange={(v) => setSetting('rerouteEnabled', v)} />
       </SettingsGroup>
       <SettingsGroup
         title="While you record"

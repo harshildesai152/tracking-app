@@ -42,7 +42,7 @@ export default function SettingsScreen() {
         <LinkRow icon="gps-fixed" title="Recording and GPS" subtitle={settings.gpsMode === 'high' ? 'Best GPS' : settings.gpsMode === 'balanced' ? 'Balanced' : 'Battery saver'} href="/settings/recording" />
         <LinkRow icon="storage" title="Used storage" subtitle="Space used, backup and restore" href="/settings/storage" />
         <LinkRow icon="map" title="Offline map preferences" subtitle={settings.offlineDetail === 'full' ? 'Most detail' : 'Space saver'} href="/settings/offline-prefs" />
-        <LinkRow icon="route" title="Route planning key" subtitle={orsKey ? 'Saved on this phone' : 'Not set, needed to plan routes'} href="/settings/routing" />
+        <LinkRow icon="route" title="Route planning" subtitle={orsKey ? 'Using your openrouteservice key' : 'Free route server, no key needed'} href="/settings/routing" />
         <LinkRow icon="vpn-key" title="Map keys" subtitle="Satellite, Ordnance Survey, Finland, wildfires" href="/settings/map-keys" />
       </SettingsGroup>
 

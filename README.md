@@ -25,7 +25,7 @@ Every push to `main` builds an APK with GitHub Actions and publishes it under **
 
 1. On the phone, open this repository's Releases page and download `tracking-app.apk` from the latest build.
 2. Open the file. Android asks once to allow installs from your browser or file app; allow it.
-3. In the app, open **Profile → Settings** and paste a free openrouteservice key (create it at openrouteservice.org with your own account). Without it the planner cannot draw routes; recording, GPX import, offline maps and everything else still work.
+3. Route planning works without a key: it uses Valhalla on the free FOSSGIS route server ([terms](https://fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/): low traffic, one request a second, OpenStreetMap attribution). The server address can be changed in **Settings → Route planning**. If you add your own free openrouteservice key there, routes come from openrouteservice instead, with surface and way type details.
 
 Expo Go cannot run this app, because MapLibre is a native module.
 

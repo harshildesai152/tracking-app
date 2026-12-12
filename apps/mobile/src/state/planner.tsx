@@ -1,6 +1,6 @@
 import { bestInsertIndex, isClosedLoop, type LatLng, type Sport } from '@tracking/core';
 import { FITNESS_SPEED_FACTOR, type RouteWaypoint, type SavedRoute } from '@tracking/db';
-import { planRoute, ProviderError, type PlannedRoute } from '@tracking/providers';
+import { planRouteAny, ProviderError, type PlannedRoute } from '@tracking/providers';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getOrsKey, providerContext } from '../lib/providers';
 import { useApp } from './app';
@@ -101,19 +101,20 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       setError(null);
       try {
         const key = await getOrsKey();
-        setNeedsKey(!key);
-        const result = await planRoute(providerContext(ac.signal), key, {
+        // Without the user's own key, routes come from the free keyless server.
+        setNeedsKey(false);
+        const result = await planRouteAny(providerContext(ac.signal), key, {
           sport,
           waypoints,
           alternatives: !roundTrip && waypoints.length === 2,
           ...(roundTrip ? { roundTripLength: roundTrip.length, roundTripSeed: roundTrip.seed } : {}),
           speedFactor: FITNESS_SPEED_FACTOR[settings.fitnessLevel],
-        });
+        }, settings.routingServer);
         if (ac.signal.aborted) return;
         setRoutes(result);
         setSelected(0);
       } catch (e) {
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted || (e as Error)?.name === 'AbortError') return;
         setRoutes([]);
         setError(e instanceof ProviderError || e instanceof Error ? e.message : 'The route could not be planned.');
         if (e instanceof ProviderError && e.status === 401) setNeedsKey(true);
@@ -125,7 +126,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       clearTimeout(t);
       ac.abort();
     };
-  }, [waypoints, sport, roundTrip, settings.fitnessLevel, tick]);
+  }, [waypoints, sport, roundTrip, settings.fitnessLevel, settings.routingServer, tick]);
 
   const value = useMemo<PlannerState>(
     () => ({

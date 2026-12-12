@@ -12,7 +12,7 @@ export default function VisibilityPrivacyScreen() {
         <ListRow icon="privacy-tip" title="Privacy zone" subtitle={settings.privacyZone ? `${settings.privacyZone.radius} m around a set point, left out of shared files` : 'Not set'} onPress={() => router.push('/settings/privacy')} />
         <ListRow icon="home" title="Home address" subtitle={settings.homeAddress ? 'Set, only you can see it' : 'Not set'} onPress={() => router.push('/settings/home')} />
       </SettingsGroup>
-      <SettingsGroup title="Online services" note="When this is off, the app works fully offline with saved maps, and no position is sent anywhere. Route planning also needs your own openrouteservice key.">
+      <SettingsGroup title="Online services" note="When this is off, the app works fully offline with saved maps, and no position is sent anywhere. Planning a route sends its points to the route server (the free FOSSGIS server, or openrouteservice if you add your own key).">
         <ToggleRow
           icon="cloud"
           title="Weather, place search, trails and place names"

@@ -57,6 +57,8 @@ export interface AppSettings {
   offlineDetail: 'full' | 'compact';
   /** Which map style offline downloads save. 'app' follows the app's map style. */
   offlineStyle: 'app' | 'outdoor' | 'light' | 'dark';
+  /** Valhalla server used to plan routes when no openrouteservice key is saved. */
+  routingServer: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -99,6 +101,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   temperatureUnit: 'celsius',
   offlineDetail: 'full',
   offlineStyle: 'app',
+  routingServer: 'https://valhalla1.openstreetmap.de',
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

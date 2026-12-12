@@ -11,7 +11,7 @@ import {
   type TrackPoint,
 } from '@tracking/core';
 import { FITNESS_SPEED_FACTOR, type AppSettings } from '@tracking/db';
-import { planRoute } from '@tracking/providers';
+import { planRouteAny } from '@tracking/providers';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { getRepos } from './db';
@@ -264,11 +264,16 @@ class Session {
     this.set({ rerouting: true, rerouteError: null });
     try {
       const key = await getOrsKey();
-      const [best] = await planRoute(providerContext(), key, {
-        sport: this.recorder.sport,
-        waypoints: [from, route.destination],
-        speedFactor: FITNESS_SPEED_FACTOR[this.settings?.fitnessLevel ?? 3],
-      });
+      const [best] = await planRouteAny(
+        providerContext(),
+        key,
+        {
+          sport: this.recorder.sport,
+          waypoints: [from, route.destination],
+          speedFactor: FITNESS_SPEED_FACTOR[this.settings?.fitnessLevel ?? 3],
+        },
+        this.settings?.routingServer,
+      );
       if (best && this.recorder) {
         this.setRoute({ ...route, coordinates: best.coordinates, maneuvers: best.maneuvers });
         this.say('New route found.');
