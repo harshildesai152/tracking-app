@@ -24,7 +24,9 @@ export type Sport =
   | 'road-cycling'
   | 'gravel-cycling'
   | 'mountain-biking'
-  | 'trekking';
+  | 'trekking'
+  | 'car'
+  | 'two-wheeler';
 
 export const SPORTS: readonly Sport[] = [
   'hiking',
@@ -34,7 +36,13 @@ export const SPORTS: readonly Sport[] = [
   'gravel-cycling',
   'mountain-biking',
   'trekking',
+  'car',
+  'two-wheeler',
 ];
+
+/** Recording modes for driving. They use speed instead of pace and are routed on roads. */
+export const VEHICLES: readonly Sport[] = ['car', 'two-wheeler'];
+export const isVehicle = (s: Sport) => s === 'car' || s === 'two-wheeler';
 
 export interface BBox {
   west: number;

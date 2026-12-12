@@ -48,6 +48,12 @@ export default function SavedScreen() {
         value={tab}
         onChange={setTab}
       />
+      {tab === 'done' ? (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button label="Route history" icon="layers" kind="tonal" style={{ flex: 1 }} onPress={() => router.push('/history')} />
+          <Button label="Timeline" icon="timeline" kind="tonal" style={{ flex: 1 }} onPress={() => router.push('/timeline')} />
+        </View>
+      ) : null}
       {tab === 'planned' || tab === 'done' ? <Field label="Search" value={search} onChangeText={setSearch} placeholder="Name" /> : null}
 
       {tab === 'planned' &&

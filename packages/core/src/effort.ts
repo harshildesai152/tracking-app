@@ -21,6 +21,9 @@ export const SPORT_MODELS: Record<Sport, SportModel> = {
   'road-cycling': { flatSpeed: 22, climbPerHour: 700, descentPerHour: Infinity },
   'gravel-cycling': { flatSpeed: 17, climbPerHour: 600, descentPerHour: Infinity },
   'mountain-biking': { flatSpeed: 12, climbPerHour: 500, descentPerHour: 2500 },
+  // Average door-to-door speeds; climbing does not slow a vehicle noticeably.
+  car: { flatSpeed: 45, climbPerHour: Infinity, descentPerHour: Infinity },
+  'two-wheeler': { flatSpeed: 38, climbPerHour: Infinity, descentPerHour: Infinity },
 };
 
 /** Estimated duration in milliseconds. `personalFlatSpeed` (km/h) overrides the default. */
@@ -33,7 +36,7 @@ export function estimateDuration(
 ): number {
   const m = SPORT_MODELS[sport];
   const speed = personalFlatSpeed && personalFlatSpeed > 0 ? personalFlatSpeed : m.flatSpeed;
-  const hours = distance / 1000 / speed + gain / m.climbPerHour + (Number.isFinite(m.descentPerHour) ? loss / m.descentPerHour : 0);
+  const hours = distance / 1000 / speed + (Number.isFinite(m.climbPerHour) ? gain / m.climbPerHour : 0) + (Number.isFinite(m.descentPerHour) ? loss / m.descentPerHour : 0);
   return Math.round(hours * 3_600_000);
 }
 
@@ -49,6 +52,7 @@ export function estimateDifficulty(
   gain: number,
   technicalLevel: 0 | 1 | 2 = 0,
 ): Difficulty {
+  if (sport === 'car' || sport === 'two-wheeler') return distance < 50_000 ? 'easy' : distance < 200_000 ? 'moderate' : 'difficult';
   const cycling = sport === 'road-cycling' || sport === 'gravel-cycling' || sport === 'mountain-biking';
   const distKm = distance / 1000;
   // Effort score: kilometres plus climbing expressed as equivalent flat kilometres.

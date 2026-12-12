@@ -45,6 +45,11 @@ export interface AppSettings {
   showOfflineAreas: boolean;
   /** Path of the profile photo inside the app's own files, or empty. */
   profilePhoto: string;
+  /** What the Record tab last tracked: a vehicle, or a sport on foot or by bike. */
+  recordSport: Sport | null;
+  /** Recorded activities whose lines are switched on in Route history. */
+  historyShown: string[];
+  historyColorMode: 'route' | 'distance';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -80,6 +85,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showWildfires: false,
   showOfflineAreas: false,
   profilePhoto: '',
+  recordSport: null,
+  historyShown: [],
+  historyColorMode: 'route',
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

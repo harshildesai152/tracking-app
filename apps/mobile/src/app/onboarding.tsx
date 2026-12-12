@@ -2,7 +2,7 @@ import type { Sport } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Screen } from '../components/Screen';
 import { Button, Icon, Pill, T } from '../components/ui';
 import { SPORT_INFO } from '../lib/sports';
@@ -35,9 +35,7 @@ export default function Onboarding() {
       }
     >
       <View style={s.brand}>
-        <View style={[s.logo, { backgroundColor: c.primary }]}>
-          <Icon name="explore" size={18} color={c.onPrimary} />
-        </View>
+        <Image source={require('../../assets/logo.png')} style={s.logo} accessibilityIgnoresInvertColors />
         <T v="headlineSm">Tracking App</T>
       </View>
       <Pill icon="wifi-off" label="Works offline once maps are saved" tone="primary" />
@@ -72,7 +70,7 @@ export default function Onboarding() {
 
 const s = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  logo: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 36, height: 36 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   tile: { width: '47%', flexGrow: 1, height: 112, borderRadius: radii.lg, borderWidth: 1, padding: spacing.lg, justifyContent: 'space-between' },
   check: { position: 'absolute', top: spacing.md, right: spacing.md },

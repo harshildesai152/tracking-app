@@ -1,17 +1,17 @@
-import { formatClock, maneuverAction, type Sport } from '@tracking/core';
+import { formatClock, isVehicle, maneuverAction, type Sport } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Chip, Icon, IconButton, Notice, StatRow, T } from '../../components/ui';
+import { Button, Chip, Icon, IconButton, type IconName, Notice, StatRow, T } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { currentPosition } from '../../lib/location';
 import { MANEUVER_ICON } from '../../lib/maneuverIcon';
 import { session } from '../../lib/session';
-import { SPORT_INFO, SPORT_ORDER } from '../../lib/sports';
+import { OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
 
@@ -20,10 +20,21 @@ export default function NavigateScreen() {
   return s.activityId ? <Recording /> : <Idle />;
 }
 
+type Mode = 'car' | 'two-wheeler' | 'outdoor';
+
+const MODES: Array<{ key: Mode; title: string; subtitle: string; icon: IconName }> = [
+  { key: 'car', title: 'Car', subtitle: 'Track a drive', icon: 'directions-car' },
+  { key: 'two-wheeler', title: 'Two-wheeler', subtitle: 'Track a ride', icon: 'two-wheeler' },
+  { key: 'outdoor', title: 'On foot or bike', subtitle: 'Hike, run, cycle', icon: 'hiking' },
+];
+
 function Idle() {
-  const { colors: c, settings } = useApp();
+  const { colors: c, settings, setSetting } = useApp();
   const insets = useSafeAreaInsets();
-  const [sport, setSport] = useState<Sport>(settings.defaultSport);
+  const initial = settings.recordSport ?? settings.defaultSport;
+  const [sport, setSport] = useState<Sport>(initial);
+  const [lastOutdoor, setLastOutdoor] = useState<Sport>(isVehicle(initial) ? settings.defaultSport : initial);
+  const mode: Mode = sport === 'car' || sport === 'two-wheeler' ? sport : 'outdoor';
   const [busy, setBusy] = useState(false);
   const map = useRef<TrailMapHandle>(null);
 
@@ -32,6 +43,12 @@ function Idle() {
       .then((p) => p && map.current?.centerOn(p, 16))
       .catch(() => {});
   }, []);
+
+  const pick = (s: Sport) => {
+    setSport(s);
+    if (!isVehicle(s)) setLastOutdoor(s);
+    void setSetting('recordSport', s);
+  };
 
   const start = async () => {
     setBusy(true);
@@ -51,14 +68,46 @@ function Idle() {
         <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
       </View>
       <View style={[st.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
-        <T v="headlineSm">Record or navigate</T>
-        <T tone="muted">Record a free activity with GPS, or open a saved route and start navigation from there.</T>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-          {SPORT_ORDER.map((k) => (
-            <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={k === sport} onPress={() => setSport(k)} />
-          ))}
-        </ScrollView>
-        <Button label="Start recording" icon="fiber-manual-record" onPress={start} loading={busy} />
+        <T v="headlineSm">What are you tracking?</T>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {MODES.map((m) => {
+            const on = m.key === mode;
+            return (
+              <Pressable
+                key={m.key}
+                onPress={() => pick(m.key === 'outdoor' ? lastOutdoor : m.key)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${m.title}, ${m.subtitle}`}
+                style={[st.mode, { backgroundColor: on ? c.primaryContainer : c.surfaceContainer, borderColor: on ? c.primary : 'transparent' }]}
+              >
+                <Icon name={m.icon} size={28} color={on ? c.onPrimaryContainer : c.onSurfaceVariant} />
+                <T v="labelLg" style={{ color: on ? c.onPrimaryContainer : c.onSurface, textAlign: 'center' }}>
+                  {m.title}
+                </T>
+                <T v="labelSm" style={{ color: on ? c.onPrimaryContainer : c.onSurfaceVariant, textAlign: 'center' }}>
+                  {m.subtitle}
+                </T>
+              </Pressable>
+            );
+          })}
+        </View>
+        {mode === 'outdoor' ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+            {OUTDOOR_SPORTS.map((k) => (
+              <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={k === sport} onPress={() => pick(k)} />
+            ))}
+          </ScrollView>
+        ) : (
+          <T v="bodySm" tone="muted">
+            {mode === 'car' ? 'Saved as a car drive, with speed shown while you record.' : 'Saved as a two-wheeler ride, with speed shown while you record.'}
+          </T>
+        )}
+        <Button label={mode === 'car' ? 'Start car tracking' : mode === 'two-wheeler' ? 'Start two-wheeler tracking' : 'Start recording'} icon="fiber-manual-record" onPress={start} loading={busy} />
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button label="Route history" kind="outline" icon="layers" style={{ flex: 1 }} onPress={() => router.push('/history')} />
+          <Button label="Timeline" kind="outline" icon="timeline" style={{ flex: 1 }} onPress={() => router.push('/timeline')} />
+        </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button label="Saved routes" kind="outline" icon="bookmarks" style={{ flex: 1 }} onPress={() => router.push('/saved')} />
           <Button label="Plan a route" kind="outline" icon="route" style={{ flex: 1 }} onPress={() => router.push('/plan')} />
@@ -291,5 +340,6 @@ const st = StyleSheet.create({
     elevation: 4,
   },
   recenter: { position: 'absolute', right: spacing.md },
+  mode: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, borderRadius: radii.lg, borderWidth: 2 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

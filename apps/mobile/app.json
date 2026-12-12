@@ -26,7 +26,8 @@
       "package": "com.trackingapp.outdoor",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#4F7B00"
+        "backgroundImage": "./assets/adaptive-bg.png",
+        "backgroundColor": "#14342A"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -51,7 +52,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 160,
+          "imageWidth": 180,
           "backgroundColor": "#F7FBEF",
           "dark": {
             "image": "./assets/splash-icon.png",
@@ -88,6 +89,9 @@
     ],
     "experiments": {
       "typedRoutes": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     }
   }
 }

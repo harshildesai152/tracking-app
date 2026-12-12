@@ -1,6 +1,6 @@
 import { gainLoss } from './elevation';
 import { haversine } from './geo';
-import type { TrackPoint } from './types';
+import type { Sport, TrackPoint } from './types';
 
 export interface TrackStats {
   /** Metres. */
@@ -152,6 +152,12 @@ export interface FixFilterOptions {
   maxSpeed?: number;
   /** Device-reported speed (m/s) below which the user is treated as standing still. */
   stationarySpeed?: number;
+}
+
+/** Filter settings that suit how fast each kind of activity moves. */
+export function fixFilterFor(sport: Sport): FixFilterOptions {
+  if (sport === 'car' || sport === 'two-wheeler') return { minDistance: 8, maxSpeed: 85, stationarySpeed: 1 };
+  return {};
 }
 
 /**

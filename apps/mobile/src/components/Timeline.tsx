@@ -1,0 +1,173 @@
+import { isVehicle } from '@tracking/core';
+import type { Activity } from '@tracking/db';
+import { radii, spacing } from '@tracking/ui-tokens';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useFormat } from '../lib/format';
+import { usePlaceNames } from '../lib/places';
+import { routeColor } from '../lib/routeColor';
+import { SPORT_INFO, usesSpeed } from '../lib/sports';
+import { useApp } from '../state/app';
+import { TrackMap } from './TrackMap';
+import { Button, Icon, T, toneColor } from './ui';
+
+const VERB: Record<Activity['sport'], string> = {
+  hiking: 'went hiking',
+  walking: 'went for a walk',
+  running: 'went running',
+  'road-cycling': 'went for a road ride',
+  'gravel-cycling': 'went for a gravel ride',
+  'mountain-biking': 'went mountain biking',
+  trekking: 'went trekking',
+  car: 'went for a drive',
+  'two-wheeler': 'went for a ride',
+};
+
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+function dayLabel(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOf(new Date(now)) - startOf(d)) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' });
+}
+
+const dayKey = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+function Entry({ a, place, last, showMap }: { a: Activity; place?: { start: string; end: string }; last: boolean; showMap: boolean }) {
+  const { colors: c, settings } = useApp();
+  const f = useFormat();
+  const info = SPORT_INFO[a.sport];
+  const tone = toneColor(c, info.tone);
+  const end = a.endedAt ?? a.startedAt + a.elapsed;
+  const speed = usesSpeed(a.sport);
+  const waiting = settings.allowOnlineServices ? 'Finding place…' : 'Place names need online services';
+  return (
+    <View style={{ flexDirection: 'row', gap: spacing.md }}>
+      <View style={{ width: 52, alignItems: 'center' }}>
+        <T v="labelMd">{clock(a.startedAt)}</T>
+        <View style={[st.dot, { backgroundColor: tone }]}>
+          <Icon name={info.icon} size={16} color="#FFFFFF" />
+        </View>
+        {!last ? <View style={[st.rail, { backgroundColor: c.outlineVariant }]} /> : null}
+      </View>
+      <Pressable
+        onPress={() => router.push(`/activity/${a.id}`)}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${a.name}`}
+        style={[st.card, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T v="bodySm" tone="muted">{`You ${VERB[a.sport]}.`}</T>
+            <T v="titleMd" numberOfLines={1}>
+              {a.name}
+            </T>
+          </View>
+          <View style={[st.chip, { backgroundColor: c.surfaceContainer }]}>
+            <Icon name={info.icon} size={14} color={c.onSurface} />
+            <T v="labelSm">{isVehicle(a.sport) ? info.label : info.short}</T>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name="schedule" size={16} color={c.onSurfaceVariant} />
+          <T v="bodySm">{`${clock(a.startedAt)} to ${clock(end)} • ${f.duration(a.elapsed)}`}</T>
+        </View>
+
+        <View style={{ gap: 4 }}>
+          <View style={st.place}>
+            <View style={[st.letter, { backgroundColor: c.primary }]}>
+              <T v="labelSm" style={{ color: '#FFFFFF' }}>
+                A
+              </T>
+            </View>
+            <T v="bodyMd" numberOfLines={1} style={{ flex: 1 }} tone={place ? undefined : 'muted'}>
+              {place?.start ?? waiting}
+            </T>
+          </View>
+          <View style={st.place}>
+            <View style={[st.letter, { backgroundColor: c.secondary }]}>
+              <T v="labelSm" style={{ color: '#FFFFFF' }}>
+                B
+              </T>
+            </View>
+            <T v="bodyMd" numberOfLines={1} style={{ flex: 1 }} tone={place ? undefined : 'muted'}>
+              {place?.end ?? waiting}
+            </T>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row' }}>
+          <Stat label="Distance" value={f.distance(a.distance)} />
+          <Stat label={speed ? 'Avg speed' : 'Pace'} value={speed ? f.speed(a.averageSpeed) : f.pace(a.averageSpeed)} />
+          {isVehicle(a.sport) ? <Stat label="Top speed" value={f.speed(a.maxSpeed)} /> : <Stat label="Climb" value={f.elevation(a.gain)} />}
+        </View>
+        {showMap ? <TrackMap activityId={a.id} height={150} color={routeColor(a.id)} /> : null}
+      </Pressable>
+    </View>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <T v="labelSm" tone="muted">
+        {label}
+      </T>
+      <T v="titleMd">{value}</T>
+    </View>
+  );
+}
+
+/** Recorded activities, newest first, grouped by day with start and end times and places. */
+export function Timeline({ activities, pageSize = 8, showMaps = true }: { activities: readonly Activity[]; pageSize?: number; showMaps?: boolean }) {
+  const { colors: c } = useApp();
+  const f = useFormat();
+  const [count, setCount] = useState(pageSize);
+  const visible = useMemo(() => [...activities].sort((x, y) => y.startedAt - x.startedAt).slice(0, count), [activities, count]);
+  const places = usePlaceNames(visible);
+  const days = useMemo(() => {
+    const out: Array<{ key: string; label: string; items: Activity[] }> = [];
+    for (const a of visible) {
+      const k = dayKey(a.startedAt);
+      const last = out[out.length - 1];
+      if (last?.key === k) last.items.push(a);
+      else out.push({ key: k, label: dayLabel(a.startedAt), items: [a] });
+    }
+    return out;
+  }, [visible]);
+
+  return (
+    <View style={{ gap: spacing.lg }}>
+      {days.map((d) => (
+        <View key={d.key} style={{ gap: spacing.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+            <T v="titleLg">{d.label}</T>
+            <T v="bodySm" tone="muted">{`${d.items.length} ${d.items.length === 1 ? 'activity' : 'activities'} • ${f.distance(d.items.reduce((s, a) => s + a.distance, 0))}`}</T>
+          </View>
+          {d.items.map((a, i) => (
+            <Entry key={a.id} a={a} place={places[a.id]} last={i === d.items.length - 1} showMap={showMaps} />
+          ))}
+        </View>
+      ))}
+      {activities.length > count ? <Button label="Show more" kind="tonal" onPress={() => setCount((n) => n + pageSize)} /> : null}
+      <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.outlineVariant }} />
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  dot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  rail: { width: 2, flex: 1, marginTop: 4, borderRadius: 1 },
+  card: { flex: 1, minWidth: 0, borderWidth: 1, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm, marginBottom: spacing.sm },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.base },
+  place: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  letter: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+});

@@ -234,6 +234,11 @@ ALTER TABLE activity ADD COLUMN gear_id TEXT REFERENCES gear (id) ON DELETE SET 
 CREATE INDEX idx_activity_gear ON activity (gear_id);
 ALTER TABLE saved_place ADD COLUMN photo_path TEXT;
 `,
+  // Start and end place names for the timeline, looked up once and kept.
+  `
+ALTER TABLE activity ADD COLUMN start_place TEXT;
+ALTER TABLE activity ADD COLUMN end_place TEXT;
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

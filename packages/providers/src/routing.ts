@@ -21,6 +21,9 @@ export const ORS_PROFILE: Record<Sport, string> = {
   'road-cycling': 'cycling-road',
   'gravel-cycling': 'cycling-regular',
   'mountain-biking': 'cycling-mountain',
+  // openrouteservice has no motorbike profile, so two-wheelers use the car road network.
+  car: 'driving-car',
+  'two-wheeler': 'driving-car',
 };
 
 /** openrouteservice limits a route to this many metres between first and last point. */

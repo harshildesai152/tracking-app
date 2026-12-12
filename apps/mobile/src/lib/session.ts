@@ -1,6 +1,7 @@
 import {
   ActivityRecorder,
   Announcer,
+  fixFilterFor,
   RouteTracker,
   type LatLng,
   type NavigableRoute,
@@ -103,7 +104,7 @@ class Session {
     const a = await repos.activities.findUnfinished();
     if (!a) return false;
     const segments = await repos.activities.segments(a.id);
-    this.recorder = ActivityRecorder.restore(a.sport, segments, a.startedAt, a.elapsed);
+    this.recorder = ActivityRecorder.restore(a.sport, segments, a.startedAt, a.elapsed, fixFilterFor(a.sport));
     this.set({ activityId: a.id, recording: this.recorder.snapshot() });
     this.startTicker();
     return true;
@@ -114,7 +115,7 @@ class Session {
     const repos = await getRepos();
     await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
     const id = await repos.activities.start({ sport, routeId: route?.id ?? null });
-    this.recorder = new ActivityRecorder(sport);
+    this.recorder = new ActivityRecorder(sport, fixFilterFor(sport));
     this.recorder.start();
     this.setRoute(route);
     this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null });

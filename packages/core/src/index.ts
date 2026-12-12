@@ -10,3 +10,4 @@ export * from './tiles';
 export * from './types';
 export * from './units';
 export * from './analysis';
+export * from './join';

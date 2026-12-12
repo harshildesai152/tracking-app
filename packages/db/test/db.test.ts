@@ -76,6 +76,16 @@ describe('database', () => {
     await activities.addPhoto({ activityId: id, path: 'a.jpg', lat: null, lon: null, takenAt: 5, caption: '' });
     await activities.addPhoto({ activityId: id, path: 'b.jpg', lat: null, lon: null, takenAt: 9, caption: '' });
     expect((await activities.allPhotos()).map((p) => p.path)).toEqual(['b.jpg', 'a.jpg']);
+    expect((await activities.get(id))?.startPlace).toBeNull();
+    await activities.setPlaces(id, 'Ring Road, Surat', 'Dumas Beach, Surat');
+    const named = await activities.get(id);
+    expect([named?.startPlace, named?.endPlace]).toEqual(['Ring Road, Surat', 'Dumas Beach, Surat']);
+  });
+
+  it('keeps the vehicle type with a car recording', async () => {
+    const { activities } = await memoryRepos();
+    const id = await activities.start({ sport: 'car', routeId: null });
+    expect((await activities.get(id))?.sport).toBe('car');
   });
 
   it('keeps settings with defaults and ignores unknown keys', async () => {

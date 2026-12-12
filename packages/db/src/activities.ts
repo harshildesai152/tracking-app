@@ -25,6 +25,9 @@ export interface Activity {
   notes: string;
   visibility: Visibility;
   gearId: string | null;
+  /** Place names at the start and end, for the timeline. Null until looked up. */
+  startPlace: string | null;
+  endPlace: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -59,6 +62,8 @@ interface ActivityRow {
   notes: string;
   visibility: string;
   gear_id: string | null;
+  start_place?: string | null;
+  end_place?: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -83,6 +88,8 @@ const fromRow = (r: ActivityRow): Activity => ({
   notes: r.notes,
   visibility: r.visibility as Visibility,
   gearId: r.gear_id ?? null,
+  startPlace: r.start_place ?? null,
+  endPlace: r.end_place ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -245,6 +252,11 @@ export class ActivityRepository {
     return rows.map((r) => ({ id: r.id, activityId: r.activity_id, path: r.path, lat: r.lat, lon: r.lon, takenAt: r.taken_at, caption: r.caption }));
   }
 
+  /** Saves the looked-up start and end place names. An empty string means "looked up, nothing found". */
+  async setPlaces(id: string, startPlace: string, endPlace: string) {
+    await this.db.run('UPDATE activity SET start_place = ?, end_place = ? WHERE id = ?', [startPlace, endPlace, id]);
+  }
+
   /** Every photo of every activity, newest first. */
   async allPhotos(): Promise<ActivityPhoto[]> {
     const rows = await this.db.all<{ id: string; activity_id: string; path: string; lat: number | null; lon: number | null; taken_at: number | null; caption: string }>(
@@ -291,6 +303,8 @@ const SPORT_LABEL: Record<Sport, string> = {
   'gravel-cycling': 'Gravel ride',
   'mountain-biking': 'Mountain bike ride',
   trekking: 'Trek',
+  car: 'Drive',
+  'two-wheeler': 'Ride',
 };
 
 /** "Morning hike", "Evening run", from the local start time. */

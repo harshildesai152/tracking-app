@@ -9,9 +9,17 @@ export const SPORT_INFO: Record<Sport, { label: string; short: string; icon: Ico
   'gravel-cycling': { label: 'Gravel', short: 'Gravel', icon: 'directions-bike', tone: 'primary' },
   'mountain-biking': { label: 'Mountain bike', short: 'MTB', icon: 'terrain', tone: 'secondary' },
   'road-cycling': { label: 'Road cycling', short: 'Road', icon: 'pedal-bike', tone: 'tertiary' },
+  car: { label: 'Car', short: 'Car', icon: 'directions-car', tone: 'tertiary' },
+  'two-wheeler': { label: 'Two-wheeler', short: 'Two-wheeler', icon: 'two-wheeler', tone: 'secondary' },
 };
 
 /** Order used in the planner's sport rail. */
-export const SPORT_ORDER: Sport[] = ['hiking', 'gravel-cycling', 'mountain-biking', 'road-cycling', 'running', 'walking', 'trekking'];
+export const SPORT_ORDER: Sport[] = ['hiking', 'gravel-cycling', 'mountain-biking', 'road-cycling', 'running', 'walking', 'trekking', 'car', 'two-wheeler'];
+
+/** Sports on foot or by bike, without the vehicles. */
+export const OUTDOOR_SPORTS: Sport[] = SPORT_ORDER.filter((s) => s !== 'car' && s !== 'two-wheeler');
 
 export const isCycling = (s: Sport) => s === 'road-cycling' || s === 'gravel-cycling' || s === 'mountain-biking';
+
+/** Show speed (km/h) instead of pace (min/km). */
+export const usesSpeed = (s: Sport) => isCycling(s) || s === 'car' || s === 'two-wheeler';

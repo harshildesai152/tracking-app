@@ -5,7 +5,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, ScrollView } from 'react-native';
+import { Alert, Image, Linking, ScrollView, View } from 'react-native';
 import { Screen } from '../../components/Screen';
 import { Button, Card, Chip, Field, ListRow, Notice, SectionTitle, Segmented, T, ToggleRow } from '../../components/ui';
 import { getOrsKey, setOrsKey } from '../../lib/providers';
@@ -140,6 +140,13 @@ export default function SettingsScreen() {
       <Button label="Restore from backup" icon="restore" kind="outline" onPress={restore} />
 
       <SectionTitle>About</SectionTitle>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <Image source={require('../../../assets/logo.png')} style={{ width: 48, height: 48 }} accessibilityIgnoresInvertColors />
+        <View>
+          <T v="titleMd">Tracking App</T>
+          <T v="bodySm" tone="muted">Version 0.1</T>
+        </View>
+      </View>
       <T v="bodySm" tone="muted">{`Tracking App 0.1. ${MAP_ATTRIBUTION}. ${OSM_ATTRIBUTION}. ${WEATHER_ATTRIBUTION}. Routing by openrouteservice. Place search by Photon.`}</T>
     </Screen>
   );

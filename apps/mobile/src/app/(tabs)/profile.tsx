@@ -5,11 +5,12 @@ import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Timeline } from '../../components/Timeline';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Icon, IconButton, ListRow, SectionTitle, T, toneColor, type IconName } from '../../components/ui';
-import { relativeDay, useFormat } from '../../lib/format';
+import { Button, Icon, IconButton, ListRow, SectionTitle, T, type IconName } from '../../components/ui';
+import { useFormat } from '../../lib/format';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
-import { isCycling, SPORT_INFO } from '../../lib/sports';
+import { SPORT_INFO } from '../../lib/sports';
 import { useApp, useColors } from '../../state/app';
 
 type Tab = 'overview' | 'timeline' | 'photos';
@@ -25,16 +26,6 @@ const LINKS: Array<{ icon: IconName; title: string; subtitle: string; href: Href
   { icon: 'record-voice-over', title: 'Voice navigation', subtitle: 'Voice, volume and how often it speaks', href: '/settings/voice' },
   { icon: 'privacy-tip', title: 'Privacy zone', subtitle: 'Hide the start and end near your home', href: '/settings/privacy' },
 ];
-
-const VERB: Record<Activity['sport'], string> = {
-  hiking: 'went hiking',
-  walking: 'went for a walk',
-  running: 'went running',
-  'road-cycling': 'went for a road ride',
-  'gravel-cycling': 'went for a gravel ride',
-  'mountain-biking': 'went mountain biking',
-  trekking: 'went trekking',
-};
 
 function CountCard({ value, label, icon, onPress }: { value: number; label: string; icon: IconName; onPress: () => void }) {
   const c = useColors();
@@ -73,86 +64,6 @@ function Header({ title, onPress, right }: { title: string; onPress?: () => void
   );
 }
 
-/** The activity's own track on a small map that can't be moved, with start and end letters. */
-function TrackMap({ activityId, height = 190 }: { activityId: string; height?: number }) {
-  const { repos, colors: c } = useApp();
-  const map = useRef<TrailMapHandle>(null);
-  const [segs, setSegs] = useState<LatLng[][]>([]);
-  useEffect(() => {
-    repos.activities.segments(activityId).then((s) => setSegs(s.filter((x) => x.length > 1)));
-  }, [repos, activityId]);
-  const all = useMemo(() => segs.flat(), [segs]);
-  useEffect(() => {
-    if (all.length) setTimeout(() => map.current?.fitTo(all, 36), 300);
-  }, [all]);
-  const first = all[0];
-  const last = all[all.length - 1];
-  return (
-    <View style={{ height, borderRadius: radii.md, overflow: 'hidden', backgroundColor: c.surfaceContainer }}>
-      {all.length ? (
-        <TrailMap
-          ref={map}
-          still
-          showUser={false}
-          initialCenter={first}
-          initialZoom={13}
-          lines={segs.map((s, i) => ({ id: `t${i}`, points: s, color: c.tertiary, width: 4 }))}
-          pins={[
-            ...(first ? [{ id: 'a', at: first, color: c.primary, children: <Letter letter="A" color={c.primary} /> }] : []),
-            ...(last && all.length > 1 ? [{ id: 'b', at: last, color: c.secondary, children: <Letter letter="B" color={c.secondary} /> }] : []),
-          ]}
-        />
-      ) : (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <T tone="muted">No GPS track</T>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function Letter({ letter, color }: { letter: string; color: string }) {
-  return (
-    <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: color, borderColor: '#FFFFFF', borderWidth: 2, alignItems: 'center', justifyContent: 'center' }}>
-      <T v="labelMd" style={{ color: '#FFFFFF' }}>
-        {letter}
-      </T>
-    </View>
-  );
-}
-
-function TimelineCard({ a }: { a: Activity }) {
-  const c = useColors();
-  const f = useFormat();
-  const info = SPORT_INFO[a.sport];
-  return (
-    <View style={{ gap: spacing.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-        <View style={[st.sportIcon, { backgroundColor: toneColor(c, info.tone) }]}>
-          <Icon name={info.icon} size={22} color="#FFFFFF" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <T v="titleMd">{`You ${VERB[a.sport]}.`}</T>
-          <T v="bodySm" tone="muted">
-            {relativeDay(a.startedAt)}
-          </T>
-        </View>
-        <Icon name={a.visibility === 'public' ? 'public' : 'lock-outline'} size={20} color={c.onSurfaceVariant} />
-      </View>
-      <Pressable onPress={() => router.push(`/activity/${a.id}`)} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`} style={{ gap: spacing.md }}>
-        <T v="headlineSm">{a.name}</T>
-        <View style={{ flexDirection: 'row' }}>
-          <Stat label="Time" value={f.duration(a.movingTime || a.elapsed)} />
-          <Stat label="Distance" value={f.distance(a.distance)} />
-          <Stat label={isCycling(a.sport) ? 'Speed' : 'Pace'} value={isCycling(a.sport) ? f.speed(a.averageSpeed) : f.pace(a.averageSpeed)} />
-          <Stat label="Climb" value={f.elevation(a.gain)} />
-        </View>
-        <TrackMap activityId={a.id} />
-      </Pressable>
-    </View>
-  );
-}
-
 export default function ProfileScreen() {
   const { repos, settings, setSetting, dark, dataVersion, colors: c } = useApp();
   const f = useFormat();
@@ -163,7 +74,6 @@ export default function ProfileScreen() {
   const [counts, setCounts] = useState({ routes: 0, places: 0, done: 0 });
   const [collections, setCollections] = useState<Collection[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
-  const [shown, setShown] = useState(8);
   const [photos, setPhotos] = useState<ActivityPhoto[]>([]);
   const [tracks, setTracks] = useState<Array<{ id: string; points: LatLng[] }>>([]);
   const statsMap = useRef<TrailMapHandle>(null);
@@ -343,13 +253,8 @@ export default function ProfileScreen() {
         {tab === 'timeline' ? (
           activities.length ? (
             <>
-              {activities.slice(0, shown).map((a, i) => (
-                <View key={a.id} style={{ gap: spacing.lg }}>
-                  {i > 0 ? <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.outlineVariant }} /> : null}
-                  <TimelineCard a={a} />
-                </View>
-              ))}
-              {activities.length > shown ? <Button label="Show more" kind="tonal" onPress={() => setShown((n) => n + 8)} /> : null}
+              <Button label="Open full timeline" kind="outline" icon="timeline" onPress={() => router.push('/timeline')} />
+              <Timeline activities={activities} />
             </>
           ) : (
             <View style={[st.empty, { borderColor: c.outlineVariant }]}>

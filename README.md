@@ -12,6 +12,9 @@ The look follows the Stitch mockups in [`design/`](design/README.md). The mockup
 - **Saved:** routes, activities, collections, places with photos, GPX import and export, backup and restore.
 - **Offline maps:** download the area around a route or the visible map (capped at 3,000 tiles).
 - **Map layers:** national topo maps with no key (Swisstopo, IGN France, USGS, Kartverket, BKG TopPlusOpen), and with your own free key Satellite (Esri), Ordnance Survey and NLS Finland. Marked hiking, cycling and MTB routes from OpenStreetMap, a personal heatmap of your own activities, NASA FIRMS wildfires (your own free key) and your downloaded areas.
+- **Car and two-wheeler tracking:** pick Car, Two-wheeler or a sport on foot or by bike before you record. The type is saved with the route and shown in history and the timeline, with speed and top speed for vehicles.
+- **Route history:** show any number of recorded routes on one map with a switch for each, colours per route or by distance, filter by vehicle type, follow any route again, and join two or more routes end to start into one route with the total distance (gaps are bridged by a straight line).
+- **Timeline:** activities by day with start and end time, duration, start and end place, distance and speed or pace. Place names are looked up once with Photon when online services are on, and points inside your privacy zone are never sent.
 - **Profile:** overview cards, collections, statistics with a map of your activities, a timeline of activities with maps, and all your photos.
 - **Also:** statistics and records, gear with service reminders, SOS card with your coordinates, privacy zone that is removed from shared tracks, fitness level for time estimates, voice settings.
 
@@ -40,7 +43,7 @@ cd apps/mobile && npx expo run:android   # needs Android Studio and a phone or e
 - Extra map types: © swisstopo; © IGN Géoplateforme (Etalab); USGS The National Map (public domain); © Kartverket (CC BY 4.0); © BKG dl-de/by-2-0; with a user key: Esri World Imagery, Ordnance Survey (OpenData zoom 7 to 16), NLS Finland (CC BY 4.0). These are shown online only and never bulk-downloaded.
 - Wildfires: NASA FIRMS (VIIRS), with the user's own MAP_KEY.
 - Routing: openrouteservice (your own free key, stored in the phone's secure storage).
-- Place search: Photon. Trails and points of interest: OpenStreetMap via Overpass.
+- Place search and timeline place names: Photon. Trails and points of interest: OpenStreetMap via Overpass.
 - Weather and elevation: Open-Meteo (free for non-commercial use).
 
 Online lookups only happen when you use those features and can be turned off in Settings.
