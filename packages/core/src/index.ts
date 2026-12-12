@@ -9,3 +9,4 @@ export * from './stats';
 export * from './tiles';
 export * from './types';
 export * from './units';
+export * from './analysis';

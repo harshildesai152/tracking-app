@@ -1,0 +1,17 @@
+{
+  "name": "@tracking/providers",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Clients for open map, routing, search, weather, elevation and POI services. Each takes an injectable fetch.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tracking/core": "workspace:*"
+  }
+}
