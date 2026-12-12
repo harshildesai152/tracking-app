@@ -4,3 +4,4 @@ export * from './overpass';
 export * from './routing';
 export * from './search';
 export * from './weather';
+export * from './mapLayers';

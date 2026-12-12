@@ -46,7 +46,10 @@ function Idle() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <TrailMap ref={map} follow="default" compassTop={insets.top + 12} />
+      <TrailMap ref={map} follow="default" compassTop={insets.top + 12} layers />
+      <View style={[st.recenter, { top: insets.top + 12, bottom: undefined }]}>
+        <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
+      </View>
       <View style={[st.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
         <T v="headlineSm">Record or navigate</T>
         <T tone="muted">Record a free activity with GPS, or open a saved route and start navigation from there.</T>
@@ -145,7 +148,7 @@ function Recording() {
   const m = nav?.nextManeuver;
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <TrailMap ref={map} lines={lines} pins={pins} initialZoom={17} initialCenter={s.lastFix ?? undefined} follow={following ? 'default' : null} onFollowChange={setFollowing} compassTop={insets.top + 120} />
+      <TrailMap ref={map} lines={lines} pins={pins} initialZoom={17} initialCenter={s.lastFix ?? undefined} follow={following ? 'default' : null} onFollowChange={setFollowing} compassTop={insets.top + 120} layers />
 
       {s.route ? (
         <View style={[st.banner, { top: insets.top + 8, backgroundColor: nav?.offRoute ? c.error : c.primary }]}>
@@ -207,6 +210,9 @@ function Recording() {
         </View>
       )}
 
+      <View style={[st.recenter, { bottom: 360 }]}>
+        <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
+      </View>
       {!following ? (
         <View style={[st.recenter, { bottom: 300 }]}>
           <IconButton icon="my-location" label="Follow my position" filled onPress={() => {

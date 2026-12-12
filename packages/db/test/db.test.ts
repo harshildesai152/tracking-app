@@ -70,6 +70,12 @@ describe('database', () => {
     expect(await activities.findUnfinished()).toBeNull();
     const t = await stats.totals();
     expect(t.activities).toBe(1);
+    const tracks = await activities.allTracks(4);
+    expect(tracks).toHaveLength(2);
+    expect(tracks[0]!.points.length).toBeGreaterThan(5);
+    await activities.addPhoto({ activityId: id, path: 'a.jpg', lat: null, lon: null, takenAt: 5, caption: '' });
+    await activities.addPhoto({ activityId: id, path: 'b.jpg', lat: null, lon: null, takenAt: 9, caption: '' });
+    expect((await activities.allPhotos()).map((p) => p.path)).toEqual(['b.jpg', 'a.jpg']);
   });
 
   it('keeps settings with defaults and ignores unknown keys', async () => {

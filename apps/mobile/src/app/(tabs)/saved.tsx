@@ -1,6 +1,6 @@
 import type { Activity, Collection, RouteSummary, SavedPlace } from '@tracking/db';
 import { spacing } from '@tracking/ui-tokens';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { ActivityRow, RouteRow } from '../../components/RouteRow';
@@ -12,7 +12,11 @@ type Tab = 'planned' | 'done' | 'collections' | 'places';
 
 export default function SavedScreen() {
   const { repos, dataVersion, dataChanged } = useApp();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<Tab>('planned');
+  useEffect(() => {
+    if (params.tab === 'planned' || params.tab === 'done' || params.tab === 'collections' || params.tab === 'places') setTab(params.tab);
+  }, [params.tab]);
   const [search, setSearch] = useState('');
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);

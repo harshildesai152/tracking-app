@@ -36,6 +36,15 @@ export interface AppSettings {
   /** Local emergency number, dialled from the SOS screen. */
   emergencyNumber: string;
   medicalNotes: string;
+  /** 'default' is the vector map above; other ids are raster maps from @tracking/providers. */
+  baseMap: string;
+  sportOverlay: 'none' | 'hiking' | 'cycling' | 'mtb';
+  /** Personal heatmap is drawn from this phone's own activities. */
+  heatmap: 'none' | 'personal';
+  showWildfires: boolean;
+  showOfflineAreas: boolean;
+  /** Path of the profile photo inside the app's own files, or empty. */
+  profilePhoto: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -65,6 +74,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   emergencyContactPhone: '',
   emergencyNumber: '112',
   medicalNotes: '',
+  baseMap: 'default',
+  sportOverlay: 'none',
+  heatmap: 'none',
+  showWildfires: false,
+  showOfflineAreas: false,
+  profilePhoto: '',
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

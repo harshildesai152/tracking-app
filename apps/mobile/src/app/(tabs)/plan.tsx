@@ -183,6 +183,7 @@ export default function PlanScreen() {
           pins={pins}
           onPress={(pt) => p.addWaypoint(pt)}
           compassTop={spacing.md}
+          layers
         />
         <View style={s.mapControls}>
           <IconButton icon="layers" label="Map layers" onPress={() => router.push('/layers')} />

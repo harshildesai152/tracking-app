@@ -245,6 +245,39 @@ export class ActivityRepository {
     return rows.map((r) => ({ id: r.id, activityId: r.activity_id, path: r.path, lat: r.lat, lon: r.lon, takenAt: r.taken_at, caption: r.caption }));
   }
 
+  /** Every photo of every activity, newest first. */
+  async allPhotos(): Promise<ActivityPhoto[]> {
+    const rows = await this.db.all<{ id: string; activity_id: string; path: string; lat: number | null; lon: number | null; taken_at: number | null; caption: string }>(
+      `SELECT p.* FROM activity_photo p JOIN activity a ON a.id = p.activity_id ORDER BY COALESCE(p.taken_at, a.started_at) DESC`,
+    );
+    return rows.map((r) => ({ id: r.id, activityId: r.activity_id, path: r.path, lat: r.lat, lon: r.lon, takenAt: r.taken_at, caption: r.caption }));
+  }
+
+  /**
+   * Lat/lon of finished activities, thinned to about every `step`-th point, for the personal heatmap
+   * and the profile map. Read in one query so it stays fast with many activities.
+   */
+  async allTracks(step = 4, limit = 300): Promise<Array<{ id: string; points: Array<{ lat: number; lon: number }> }>> {
+    const s = Math.max(1, Math.floor(step));
+    const rows = await this.db.all<{ activity_id: string; segment: number; lat: number; lon: number }>(
+      `SELECT g.activity_id, g.segment, g.lat, g.lon FROM gps_point g
+       JOIN (SELECT id FROM activity WHERE status = 'finished' ORDER BY started_at DESC LIMIT ?) a ON a.id = g.activity_id
+       WHERE g.seq % ? = 0 ORDER BY g.activity_id, g.seq`,
+      [limit, s],
+    );
+    const out: Array<{ id: string; points: Array<{ lat: number; lon: number }> }> = [];
+    let key = '';
+    for (const r of rows) {
+      const k = `${r.activity_id}:${r.segment}`;
+      if (k !== key) {
+        out.push({ id: k, points: [] });
+        key = k;
+      }
+      out[out.length - 1]!.points.push({ lat: r.lat, lon: r.lon });
+    }
+    return out.filter((t) => t.points.length > 1);
+  }
+
   async deletePhoto(id: string) {
     await this.db.run('DELETE FROM activity_photo WHERE id = ?', [id]);
   }

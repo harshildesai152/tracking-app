@@ -1,10 +1,14 @@
 import { Camera, GeoJSONSource, Layer, Map, Marker, NativeUserLocation, type CameraRef } from '@maplibre/maplibre-react-native';
 import { bboxOf, type LatLng } from '@tracking/core';
-import { MAP_STYLES, type MapStyleId } from '@tracking/providers';
-import { forwardRef, useImperativeHandle, useMemo, useRef, type ReactNode } from 'react';
+import { MAP_STYLES, rasterBaseMap, rasterStyle, SPORT_OVERLAY_COLOR, type MapStyleId } from '@tracking/providers';
+import { spacing } from '@tracking/ui-tokens';
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useMapKeys } from '../lib/mapKeys';
+import { useMapOverlays, type MapRegion } from '../lib/useMapOverlays';
 import { useLocationGranted } from '../lib/useLocationGranted';
 import { useApp } from '../state/app';
+import { T } from './ui';
 
 export interface MapLine {
   id: string;
@@ -50,12 +54,30 @@ export const TrailMap = forwardRef<
     showUser?: boolean;
     compassTop?: number;
     onRegionChange?: (bounds: [number, number, number, number], zoom: number) => void;
+    /** Show the layers picked in the Map layers sheet (other map types, routes, heatmap, fires, offline areas). */
+    layers?: boolean;
+    /** A small map that only shows; it can't be moved. */
+    still?: boolean;
   }
->(function TrailMap({ initialCenter, initialZoom = 12, lines = [], pins = [], onPress, onLongPress, follow, onFollowChange, styleId, showUser = true, compassTop = 12, onRegionChange }, ref) {
-  const { settings, dark } = useApp();
+>(function TrailMap(
+  { initialCenter, initialZoom = 12, lines = [], pins = [], onPress, onLongPress, follow, onFollowChange, styleId, showUser = true, compassTop = 12, onRegionChange, layers = false, still = false },
+  ref,
+) {
+  const { settings, dark, colors } = useApp();
   const camera = useRef<CameraRef>(null);
   const granted = useLocationGranted();
-  const style = styleId ?? (settings.mapStyle === 'outdoor' && dark ? 'dark' : settings.mapStyle);
+  const keys = useMapKeys();
+  const [region, setRegion] = useState<MapRegion | null>(null);
+  const overlays = useMapOverlays(region, layers && !still);
+  const vectorStyle = styleId ?? (settings.mapStyle === 'outdoor' && dark ? 'dark' : settings.mapStyle);
+  const raster = layers && !styleId ? rasterBaseMap(settings.baseMap) : undefined;
+  const rasterKey = raster?.key ? (keys?.[raster.key] ?? '') : '';
+  // A map that needs a key falls back to the default map until the key is added.
+  const useRaster = raster && (!raster.key || rasterKey);
+  const mapStyle = useMemo(
+    () => (useRaster && raster ? rasterStyle(raster, rasterKey, colors.surfaceContainer) : MAP_STYLES[vectorStyle].url),
+    [useRaster, raster, rasterKey, colors.surfaceContainer, vectorStyle],
+  );
   const initialViewState = useMemo(
     () => (initialCenter ? { center: [initialCenter.lon, initialCenter.lat] as [number, number], zoom: initialZoom } : { center: [8.2, 46.8] as [number, number], zoom: 3 }),
     // Only used when the map first mounts.
@@ -84,10 +106,15 @@ export const TrailMap = forwardRef<
     <View style={StyleSheet.absoluteFill}>
       <Map
         style={StyleSheet.absoluteFill}
-        mapStyle={MAP_STYLES[style].url}
+        mapStyle={mapStyle}
         logo={false}
         attribution
-        compass
+        compass={!still}
+        dragPan={!still}
+        touchZoom={!still}
+        touchRotate={!still}
+        touchPitch={!still}
+        doubleTapZoom={!still}
         compassPosition={{ top: compassTop, left: 12 }}
         onPress={(e) => {
           const [lon, lat] = e.nativeEvent.lngLat;
@@ -97,7 +124,11 @@ export const TrailMap = forwardRef<
           const [lon, lat] = e.nativeEvent.lngLat;
           onLongPress?.({ lat, lon });
         }}
-        onRegionDidChange={(e) => onRegionChange?.(e.nativeEvent.bounds as [number, number, number, number], e.nativeEvent.zoom)}
+        onRegionDidChange={(e) => {
+          const b = e.nativeEvent.bounds as [number, number, number, number];
+          setRegion({ bounds: b, zoom: e.nativeEvent.zoom });
+          onRegionChange?.(b, e.nativeEvent.zoom);
+        }}
       >
         <Camera
           ref={camera}
@@ -105,6 +136,62 @@ export const TrailMap = forwardRef<
           {...(follow && granted ? { trackUserLocation: follow } : {})}
           onTrackUserLocationChange={(e) => onFollowChange?.(e.nativeEvent.trackUserLocation != null)}
         />
+        {overlays.offline.length ? (
+          <GeoJSONSource
+            id="ov-offline"
+            data={{
+              type: 'FeatureCollection',
+              features: overlays.offline.map((r) => ({
+                type: 'Feature' as const,
+                properties: { name: r.name },
+                geometry: { type: 'Polygon' as const, coordinates: [[[r.west, r.south], [r.east, r.south], [r.east, r.north], [r.west, r.north], [r.west, r.south]]] },
+              })),
+            }}
+          >
+            <Layer id="ov-offline-fill" type="fill" paint={{ 'fill-color': colors.primary, 'fill-opacity': 0.08 }} />
+            <Layer id="ov-offline-line" type="line" paint={{ 'line-color': colors.primary, 'line-width': 2, 'line-dasharray': [2, 1.5] }} />
+          </GeoJSONSource>
+        ) : null}
+        {overlays.heat.length ? (
+          <GeoJSONSource
+            id="ov-heat"
+            data={{
+              type: 'FeatureCollection',
+              features: overlays.heat.map((t) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: t.points.map((p) => [p.lon, p.lat]) } })),
+            }}
+          >
+            <Layer id="ov-heat-glow" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#E8436A', 'line-width': 9, 'line-opacity': 0.18, 'line-blur': 4 }} />
+            <Layer id="ov-heat-line" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#C2185B', 'line-width': 2.5, 'line-opacity': 0.55 }} />
+          </GeoJSONSource>
+        ) : null}
+        {overlays.routes.length && overlays.sport ? (
+          <GeoJSONSource
+            id="ov-routes"
+            data={{
+              type: 'FeatureCollection',
+              features: overlays.routes.map((l) => ({ type: 'Feature' as const, properties: { name: l.name }, geometry: { type: 'LineString' as const, coordinates: l.points.map((p) => [p.lon, p.lat]) } })),
+            }}
+          >
+            <Layer id="ov-routes-casing" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#FFFFFF', 'line-width': 5, 'line-opacity': 0.7 }} />
+            <Layer id="ov-routes-line" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': SPORT_OVERLAY_COLOR[overlays.sport], 'line-width': 2.5, 'line-opacity': 0.9 }} />
+          </GeoJSONSource>
+        ) : null}
+        {overlays.fires.length ? (
+          <GeoJSONSource
+            id="ov-fires"
+            data={{
+              type: 'FeatureCollection',
+              features: overlays.fires.map((f) => ({ type: 'Feature' as const, properties: { frp: f.frp }, geometry: { type: 'Point' as const, coordinates: [f.lon, f.lat] } })),
+            }}
+          >
+            <Layer
+              id="ov-fires-halo"
+              type="circle"
+              paint={{ 'circle-color': '#FF5722', 'circle-opacity': 0.25, 'circle-radius': ['interpolate', ['linear'], ['get', 'frp'], 0, 8, 50, 16, 300, 26] }}
+            />
+            <Layer id="ov-fires-dot" type="circle" paint={{ 'circle-color': '#D32F2F', 'circle-radius': 4.5, 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5 }} />
+          </GeoJSONSource>
+        ) : null}
         {lines
           .filter((l) => l.points.length > 1)
           .map((l) => (
@@ -142,6 +229,17 @@ export const TrailMap = forwardRef<
           </Marker>
         ))}
       </Map>
+      {layers && overlays.hint ? (
+        <View pointerEvents="none" style={[st.hint, { backgroundColor: colors.inverseSurface }]}>
+          <T v="labelSm" style={{ color: colors.inverseOnSurface }} numberOfLines={2}>
+            {overlays.hint}
+          </T>
+        </View>
+      ) : null}
     </View>
   );
+});
+
+const st = StyleSheet.create({
+  hint: { position: 'absolute', alignSelf: 'center', top: spacing.md, maxWidth: '70%', paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 2, borderRadius: 999, opacity: 0.92 },
 });

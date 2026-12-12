@@ -111,6 +111,8 @@ export default function SettingsScreen() {
         Map style
       </T>
       <Segmented options={[{ key: 'outdoor', label: 'Outdoor' }, { key: 'light', label: 'Light map' }, { key: 'dark', label: 'Night map' }]} value={settings.mapStyle} onChange={set('mapStyle')} />
+      <ListRow icon="layers" title="Map layers" subtitle="Map type, sport routes, heatmap, wildfires" onPress={() => router.push('/layers')} />
+      <ListRow icon="vpn-key" title="Map keys" subtitle="Optional keys for satellite, Ordnance Survey, Finland and wildfires" onPress={() => router.push('/settings/map-keys')} />
       <T v="labelMd" tone="muted">
         Units
       </T>
