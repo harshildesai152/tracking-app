@@ -82,7 +82,7 @@ export default function RouteWeather() {
               <Icon name={w.icon as IconName} size={32} color={c.tertiary} />
               <View style={{ flex: 1 }}>
                 <T v="labelMd" tone="muted">{`${STOP_LABEL[i]}${duration ? ` • around ${localClock(h.time)}` : ''}`}</T>
-                <T v="titleLg">{`${Math.round(h.temperature)}° ${w.label}`}</T>
+                <T v="titleLg">{`${f.temp(h.temperature)} ${w.label}`}</T>
               </View>
               <T v="labelLg" tone={h.precipitationProbability >= 50 ? 'secondary' : 'muted'}>{`${Math.round(h.precipitationProbability)}% rain`}</T>
             </View>

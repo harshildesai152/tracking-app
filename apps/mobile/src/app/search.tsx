@@ -64,6 +64,7 @@ export default function SearchScreen() {
   return (
     <Screen title={target === 'start' ? 'Choose start' : target === 'via' ? 'Add a stop' : 'Choose destination'}>
       <Field label="Search places" value={q} onChangeText={setQ} placeholder="Town, peak, trailhead, address" autoFocus returnKeyType="search" />
+      {settings.homeAddress ? <ListRow icon="home" title="Home" subtitle={settings.homeAddress.label} onPress={() => settings.homeAddress && pick(settings.homeAddress, 'Home')} /> : null}
       {near ? <ListRow icon="my-location" title="My location" subtitle="Use where you are now" onPress={() => pick(near, 'My location')} /> : null}
       {!settings.allowOnlineServices ? <Notice>Online search is turned off in Settings. Only your saved places are searched.</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}

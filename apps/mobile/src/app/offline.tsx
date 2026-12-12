@@ -17,8 +17,8 @@ const PAD = 0.01;
 const mb = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
 /** Highest zoom (down to 11) that keeps the area under the tile cap, or null if even that is too big. */
-function fitZoom(b: BBox): { maxZoom: number; tiles: number } | null {
-  for (let z: number = OFFLINE_LIMITS.maxZoom; z >= 11; z--) {
+function fitZoom(b: BBox, top: number = OFFLINE_LIMITS.maxZoom): { maxZoom: number; tiles: number } | null {
+  for (let z: number = top; z >= 11; z--) {
     const tiles = countTiles(b, OFFLINE_LIMITS.minZoom, z);
     if (tiles <= OFFLINE_LIMITS.maxTiles) return { maxZoom: z, tiles };
   }
@@ -37,7 +37,7 @@ export default function OfflineScreen() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const styleId = settings.mapStyle === 'outdoor' && dark ? 'dark' : settings.mapStyle;
+  const styleId = settings.offlineStyle !== 'app' ? settings.offlineStyle : settings.mapStyle === 'outdoor' && dark ? 'dark' : settings.mapStyle;
   const styleUrl = MAP_STYLES[styleId].url;
 
   const reload = useCallback(async () => {
@@ -75,7 +75,8 @@ export default function OfflineScreen() {
   }, [routeId, src.coordinates, src.name]);
 
   const area = routeId ? routeBox : view;
-  const fit = area ? fitZoom(area) : null;
+  const top = settings.offlineDetail === 'compact' ? 12 : OFFLINE_LIMITS.maxZoom;
+  const fit = area ? fitZoom(area, top) : null;
 
   const download = async () => {
     if (!area || !fit) return;
@@ -136,7 +137,7 @@ export default function OfflineScreen() {
         {!area ? (
           <T tone="muted">Move the map to the area you need.</T>
         ) : fit ? (
-          <T tone="muted">{`${fit.tiles.toLocaleString()} map tiles, zoom ${OFFLINE_LIMITS.minZoom} to ${fit.maxZoom}${fit.maxZoom < OFFLINE_LIMITS.maxZoom ? ' (less detail to stay within the limit)' : ''}.`}</T>
+          <T tone="muted">{`${fit.tiles.toLocaleString()} map tiles, zoom ${OFFLINE_LIMITS.minZoom} to ${fit.maxZoom}${fit.maxZoom < top ? ' (less detail to stay within the limit)' : settings.offlineDetail === 'compact' ? ' (space saver, set in Offline map preferences)' : ''}.`}</T>
         ) : (
           <Notice tone="warning">{`This area needs more than ${OFFLINE_LIMITS.maxTiles.toLocaleString()} tiles. Zoom in to a smaller area, or save the route in parts.`}</Notice>
         )}

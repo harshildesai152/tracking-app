@@ -1,0 +1,120 @@
+import type { LatLng } from '@tracking/core';
+import { reverseGeocode, searchPlaces, type PlaceResult } from '@tracking/providers';
+import { radii, spacing } from '@tracking/ui-tokens';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, View } from 'react-native';
+import { Screen } from '../../components/Screen';
+import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
+import { Button, Chip, Field, Icon, ListRow, Notice, T } from '../../components/ui';
+import { currentPosition } from '../../lib/location';
+import { providerContext } from '../../lib/providers';
+import { useApp } from '../../state/app';
+
+export default function HomeAddressScreen() {
+  const { settings, setSetting, colors: c } = useApp();
+  const map = useRef<TrailMapHandle>(null);
+  const saved = settings.homeAddress;
+  const [at, setAt] = useState<LatLng | null>(saved ? { lat: saved.lat, lon: saved.lon } : null);
+  const [label, setLabel] = useState(saved?.label ?? '');
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<PlaceResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const online = settings.allowOnlineServices;
+
+  // Searches a moment after typing stops.
+  useEffect(() => {
+    const q = query.trim();
+    if (!online || q.length < 3) return setResults([]);
+    const t = setTimeout(async () => {
+      setSearching(true);
+      try {
+        setResults(await searchPlaces(providerContext(), q, at ?? undefined, 6));
+      } catch {
+        setResults([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, online]);
+
+  const pick = async (p: LatLng, name?: string) => {
+    setAt({ lat: p.lat, lon: p.lon });
+    map.current?.centerOn(p, 15);
+    setResults([]);
+    if (name) return setLabel(name);
+    setLabel(`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`);
+    if (!online) return;
+    try {
+      const r = await reverseGeocode(providerContext(), p);
+      if (r) setLabel([r.name, r.detail.split(',')[0]].filter(Boolean).join(', '));
+    } catch {
+      // Keeps the coordinates as the label.
+    }
+  };
+
+  const useHere = async () => {
+    try {
+      const p = await currentPosition();
+      if (!p) throw new Error('Your position is not available yet.');
+      await pick(p);
+    } catch (e) {
+      Alert.alert('Location unavailable', (e as Error).message);
+    }
+  };
+
+  const save = async () => {
+    if (!at) return;
+    await setSetting('homeAddress', { ...at, label: label.trim() || 'Home' });
+    if (!settings.privacyZone) {
+      Alert.alert('Hide your home on shared tracks?', 'A privacy zone leaves out the part of any track near your home from files and summaries you share.', [
+        { text: 'Not now', style: 'cancel', onPress: () => router.back() },
+        { text: 'Add 500 m zone', onPress: () => setSetting('privacyZone', { ...at, radius: 500 }).then(() => router.back()) },
+      ]);
+    } else router.back();
+  };
+
+  return (
+    <Screen
+      title="Home address"
+      footer={
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {saved ? <Button label="Remove" kind="outline" style={{ flex: 1 }} onPress={() => setSetting('homeAddress', null).then(() => router.back())} /> : null}
+          <Button label="Save" style={{ flex: 1 }} disabled={!at} onPress={save} />
+        </View>
+      }
+    >
+      <T>Search for an address or tap a point on the map.</T>
+      {online ? (
+        <Field label="Search" value={query} onChangeText={setQuery} placeholder="Street, area or city" autoCorrect={false} />
+      ) : (
+        <Notice icon="cloud-off">Address search needs online services, which are off. You can still tap the map or use your location.</Notice>
+      )}
+      {searching ? <ActivityIndicator color={c.primary} /> : null}
+      {results.map((r) => (
+        <ListRow key={r.id} icon="place" title={r.name} subtitle={r.detail} onPress={() => pick(r, [r.name, r.detail.split(',')[0]].filter(Boolean).join(', '))} />
+      ))}
+      <View style={{ height: 300, borderRadius: radii.lg, overflow: 'hidden' }}>
+        <TrailMap ref={map} initialCenter={at ?? undefined} initialZoom={at ? 15 : 12} onPress={(p) => pick(p)} pins={at ? [{ id: 'home', at, color: c.primary, children: <HomePin color={c.primary} /> }] : []} />
+      </View>
+      <Chip label="Use my location" icon="my-location" onPress={useHere} />
+      {at ? <Field label="Name for this place" value={label} onChangeText={setLabel} /> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Icon name="lock" size={18} color={c.onSurfaceVariant} />
+        <T v="bodySm" tone="muted" style={{ flex: 1 }}>
+          Only you can see this. It stays on this phone and is offered as a quick destination when you search.
+        </T>
+      </View>
+    </Screen>
+  );
+}
+
+function HomePin({ color }: { color: string }) {
+  return (
+    <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: color, borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="home" size={18} color="#FFFFFF" />
+    </View>
+  );
+}

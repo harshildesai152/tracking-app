@@ -1,31 +1,19 @@
 import type { Activity, ActivityPhoto, Collection, Totals } from '@tracking/db';
 import type { LatLng } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Timeline } from '../../components/Timeline';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Icon, IconButton, ListRow, SectionTitle, T, type IconName } from '../../components/ui';
+import { Button, Icon, IconButton, ListRow, T, type IconName } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp, useColors } from '../../state/app';
 
 type Tab = 'overview' | 'timeline' | 'photos';
-
-const LINKS: Array<{ icon: IconName; title: string; subtitle: string; href: Href }> = [
-  { icon: 'bar-chart', title: 'Statistics', subtitle: 'Monthly and yearly totals, personal records', href: '/stats' },
-  { icon: 'build', title: 'Gear', subtitle: 'Bikes and shoes, distance and service reminders', href: '/gear' },
-  { icon: 'cloud-download', title: 'Offline maps', subtitle: 'Download map areas for use without signal', href: '/offline' },
-  { icon: 'file-upload', title: 'GPX import and export', subtitle: 'Bring routes and activities in or out', href: '/gpx' },
-  { icon: 'sos', title: 'SOS and emergency card', subtitle: 'Your position, emergency number and contact', href: '/sos' },
-  { icon: 'share', title: 'Share my location', subtitle: 'Send your current position once', href: '/share-location' },
-  { icon: 'local-fire-department', title: 'Fitness level', subtitle: 'Makes time estimates fit your pace', href: '/settings/fitness' },
-  { icon: 'record-voice-over', title: 'Voice navigation', subtitle: 'Voice, volume and how often it speaks', href: '/settings/voice' },
-  { icon: 'privacy-tip', title: 'Privacy zone', subtitle: 'Hide the start and end near your home', href: '/settings/privacy' },
-];
 
 function CountCard({ value, label, icon, onPress }: { value: number; label: string; icon: IconName; onPress: () => void }) {
   const c = useColors();
@@ -243,10 +231,7 @@ export default function ProfileScreen() {
               <T tone="muted">Your recorded activities will appear on a map here.</T>
             )}
 
-            <SectionTitle>Tools and settings</SectionTitle>
-            {LINKS.map((l) => (
-              <ListRow key={l.title} icon={l.icon} title={l.title} subtitle={l.subtitle} onPress={() => router.push(l.href)} />
-            ))}
+            <ListRow icon="settings" title="Settings and tools" subtitle="Statistics, gear, offline maps, GPX, SOS, privacy and more" onPress={() => router.push('/settings')} />
           </>
         ) : null}
 

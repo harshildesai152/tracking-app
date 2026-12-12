@@ -136,7 +136,7 @@ export default function PlanScreen() {
             <T v="headlineSm">{p.editingId ? 'Edit route' : 'Plan'}</T>
           </View>
           <View style={s.row}>
-            {weather && forecast ? <Pill icon={weather.icon as never} label={`${Math.round(forecast.current.temperature)}°C • ${weather.label}`} /> : null}
+            {weather && forecast ? <Pill icon={weather.icon as never} label={`${f.temp(forecast.current.temperature)} • ${weather.label}`} /> : null}
             <IconButton icon="undo" label="Undo last change" onPress={p.undo} size={36} disabled={!p.waypoints.length} />
             <IconButton icon="delete-outline" label="Clear route" onPress={p.clear} size={36} disabled={!p.waypoints.length} />
           </View>

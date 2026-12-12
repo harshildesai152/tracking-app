@@ -3,8 +3,11 @@ import { useApp } from '../state/app';
 
 /** Formatters bound to the user's unit setting. */
 export function useFormat() {
-  const units = useApp().settings.units;
+  const { units, temperatureUnit } = useApp().settings;
   return {
+    /** Temperature from Celsius, in the unit picked in Settings. */
+    temp: (celsius: number) => (temperatureUnit === 'fahrenheit' ? `${Math.round((celsius * 9) / 5 + 32)}°F` : `${Math.round(celsius)}°C`),
+    tempShort: (celsius: number) => `${Math.round(temperatureUnit === 'fahrenheit' ? (celsius * 9) / 5 + 32 : celsius)}°`,
     units,
     distance: (m: number) => formatDistance(m, units),
     elevation: (m: number) => formatElevation(m, units),

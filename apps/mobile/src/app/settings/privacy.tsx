@@ -53,6 +53,18 @@ export default function PrivacyScreen() {
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         <Chip label="Use my location" icon="my-location" onPress={useHere} />
+        {settings.homeAddress ? (
+          <Chip
+            label="Use my home address"
+            icon="home"
+            onPress={() => {
+              const h = settings.homeAddress;
+              if (!h) return;
+              setCenter({ lat: h.lat, lon: h.lon });
+              map.current?.centerOn(h, 14);
+            }}
+          />
+        ) : null}
         {RADII.map((r) => (
           <Chip key={r} label={f.distance(r)} selected={radius === r} onPress={() => setRadius(r)} />
         ))}

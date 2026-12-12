@@ -50,6 +50,13 @@ export interface AppSettings {
   /** Recorded activities whose lines are switched on in Route history. */
   historyShown: string[];
   historyColorMode: 'route' | 'distance';
+  /** Home address, kept only on this phone. */
+  homeAddress: { lat: number; lon: number; label: string } | null;
+  temperatureUnit: 'celsius' | 'fahrenheit';
+  /** How much detail offline downloads keep: the most the limit allows, or less to save space. */
+  offlineDetail: 'full' | 'compact';
+  /** Which map style offline downloads save. 'app' follows the app's map style. */
+  offlineStyle: 'app' | 'outdoor' | 'light' | 'dark';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -88,6 +95,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recordSport: null,
   historyShown: [],
   historyColorMode: 'route',
+  homeAddress: null,
+  temperatureUnit: 'celsius',
+  offlineDetail: 'full',
+  offlineStyle: 'app',
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */
