@@ -5,8 +5,8 @@ coverage/
 .next/
 out/
 .expo/
-ios/
-android/
+apps/mobile/ios/
+apps/mobile/android/
 *.tsbuildinfo
 .env
 .env.*
