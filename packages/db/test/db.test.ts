@@ -115,6 +115,31 @@ describe('database', () => {
     expect((await activities.get(a))?.gearId).toBeNull();
   });
 
+  it('keeps the line colour, corrects elevation from map data and can go back', async () => {
+    const { activities } = await memoryRepos();
+    const id = await activities.start({ sport: 'running', startedAt: 1_700_000_000_000, lineColor: '#C2185B' });
+    const pts = line(30).map((p) => ({ ...p, accuracy: 5 }));
+    await activities.appendPoints(id, 0, pts);
+    const done = await activities.finish(id, 300_000);
+    expect(done.lineColor).toBe('#C2185B');
+    expect(done.elevationSource).toBe('gps');
+    expect(done.statsVersion).toBeGreaterThan(0);
+    const gpsGain = done.gain;
+    expect(gpsGain).toBeGreaterThan(40);
+    // Flat map elevations: the climb goes away and the phone's own values are kept.
+    const fixed = await activities.setMapElevations(id, pts.map(() => 500));
+    expect(fixed?.elevationSource).toBe('map');
+    expect(fixed?.gain).toBe(0);
+    expect(fixed?.maxEle).toBe(500);
+    expect((await activities.segments(id))[0]![3]!.ele).toBe(500);
+    const back = await activities.revertElevations(id);
+    expect(back?.elevationSource).toBe('gps');
+    expect(back?.gain).toBeCloseTo(gpsGain, 6);
+    await expect(activities.setMapElevations(id, [1, 2])).rejects.toThrow('do not match');
+    await activities.update(id, { lineColor: '#1E6B94' });
+    expect((await activities.get(id))?.lineColor).toBe('#1E6B94');
+  });
+
   it('stores places, collections and offline regions', async () => {
     const { places, collections, offline } = await memoryRepos();
     const p = await places.create({ name: 'Viewpoint bench', lat: 46.5, lon: 7.9, kind: 'viewpoint', notes: 'Best before 10:00' });

@@ -9,7 +9,7 @@ import { type MapLine, TrailMap, type TrailMapHandle } from '../components/Trail
 import { Button, Chip, Empty, Icon, Segmented, T, ToggleRow } from '../components/ui';
 import { relativeDay, useFormat } from '../lib/format';
 import { routeFromLine, thinLine } from '../lib/importLine';
-import { routeColor } from '../lib/routeColor';
+import { activityColor } from '../lib/routeColor';
 import { activeRouteFrom } from '../lib/routes';
 import { session } from '../lib/session';
 import { SPORT_INFO } from '../lib/sports';
@@ -53,7 +53,7 @@ export default function HistoryScreen() {
   const byId = useMemo(() => new Map((activities ?? []).map((a) => [a.id, a])), [activities]);
   const shown = useMemo(() => settings.historyShown.filter((id) => byId.has(id)), [settings.historyShown, byId]);
   const list = useMemo(() => (activities ?? []).filter((a) => matches(a, filter)), [activities, filter]);
-  const colorOf = (a: Activity) => (settings.historyColorMode === 'distance' ? colorForDistance(a.distance) : routeColor(a.id));
+  const colorOf = (a: Activity) => (settings.historyColorMode === 'distance' ? colorForDistance(a.distance) : activityColor(a));
 
   // Load the lines of every route that is switched on or picked for joining.
   const wanted = joining ? order : shown;

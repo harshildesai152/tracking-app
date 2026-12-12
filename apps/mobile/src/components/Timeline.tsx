@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useFormat } from '../lib/format';
 import { usePlaceNames } from '../lib/places';
-import { routeColor } from '../lib/routeColor';
+import { activityColor } from '../lib/routeColor';
 import { SPORT_INFO, usesSpeed } from '../lib/sports';
 import { useApp } from '../state/app';
 import { TrackMap } from './TrackMap';
@@ -109,7 +109,31 @@ function Entry({ a, place, last, showMap }: { a: Activity; place?: { start: stri
           <Stat label={speed ? 'Avg speed' : 'Pace'} value={speed ? f.speed(a.averageSpeed) : f.pace(a.averageSpeed)} />
           {isVehicle(a.sport) ? <Stat label="Top speed" value={f.speed(a.maxSpeed)} /> : <Stat label="Climb" value={f.elevation(a.gain)} />}
         </View>
-        {showMap ? <TrackMap activityId={a.id} height={150} color={routeColor(a.id)} /> : null}
+        {showMap ? <TrackMap activityId={a.id} height={150} color={activityColor(a)} /> : null}
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Pressable
+            onPress={() => router.push(`/activity/map/${a.id}?view=elevation`)}
+            accessibilityRole="button"
+            accessibilityLabel={`Replay ${a.name} on the map`}
+            style={[st.link, { borderColor: c.outlineVariant }]}
+          >
+            <Icon name="play-circle-outline" size={18} color={c.primary} />
+            <T v="labelMd" tone="primary">
+              Replay on map
+            </T>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push(`/activity/map/${a.id}?view=pace`)}
+            accessibilityRole="button"
+            accessibilityLabel={`${speed ? 'Speed' : 'Pace'} profile of ${a.name}`}
+            style={[st.link, { borderColor: c.outlineVariant }]}
+          >
+            <Icon name="show-chart" size={18} color={c.primary} />
+            <T v="labelMd" tone="primary">
+              {speed ? 'Speed profile' : 'Pace profile'}
+            </T>
+          </Pressable>
+        </View>
       </Pressable>
     </View>
   );
@@ -169,5 +193,6 @@ const st = StyleSheet.create({
   card: { flex: 1, minWidth: 0, borderWidth: 1, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm, marginBottom: spacing.sm },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.base },
   place: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 6, borderRadius: radii.base, borderWidth: 1 },
   letter: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 });

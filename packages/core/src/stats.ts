@@ -1,4 +1,4 @@
-import { gainLoss } from './elevation';
+import { ELEVATION_RULES, gainLoss, smoothElevations, type ElevationSource } from './elevation';
 import { haversine } from './geo';
 import type { Sport, TrackPoint } from './types';
 
@@ -27,7 +27,9 @@ export interface StatsOptions {
   movingSpeedThreshold?: number;
   /** Gaps longer than this (ms) inside a segment are not counted as moving time. */
   maxMovingGap?: number;
-  /** Elevation hysteresis threshold in metres. */
+  /** Where the elevations came from; sets smoothing and the climb threshold. Defaults to 'file'. */
+  elevationSource?: ElevationSource;
+  /** Elevation hysteresis threshold in metres, overriding the one for the source. */
   elevationThreshold?: number;
   /** Max speed is measured over at least this many milliseconds and two fixes. */
   maxSpeedWindow?: number;
@@ -79,7 +81,11 @@ export function windowedMaxSpeed(seg: readonly TrackPoint[], window = 15_000): n
  */
 export function computeTrackStats(segments: readonly (readonly TrackPoint[])[], options: StatsOptions = {}): TrackStats {
   const movingThreshold = options.movingSpeedThreshold ?? 0.5;
-  const maxGap = options.maxMovingGap ?? 120_000;
+  // A gap counts as moving only when the average speed across it is a moving speed, so a long
+  // stop is never counted, but a GPS dropout in a tunnel while driving on still is.
+  const maxGap = options.maxMovingGap ?? 3_600_000;
+  const source = options.elevationSource ?? 'file';
+  const threshold = options.elevationThreshold ?? ELEVATION_RULES[source].threshold;
   let distance = 0;
   let movingTime = 0;
   let maxSpeed = 0;
@@ -109,13 +115,17 @@ export function computeTrackStats(segments: readonly (readonly TrackPoint[])[], 
     const segMax = windowedMaxSpeed(removeSpikes(seg), options.maxSpeedWindow ?? 15_000);
     if (segMax > maxSpeed) maxSpeed = segMax;
 
-    const eles = seg.map((p) => p.ele).filter((e): e is number => e !== undefined && Number.isFinite(e));
+    const eles = smoothElevations(seg, source).filter((e): e is number => e !== undefined && Number.isFinite(e));
     if (eles.length) {
-      const gl = gainLoss(eles, options.elevationThreshold ?? 3);
+      const gl = gainLoss(eles, threshold);
       gain += gl.gain;
       loss += gl.loss;
-      const sMax = Math.max(...eles);
-      const sMin = Math.min(...eles);
+      let sMax = -Infinity;
+      let sMin = Infinity;
+      for (const e of eles) {
+        if (e > sMax) sMax = e;
+        if (e < sMin) sMin = e;
+      }
       maxEle = maxEle === null ? sMax : Math.max(maxEle, sMax);
       minEle = minEle === null ? sMin : Math.min(minEle, sMin);
     }

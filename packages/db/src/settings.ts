@@ -59,6 +59,12 @@ export interface AppSettings {
   offlineStyle: 'app' | 'outdoor' | 'light' | 'dark';
   /** Valhalla server used to plan routes when no openrouteservice key is saved. */
   routingServer: string;
+  /** Colour of the line drawn while recording, saved with each activity. */
+  recordLineColor: string;
+  /** Speak the time and pace at every kilometre or mile while recording. */
+  announceSplits: boolean;
+  /** The Navigate screen's bottom panel is folded down to show more map. */
+  navPanelCollapsed: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -102,6 +108,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   offlineDetail: 'full',
   offlineStyle: 'app',
   routingServer: 'https://valhalla1.openstreetmap.de',
+  recordLineColor: '#C85A17',
+  announceSplits: false,
+  navPanelCollapsed: false,
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

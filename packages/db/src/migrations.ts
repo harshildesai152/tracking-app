@@ -239,6 +239,14 @@ ALTER TABLE saved_place ADD COLUMN photo_path TEXT;
 ALTER TABLE activity ADD COLUMN start_place TEXT;
 ALTER TABLE activity ADD COLUMN end_place TEXT;
 `,
+  // Recorded line colour, where the elevations came from, which version of the stats maths
+  // was used, and elevations looked up from an elevation model ("correct elevation").
+  `
+ALTER TABLE activity ADD COLUMN line_color TEXT;
+ALTER TABLE activity ADD COLUMN elevation_source TEXT;
+ALTER TABLE activity ADD COLUMN stats_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE gps_point ADD COLUMN map_ele REAL;
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

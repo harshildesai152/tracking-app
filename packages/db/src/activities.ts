@@ -1,4 +1,4 @@
-import { computeTrackStats, type Sport, type TrackPoint } from '@tracking/core';
+import { computeTrackStats, STATS_VERSION, type ElevationSource, type Sport, type TrackPoint } from '@tracking/core';
 import type { SqlDriver, SqlValue } from './driver';
 import { newId } from './ids';
 import type { Visibility } from './routes';
@@ -28,6 +28,12 @@ export interface Activity {
   /** Place names at the start and end, for the timeline. Null until looked up. */
   startPlace: string | null;
   endPlace: string | null;
+  /** Colour picked for the recorded line, as #RRGGBB. Null for activities from before the choice existed. */
+  lineColor: string | null;
+  /** Where the elevations came from. 'map' means they were corrected from an elevation model. */
+  elevationSource: ElevationSource;
+  /** Version of the stats maths the saved numbers were computed with. */
+  statsVersion: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -64,6 +70,9 @@ interface ActivityRow {
   gear_id: string | null;
   start_place?: string | null;
   end_place?: string | null;
+  line_color?: string | null;
+  elevation_source?: string | null;
+  stats_version?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -90,6 +99,11 @@ const fromRow = (r: ActivityRow): Activity => ({
   gearId: r.gear_id ?? null,
   startPlace: r.start_place ?? null,
   endPlace: r.end_place ?? null,
+  lineColor: r.line_color ?? null,
+  // Before the source was saved, every activity came from the phone's GPS or a file;
+  // finish() and refreshStats() fill it in, see guessSource.
+  elevationSource: (r.elevation_source as ElevationSource | null) ?? 'gps',
+  statsVersion: r.stats_version ?? 0,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -98,13 +112,13 @@ export class ActivityRepository {
   constructor(private readonly db: SqlDriver) {}
 
   /** Creates an activity row as soon as recording starts, so points can be saved live. */
-  async start(input: { sport: Sport; name?: string; routeId?: string | null; startedAt?: number }): Promise<string> {
+  async start(input: { sport: Sport; name?: string; routeId?: string | null; startedAt?: number; lineColor?: string | null; elevationSource?: ElevationSource }): Promise<string> {
     const id = newId();
     const t = input.startedAt ?? Date.now();
     await this.db.run(
-      `INSERT INTO activity (id, name, sport, status, route_id, started_at, created_at, updated_at)
-       VALUES (?, ?, ?, 'recording', ?, ?, ?, ?)`,
-      [id, input.name ?? defaultName(input.sport, t), input.sport, input.routeId ?? null, t, t, t],
+      `INSERT INTO activity (id, name, sport, status, route_id, started_at, line_color, elevation_source, created_at, updated_at)
+       VALUES (?, ?, ?, 'recording', ?, ?, ?, ?, ?, ?)`,
+      [id, input.name ?? defaultName(input.sport, t), input.sport, input.routeId ?? null, t, input.lineColor ?? null, input.elevationSource ?? 'gps', t, t],
     );
     return id;
   }
@@ -140,17 +154,21 @@ export class ActivityRepository {
     await this.db.run('UPDATE activity SET status = ?, elapsed_ms = ?, updated_at = ? WHERE id = ?', [status, elapsed, now, id]);
   }
 
+  /** The recorded points, split at pauses. Corrected activities return the elevation-model heights. */
   async segments(activityId: string): Promise<TrackPoint[][]> {
+    const src = await this.db.get<{ elevation_source: string | null }>('SELECT elevation_source FROM activity WHERE id = ?', [activityId]);
+    const useMap = src?.elevation_source === 'map';
     const rows = await this.db.all<{
       segment: number;
       lat: number;
       lon: number;
       ele: number | null;
+      map_ele: number | null;
       time: number | null;
       accuracy: number | null;
       speed: number | null;
       heading: number | null;
-    }>('SELECT segment, lat, lon, ele, time, accuracy, speed, heading FROM gps_point WHERE activity_id = ? ORDER BY seq', [activityId]);
+    }>('SELECT segment, lat, lon, ele, map_ele, time, accuracy, speed, heading FROM gps_point WHERE activity_id = ? ORDER BY seq', [activityId]);
     const out: TrackPoint[][] = [];
     let current = Number.NaN;
     for (const r of rows) {
@@ -159,7 +177,8 @@ export class ActivityRepository {
         current = r.segment;
       }
       const p: TrackPoint = { lat: r.lat, lon: r.lon };
-      if (r.ele !== null) p.ele = r.ele;
+      const ele = useMap && r.map_ele !== null ? r.map_ele : r.ele;
+      if (ele !== null) p.ele = ele;
       if (r.time !== null) p.time = r.time;
       if (r.accuracy !== null) p.accuracy = r.accuracy;
       if (r.speed !== null) p.speed = r.speed;
@@ -171,33 +190,88 @@ export class ActivityRepository {
 
   /** Computes final statistics from the stored points and marks the activity finished. */
   async finish(id: string, elapsed: number, now = Date.now()): Promise<Activity> {
+    const source = await this.sourceOf(id);
     const segs = await this.segments(id);
-    const s = computeTrackStats(segs);
+    const s = computeTrackStats(segs, { elevationSource: source });
     await this.db.run(
       `UPDATE activity SET status = 'finished', ended_at = ?, elapsed_ms = ?, distance_m = ?, moving_ms = ?,
-        avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?, updated_at = ? WHERE id = ?`,
-      [s.endTime ?? now, elapsed, s.distance, s.movingTime, s.averageSpeed, s.maxSpeed, s.elevationGain, s.elevationLoss, s.maxElevation, s.minElevation, now, id],
+        avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?, elevation_source = ?, stats_version = ?, updated_at = ? WHERE id = ?`,
+      [s.endTime ?? now, elapsed, s.distance, s.movingTime, s.averageSpeed, s.maxSpeed, s.elevationGain, s.elevationLoss, s.maxElevation, s.minElevation, source, STATS_VERSION, now, id],
     );
     const a = await this.get(id);
     if (!a) throw new Error(`Activity ${id} not found`);
     return a;
   }
 
+  /**
+   * Where an activity's elevations came from. Activities saved before this was recorded are
+   * judged by their points: the phone stores an accuracy with every fix, imported files do not.
+   */
+  private async sourceOf(id: string): Promise<ElevationSource> {
+    const r = await this.db.get<{ elevation_source: string | null }>('SELECT elevation_source FROM activity WHERE id = ?', [id]);
+    if (r?.elevation_source) return r.elevation_source as ElevationSource;
+    const p = await this.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM gps_point WHERE activity_id = ? AND accuracy IS NOT NULL', [id]);
+    return (p?.n ?? 0) > 0 ? 'gps' : 'file';
+  }
+
+  /**
+   * Recomputes a finished activity's numbers from its stored points with the current maths.
+   * Elapsed (timer) time is kept, because pauses are not stored as points.
+   */
+  async refreshStats(id: string, now = Date.now()): Promise<Activity | null> {
+    const a = await this.get(id);
+    if (!a || a.status !== 'finished') return a;
+    const source = await this.sourceOf(id);
+    const s = computeTrackStats(await this.segments(id), { elevationSource: source });
+    // Moving time can never be more than the timer time.
+    const moving = a.elapsed > 0 ? Math.min(s.movingTime, a.elapsed) : s.movingTime;
+    await this.db.run(
+      `UPDATE activity SET distance_m = ?, moving_ms = ?, avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?,
+        elevation_source = ?, stats_version = ?, updated_at = ? WHERE id = ?`,
+      [s.distance, moving, moving > 0 ? s.distance / (moving / 1000) : 0, s.maxSpeed, s.elevationGain, s.elevationLoss, s.maxElevation, s.minElevation, source, STATS_VERSION, now, id],
+    );
+    return this.get(id);
+  }
+
+  /**
+   * Saves elevations looked up from an elevation model, one per stored point in order,
+   * switches the activity to them and recomputes its numbers. The phone's own altitudes are kept.
+   */
+  async setMapElevations(id: string, elevations: readonly (number | null)[], now = Date.now()): Promise<Activity | null> {
+    const rows = await this.db.all<{ seq: number }>('SELECT seq FROM gps_point WHERE activity_id = ? ORDER BY seq', [id]);
+    if (rows.length !== elevations.length) throw new Error('The elevations do not match the recorded points.');
+    await this.db.transaction(async () => {
+      for (const [i, r] of rows.entries()) {
+        const e = elevations[i];
+        await this.db.run('UPDATE gps_point SET map_ele = ? WHERE activity_id = ? AND seq = ?', [e != null && Number.isFinite(e) ? e : null, id, r.seq]);
+      }
+      await this.db.run("UPDATE activity SET elevation_source = 'map' WHERE id = ?", [id]);
+    });
+    return this.refreshStats(id, now);
+  }
+
+  /** Goes back to the elevations the phone recorded. */
+  async revertElevations(id: string, now = Date.now()): Promise<Activity | null> {
+    const p = await this.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM gps_point WHERE activity_id = ? AND accuracy IS NOT NULL', [id]);
+    await this.db.run('UPDATE activity SET elevation_source = ? WHERE id = ?', [(p?.n ?? 0) > 0 ? 'gps' : 'file', id]);
+    return this.refreshStats(id, now);
+  }
+
   /** Saves a finished activity in one step, for GPX imports. */
   async importFinished(input: { sport: Sport; name: string; segments: TrackPoint[][]; notes?: string }): Promise<string> {
     const startedAt = input.segments.flat().find((p) => p.time !== undefined)?.time ?? Date.now();
-    const id = await this.start({ sport: input.sport, name: input.name, startedAt });
+    const id = await this.start({ sport: input.sport, name: input.name, startedAt, elevationSource: 'file' });
     for (const [i, seg] of input.segments.entries()) await this.appendPoints(id, i, seg);
-    const stats = computeTrackStats(input.segments);
+    const stats = computeTrackStats(input.segments, { elevationSource: 'file' });
     await this.finish(id, stats.duration);
     if (input.notes) await this.update(id, { notes: input.notes });
     return id;
   }
 
-  async update(id: string, patch: Partial<Pick<Activity, 'name' | 'notes' | 'visibility' | 'sport' | 'gearId'>>, now = Date.now()) {
+  async update(id: string, patch: Partial<Pick<Activity, 'name' | 'notes' | 'visibility' | 'sport' | 'gearId' | 'lineColor'>>, now = Date.now()) {
     const sets: string[] = [];
     const params: SqlValue[] = [];
-    for (const [k, col] of [['name', 'name'], ['notes', 'notes'], ['visibility', 'visibility'], ['sport', 'sport'], ['gearId', 'gear_id']] as const) {
+    for (const [k, col] of [['name', 'name'], ['notes', 'notes'], ['visibility', 'visibility'], ['sport', 'sport'], ['gearId', 'gear_id'], ['lineColor', 'line_color']] as const) {
       if (patch[k] !== undefined) {
         sets.push(`${col} = ?`);
         params.push(patch[k] as string | null);

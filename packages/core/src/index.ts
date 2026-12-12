@@ -12,3 +12,4 @@ export * from './units';
 export * from './analysis';
 export * from './join';
 export * from './planning';
+export * from './activity';

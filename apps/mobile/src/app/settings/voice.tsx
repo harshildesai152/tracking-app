@@ -40,6 +40,13 @@ export default function VoiceSettings() {
           session.setVoice(v);
         }}
       />
+      <ToggleRow
+        icon="timer"
+        title="Speak each split"
+        subtitle={settings.units === 'imperial' ? 'Time and pace at every mile while recording' : 'Time and pace at every kilometre while recording'}
+        value={settings.announceSplits}
+        onChange={(v) => setSetting('announceSplits', v)}
+      />
       <SectionTitle>How early it speaks</SectionTitle>
       <Segmented
         options={[

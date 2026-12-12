@@ -1,27 +1,40 @@
-import { trimPrivacyZone, type TrackPoint } from '@tracking/core';
+import { ELEVATION_RULES, STATS_VERSION, trimPrivacyZone, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityPhoto, Gear } from '@tracking/db';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
+import { getElevations } from '@tracking/providers';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, Share, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { CollectionPicker } from '../../components/CollectionPicker';
-import { ElevationChart } from '../../components/ElevationChart';
+import { ProfileChart } from '../../components/ProfileChart';
 import { Screen } from '../../components/Screen';
+import { Letter } from '../../components/TrackMap';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Card, Chip, Empty, Field, IconButton, Notice, SectionTitle, StatRow, T } from '../../components/ui';
-import { relativeDay, useFormat } from '../../lib/format';
+import { Button, Card, Chip, Empty, Field, Icon, IconButton, Notice, SectionTitle, Segmented, StatRow, T } from '../../components/ui';
+import { ACTIVITY_VERB, axisDistance, clockLabel, EFFORT_NAMES, paceLabel, useActivityAnalysis } from '../../lib/activityAnalysis';
+import { useFormat } from '../../lib/format';
 import { routeFromLine } from '../../lib/importLine';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
+import { providerContext } from '../../lib/providers';
+import { activityColor } from '../../lib/routeColor';
+import { activeRouteFrom } from '../../lib/routes';
+import { session } from '../../lib/session';
 import { shareGpx } from '../../lib/share';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
+import { useSession } from '../../state/useSession';
+
+type Section = 'route' | 'elevation' | 'pace';
 
 export default function ActivityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { repos, colors: c, settings, dataVersion, dataChanged } = useApp();
+  const live = useSession();
   const f = useFormat();
   const map = useRef<TrailMapHandle>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offsets = useRef<Record<Section, number>>({ route: 0, elevation: 0, pace: 0 });
   const [a, setA] = useState<Activity | null | undefined>(undefined);
   const [segments, setSegments] = useState<TrackPoint[][]>([]);
   const [photos, setPhotos] = useState<ActivityPhoto[]>([]);
@@ -30,10 +43,17 @@ export default function ActivityDetail() {
   const [notes, setNotes] = useState('');
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [section, setSection] = useState<Section>('route');
+  const [eleCursor, setEleCursor] = useState<number | null>(null);
+  const [paceCursor, setPaceCursor] = useState<number | null>(null);
 
   useEffect(() => {
     (async () => {
-      const x = await repos.activities.get(id);
+      let x = await repos.activities.get(id);
+      // Activities saved with older maths are recomputed from their points once.
+      if (x && x.status === 'finished' && x.statsVersion < STATS_VERSION) {
+        x = (await repos.activities.refreshStats(id)) ?? x;
+      }
       setA(x);
       if (!x) return;
       setName(x.name);
@@ -45,6 +65,7 @@ export default function ActivityDetail() {
   }, [id, repos, dataVersion]);
 
   const all = useMemo(() => segments.flat(), [segments]);
+  const an = useActivityAnalysis(a, segments, f.units);
   useEffect(() => {
     if (all.length) setTimeout(() => map.current?.fitTo(all, 40), 300);
   }, [all]);
@@ -57,20 +78,37 @@ export default function ActivityDetail() {
       </Screen>
     );
 
+  const info = SPORT_INFO[a.sport];
+  const color = activityColor(a);
+  const speedSport = an?.speedSport ?? false;
+  const avg = speedSport ? f.speed(a.averageSpeed) : f.pace(a.averageSpeed);
   const dirty = name.trim() !== a.name || notes !== a.notes;
   const shared = trimPrivacyZone(segments, settings.privacyZone);
+  const first = all[0];
+  const last = all[all.length - 1];
+  const end = a.endedAt ?? a.startedAt + a.elapsed;
+  const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const when = `${new Date(a.startedAt).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} • ${clock(a.startedAt)} to ${clock(end)}`;
+  const cursorIndex = section === 'pace' ? paceCursor : eleCursor;
+  const cursorSample = an && cursorIndex != null ? an.series[cursorIndex] : undefined;
 
   const addPhoto = async (source: 'camera' | 'library') => {
     try {
       const path = await pickPhoto(source);
       if (!path) return;
-      const last = all[all.length - 1];
       await repos.activities.addPhoto({ activityId: a.id, path, lat: last?.lat ?? null, lon: last?.lon ?? null, takenAt: Date.now(), caption: '' });
       setPhotos(await repos.activities.photos(a.id));
     } catch (e) {
       Alert.alert('Photo not added', (e as Error).message);
     }
   };
+
+  const askPhoto = () =>
+    Alert.alert('Add a photo', undefined, [
+      { text: 'Take a photo', onPress: () => void addPhoto('camera') },
+      { text: 'Choose from gallery', onPress: () => void addPhoto('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
 
   const removePhoto = (p: ActivityPhoto) =>
     Alert.alert('Remove this photo?', 'It is deleted from the app. Copies in your gallery stay.', [
@@ -86,133 +124,474 @@ export default function ActivityDetail() {
       },
     ]);
 
-  const summaryText = `${a.name}: ${SPORT_INFO[a.sport].label.toLowerCase()} of ${f.distance(a.distance)} with ${f.elevation(a.gain)} of climbing in ${f.duration(a.movingTime)}. Recorded with Tracking App.`;
-
-  return (
-    <Screen title={a.name} subtitle={`${SPORT_INFO[a.sport].label} • ${relativeDay(a.startedAt)}`}>
-      <View style={{ height: 240, borderRadius: radii.lg, overflow: 'hidden' }}>
-        <TrailMap
-          ref={map}
-          initialCenter={all[0]}
-          lines={segments.map((s, i) => ({ id: `s${i}`, points: s, color: c.secondary, width: 5 }))}
-          pins={photos.filter((p) => p.lat != null && p.lon != null).map((p) => ({ id: p.id, at: { lat: p.lat!, lon: p.lon! }, color: c.tertiary, size: 12 }))}
-          showUser={false}
-        />
-      </View>
-      <StatRow
-        items={[
-          { label: 'Distance', value: f.distance(a.distance) },
-          { label: 'Moving time', value: f.duration(a.movingTime) },
-          { label: 'Climb', value: f.elevation(a.gain) },
-        ]}
-      />
-      <StatRow
-        items={[
-          { label: 'Avg speed', value: a.sport === 'running' || a.sport === 'hiking' || a.sport === 'walking' ? f.pace(a.averageSpeed) : f.speed(a.averageSpeed) },
-          { label: 'Max speed', value: f.speed(a.maxSpeed) },
-          { label: 'Total time', value: f.duration(a.elapsed) },
-        ]}
-      />
-      <SectionTitle>Elevation</SectionTitle>
-      <ElevationChart points={all} emptyText="No elevation was recorded." />
-
-      <SectionTitle right={<View style={{ flexDirection: 'row', gap: spacing.xs }}>
-        <IconButton icon="photo-camera" label="Take a photo" size={36} onPress={() => addPhoto('camera')} />
-        <IconButton icon="add-a-photo" label="Add from gallery" size={36} onPress={() => addPhoto('library')} />
-      </View>}>Photos</SectionTitle>
-      {photos.length ? (
-        <ScrollView horizontal contentContainerStyle={{ gap: spacing.sm }}>
-          {photos.map((p) => (
-            <Pressable key={p.id} onLongPress={() => removePhoto(p)} accessibilityLabel="Photo. Long press to remove.">
-              <Image source={{ uri: p.path }} style={{ width: 140, height: 140, borderRadius: radii.md }} />
-            </Pressable>
-          ))}
-        </ScrollView>
-      ) : (
-        <T tone="muted">No photos yet. Long press a photo to remove it.</T>
-      )}
-
-      <SectionTitle>Details</SectionTitle>
-      <Field label="Name" value={name} onChangeText={setName} />
-      <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="How did it go?" />
-      {dirty ? (
-        <Button
-          label="Save changes"
-          disabled={!name.trim()}
-          onPress={async () => {
-            await repos.activities.update(a.id, { name: name.trim(), notes });
-            dataChanged();
-          }}
-        />
-      ) : null}
-
-      {gear.length ? (
-        <>
-          <SectionTitle>Gear used</SectionTitle>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            <Chip label="None" selected={!a.gearId} onPress={() => repos.activities.update(a.id, { gearId: null }).then(dataChanged)} />
-            {gear.map((g) => (
-              <Chip key={g.id} label={g.name} icon="build" selected={a.gearId === g.id} onPress={() => repos.activities.update(a.id, { gearId: g.id }).then(dataChanged)} />
-            ))}
-          </View>
-        </>
-      ) : null}
-
-      <SectionTitle>Share and keep</SectionTitle>
-      {settings.privacyZone ? <Notice icon="privacy-tip">Your privacy zone is removed from shared GPX files.</Notice> : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        <Chip
-          label="Share GPX"
-          icon="ios-share"
-          onPress={() =>
-            shareGpx({ name: a.name, time: a.startedAt, tracks: [{ name: a.name, type: a.sport, segments: shared.filter((s) => s.length > 1) }], routes: [], waypoints: [] }, a.name).catch(
-              (e: Error) => Alert.alert('Export failed', e.message),
-            )
+  const navigateAgain = () => {
+    if (live.activityId) {
+      Alert.alert('A recording is running', 'Finish or discard it on the Navigate tab first.');
+      return;
+    }
+    if (all.length < 2) return;
+    Alert.alert('Navigate this track?', 'Turn-by-turn guidance follows the line you recorded, from its start. A new recording starts with it.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Start',
+        onPress: async () => {
+          setBusy('nav');
+          try {
+            const r = await routeFromLine(all, { name: a.name, sport: a.sport, source: 'recorded', lookUpElevation: false, speedFactor: FITNESS_SPEED_FACTOR[settings.fitnessLevel] });
+            await session.start(a.sport, activeRouteFrom({ id: '', name: a.name, coordinates: r.coordinates, maneuvers: r.maneuvers }));
+            router.push('/navigate');
+          } catch (e) {
+            Alert.alert('Navigation could not start', (e as Error).message);
+          } finally {
+            setBusy(null);
           }
-        />
-        <Chip label="Share summary" icon="share" onPress={() => Share.share({ message: summaryText })} />
-        <Chip label="Add to collection" icon="folder-open" onPress={() => setPicking((p) => !p)} />
-        <Chip
-          label={busy === 'route' ? 'Saving…' : 'Save as route'}
-          icon="route"
-          onPress={async () => {
-            if (all.length < 2) return;
-            setBusy('route');
+        },
+      },
+    ]);
+  };
+
+  const correctElevation = () =>
+    Alert.alert(
+      'Correct elevation with map data?',
+      "Phone GPS altitude can be tens of metres off. This looks up the ground height of every point from Open-Meteo's elevation model, which means sending this track's positions to Open-Meteo. Your phone's own values are kept, so you can switch back.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Correct',
+          onPress: async () => {
+            setBusy('ele');
             try {
-              const r = await routeFromLine(all, { name: a.name, sport: a.sport, source: 'recorded', lookUpElevation: false, speedFactor: FITNESS_SPEED_FACTOR[settings.fitnessLevel] });
-              const rid = await repos.routes.create(r);
+              const pts = segments.flat();
+              const eles = await getElevations(providerContext(), pts);
+              if (eles.filter((e) => Number.isFinite(e)).length < pts.length * 0.8) throw new Error('The elevation service did not return heights for this track.');
+              await repos.activities.setMapElevations(a.id, eles.map((e) => (Number.isFinite(e) ? e : null)));
               dataChanged();
-              router.push(`/route/${rid}`);
+            } catch (e) {
+              Alert.alert('Elevation not corrected', (e as Error).message);
             } finally {
               setBusy(null);
             }
-          }}
-        />
-      </View>
-      {picking ? <CollectionPicker type="activity" itemId={a.id} onDone={() => setPicking(false)} /> : null}
+          },
+        },
+      ],
+    );
 
-      <Card>
-        <Button
-          label="Delete activity"
-          kind="ghost"
-          icon="delete-outline"
-          onPress={() =>
-            Alert.alert(`Delete ${a.name}?`, 'The track, stats and photos are removed from this phone. This cannot be undone.', [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Delete',
-                style: 'destructive',
-                onPress: async () => {
-                  for (const p of photos) await deletePhotoFile(p.path);
-                  await repos.activities.delete(a.id);
-                  dataChanged();
-                  router.back();
-                },
-              },
-            ])
-          }
+  const revertElevation = async () => {
+    setBusy('ele');
+    try {
+      await repos.activities.revertElevations(a.id);
+      dataChanged();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const jump = (s: Section) => {
+    setSection(s);
+    scroll.current?.scrollTo({ y: Math.max(0, offsets.current[s] - spacing.md), animated: true });
+  };
+
+  const summaryText = `${a.name}: ${info.label.toLowerCase()} of ${f.distance(a.distance)} with ${f.elevation(a.gain)} of climbing in ${clockLabel(a.movingTime)}. Recorded with Tracking App.`;
+  const placeLine = a.startPlace || a.endPlace ? (a.startPlace && a.endPlace && a.startPlace !== a.endPlace ? `${a.startPlace} to ${a.endPlace}` : a.startPlace || a.endPlace) : null;
+  const openMap = (view: 'elevation' | 'pace') => router.push(`/activity/map/${a.id}?view=${view}`);
+  const unitLen = f.units === 'imperial' ? 1609.344 : 1000;
+
+  return (
+    <Screen title={a.name} subtitle={`${info.label} • ${new Date(a.startedAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}`} scroll={false}>
+      <ScrollView ref={scroll} contentContainerStyle={st.content} keyboardShouldPersistTaps="handled">
+        <View style={{ height: 260, borderRadius: radii.lg, overflow: 'hidden', backgroundColor: c.surfaceContainer }}>
+          <TrailMap
+            ref={map}
+            initialCenter={first}
+            lines={segments.map((s, i) => ({ id: `s${i}`, points: s, color, width: 5 }))}
+            pins={[
+              ...photos.filter((p) => p.lat != null && p.lon != null).map((p) => ({ id: p.id, at: { lat: p.lat!, lon: p.lon! }, color: c.tertiary, size: 12 })),
+              ...(first ? [{ id: 'a', at: first, color: c.primary, children: <Letter letter="A" color={c.primary} /> }] : []),
+              ...(last && all.length > 1 ? [{ id: 'b', at: last, color: c.secondary, children: <Letter letter="B" color={c.secondary} /> }] : []),
+              ...(cursorSample ? [{ id: 'cursor', at: cursorSample, color: c.onSurface, size: 16 }] : []),
+            ]}
+            showUser={false}
+          />
+          <View style={st.mapButton}>
+            <IconButton icon="open-in-full" label="Open the full map with charts" filled size={40} onPress={() => openMap(section === 'pace' ? 'pace' : 'elevation')} />
+          </View>
+        </View>
+
+        <View style={{ gap: spacing.xs }}>
+          <T v="headlineMd">{`You ${ACTIVITY_VERB[a.sport]}.`}</T>
+          <T v="bodyMd" tone="muted">
+            {when}
+          </T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
+            <View style={[st.chip, { backgroundColor: c.surfaceContainer }]}>
+              <Icon name={info.icon} size={16} color={c.onSurface} />
+              <T v="labelMd">{info.label}</T>
+            </View>
+            {placeLine ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+                <Icon name="place" size={16} color={c.onSurfaceVariant} />
+                <T v="bodySm" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {placeLine}
+                </T>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={[st.grid, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
+          <BigStat label="Moving time" value={clockLabel(a.movingTime)} />
+          <BigStat label="Length" value={f.distance(a.distance)} />
+          <BigStat label={speedSport ? 'Avg speed' : 'Pace'} value={avg} />
+          <BigStat label="Elevation gain" value={f.elevation(a.gain)} />
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Icon name="lock-outline" size={18} color={c.onSurfaceVariant} />
+          <T v="bodySm" tone="muted" style={{ flex: 1 }}>
+            Visibility: only you. Activities stay on this phone unless you share them.
+          </T>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button label="Navigate" icon="navigation" style={{ flex: 1 }} onPress={navigateAgain} loading={busy === 'nav'} disabled={all.length < 2} />
+          <Button label="Add photos" icon="add-a-photo" kind="tonal" style={{ flex: 1 }} onPress={askPhoto} />
+        </View>
+
+        <Segmented<Section>
+          options={[
+            { key: 'route', label: 'Route' },
+            { key: 'elevation', label: 'Elevation' },
+            { key: 'pace', label: speedSport ? 'Speed' : 'Pace' },
+          ]}
+          value={section}
+          onChange={jump}
         />
-      </Card>
+
+        <View style={st.section} onLayout={(e) => (offsets.current.route = e.nativeEvent.layout.y)}>
+          <SectionTitle>Route</SectionTitle>
+          {first && last ? (
+            <View style={{ gap: spacing.xs }}>
+              <PlaceRow letter="A" color={c.primary} text={a.startPlace || 'Start'} time={clock(a.startedAt)} />
+              <PlaceRow letter="B" color={c.secondary} text={a.endPlace || 'Finish'} time={clock(end)} />
+            </View>
+          ) : null}
+          <StatRow
+            items={[
+              { label: 'Distance', value: f.distance(a.distance) },
+              { label: 'Elapsed', value: clockLabel(a.elapsed) },
+              { label: 'Max speed', value: f.speed(a.maxSpeed) },
+            ]}
+          />
+          {an?.efforts.length ? (
+            <Card>
+              <T v="titleMd">Best efforts in this activity</T>
+              {an.efforts.map((e) => (
+                <View key={e.distance} style={st.effortRow}>
+                  <T v="bodyMd" style={{ flex: 1 }}>
+                    {EFFORT_NAMES[e.distance] ?? f.distance(e.distance)}
+                  </T>
+                  <T v="titleMd">{clockLabel(e.time)}</T>
+                  <T v="bodySm" tone="muted" style={{ width: 92, textAlign: 'right' }}>
+                    {speedSport ? f.speed(e.distance / (e.time / 1000)) : f.pace(e.distance / (e.time / 1000))}
+                  </T>
+                </View>
+              ))}
+            </Card>
+          ) : null}
+        </View>
+
+        <View style={st.section} onLayout={(e) => (offsets.current.elevation = e.nativeEvent.layout.y)}>
+          <SectionTitle right={<Chip label="Full map" icon="map" onPress={() => openMap('elevation')} />}>Elevation</SectionTitle>
+          {an && eleCursor != null && an.series[eleCursor] ? (
+            <CursorLine
+              parts={[
+                axisDistance(an.series[eleCursor]!.d, f.units),
+                an.series[eleCursor]!.ele !== undefined ? f.elevation(an.series[eleCursor]!.ele!) : '–',
+                an.series[eleCursor]!.grade !== undefined ? `${Math.round(an.series[eleCursor]!.grade!)}% grade` : '',
+              ]}
+            />
+          ) : (
+            <T v="bodySm" tone="muted">
+              Drag across the chart to see each point on the map.
+            </T>
+          )}
+          <ProfileChart
+            xs={an?.series.map((s) => s.d) ?? []}
+            ys={an?.series.map((s) => s.ele) ?? []}
+            color={c.primary}
+            minSpan={20}
+            yFormat={(v) => f.elevation(v)}
+            xFormat={(v) => axisDistance(v, f.units)}
+            cursor={eleCursor}
+            onScrub={(i) => {
+              setEleCursor(i);
+              setSection('elevation');
+            }}
+            emptyText="No elevation was recorded."
+            label="Elevation along the activity"
+          />
+          <StatRow
+            items={[
+              { label: 'Uphill', value: f.elevation(a.gain) },
+              { label: 'Downhill', value: f.elevation(a.loss) },
+            ]}
+          />
+          <StatRow
+            items={[
+              { label: 'Highest point', value: a.maxEle != null ? f.elevation(a.maxEle) : '–' },
+              { label: 'Lowest point', value: a.minEle != null ? f.elevation(a.minEle) : '–' },
+            ]}
+          />
+          {a.elevationSource === 'map' ? (
+            <Card>
+              <T v="bodySm" tone="muted">
+                Elevation comes from Open-Meteo's elevation model.
+              </T>
+              <Button label="Use my phone's GPS altitude" icon="undo" kind="outline" onPress={revertElevation} loading={busy === 'ele'} />
+            </Card>
+          ) : an?.hasElevation && settings.allowOnlineServices ? (
+            <Card>
+              <T v="bodySm" tone="muted">
+                {`A climb counts once it passes ${ELEVATION_RULES[a.elevationSource].threshold} m, and GPS altitude is smoothed so its noise does not add fake climbing. For heights above sea level that match maps, correct them with map data.`}
+              </T>
+              <Button label="Correct elevation" icon="terrain" kind="outline" onPress={correctElevation} loading={busy === 'ele'} />
+            </Card>
+          ) : null}
+        </View>
+
+        <View style={st.section} onLayout={(e) => (offsets.current.pace = e.nativeEvent.layout.y)}>
+          <SectionTitle right={<Chip label="Full map" icon="map" onPress={() => openMap('pace')} />}>{speedSport ? 'Speed profile' : 'Pace profile'}</SectionTitle>
+          {an && paceCursor != null && an.series[paceCursor] ? (
+            <CursorLine
+              parts={[
+                clockLabel(an.series[paceCursor]!.t),
+                axisDistance(an.series[paceCursor]!.d, f.units),
+                an.movingSpeed[paceCursor] !== undefined ? (speedSport ? f.speed(an.movingSpeed[paceCursor]!) : f.pace(an.movingSpeed[paceCursor]!)) : 'Stopped',
+              ]}
+            />
+          ) : (
+            <T v="bodySm" tone="muted">
+              {speedSport ? 'Speed over time. Gaps are where you stopped.' : 'Pace over time. Faster is higher. Gaps are where you stopped.'}
+            </T>
+          )}
+          <ProfileChart
+            xs={an?.series.map((s) => s.t) ?? []}
+            ys={an?.movingSpeed ?? []}
+            color={color}
+            fill={false}
+            minSpan={0.5}
+            yFormat={(v) => (speedSport ? `${Math.round(v * (f.units === 'imperial' ? 2.23694 : 3.6))}` : paceLabel(v, f.units))}
+            xFormat={(v) => clockLabel(v)}
+            cursor={paceCursor}
+            onScrub={(i) => {
+              setPaceCursor(i);
+              setSection('pace');
+            }}
+            emptyText={an && !an.hasTime ? 'This activity has no times, so pace cannot be shown.' : 'Not enough movement to draw a profile.'}
+            label={speedSport ? 'Speed over time' : 'Pace over time'}
+          />
+          <StatRow
+            items={[
+              { label: speedSport ? 'Avg speed' : 'Pace', value: avg },
+              { label: 'Moving time', value: clockLabel(a.movingTime) },
+              { label: 'Elapsed time', value: clockLabel(a.elapsed) },
+            ]}
+          />
+
+          {an?.splits.length ? (
+            <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
+              <T v="titleMd">Splits</T>
+              <View style={st.tr}>
+                <T v="labelMd" tone="muted" style={st.colKm}>
+                  {f.units === 'imperial' ? 'Mile' : 'Km'}
+                </T>
+                <T v="labelMd" tone="muted" style={st.colPace}>
+                  {speedSport ? 'Speed' : 'Pace'}
+                </T>
+                <View style={{ flex: 1 }} />
+                <T v="labelMd" tone="muted" style={st.colEle}>
+                  Elev
+                </T>
+              </View>
+              {an.splits.map((s) => {
+                const fastest = an.splits.reduce((m, x) => Math.max(m, x.averageSpeed), 0.0001);
+                const full = s.distance >= unitLen - 1;
+                return (
+                  <View key={s.index} style={st.tr}>
+                    <T v="bodyMd" style={st.colKm}>
+                      {full ? String(s.index) : (s.distance / unitLen).toFixed(2)}
+                    </T>
+                    <T v="titleMd" style={st.colPace}>
+                      {s.averageSpeed > 0 ? (speedSport ? f.speed(s.averageSpeed) : paceLabel(s.averageSpeed, f.units)) : '–'}
+                    </T>
+                    <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: c.surfaceContainerHigh, overflow: 'hidden' }}>
+                      <View style={{ width: `${Math.max(4, (s.averageSpeed / fastest) * 100)}%`, height: '100%', borderRadius: 5, backgroundColor: color }} />
+                    </View>
+                    <T v="bodySm" tone="muted" style={st.colEle}>
+                      {s.elevationChange == null ? '–' : `${s.elevationChange >= 0 ? '+' : '−'}${f.elevation(Math.abs(s.elevationChange))}`}
+                    </T>
+                  </View>
+                );
+              })}
+              <T v="bodySm" tone="muted">
+                Split pace uses moving time, so stops do not slow it down.
+              </T>
+            </View>
+          ) : null}
+        </View>
+
+        <SectionTitle
+          right={
+            <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+              <IconButton icon="photo-camera" label="Take a photo" size={36} onPress={() => addPhoto('camera')} />
+              <IconButton icon="add-a-photo" label="Add from gallery" size={36} onPress={() => addPhoto('library')} />
+            </View>
+          }
+        >
+          Photos
+        </SectionTitle>
+        {photos.length ? (
+          <ScrollView horizontal contentContainerStyle={{ gap: spacing.sm }}>
+            {photos.map((p) => (
+              <Pressable key={p.id} onLongPress={() => removePhoto(p)} accessibilityLabel="Photo. Long press to remove.">
+                <Image source={{ uri: p.path }} style={{ width: 140, height: 140, borderRadius: radii.md }} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          <T tone="muted">No photos yet. Long press a photo to remove it.</T>
+        )}
+
+        <SectionTitle>Details</SectionTitle>
+        <Field label="Name" value={name} onChangeText={setName} />
+        <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="How did it go?" />
+        {dirty ? (
+          <Button
+            label="Save changes"
+            disabled={!name.trim()}
+            onPress={async () => {
+              await repos.activities.update(a.id, { name: name.trim(), notes });
+              dataChanged();
+            }}
+          />
+        ) : null}
+
+        {gear.length ? (
+          <>
+            <SectionTitle>Gear used</SectionTitle>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              <Chip label="None" selected={!a.gearId} onPress={() => repos.activities.update(a.id, { gearId: null }).then(dataChanged)} />
+              {gear.map((g) => (
+                <Chip key={g.id} label={g.name} icon="build" selected={a.gearId === g.id} onPress={() => repos.activities.update(a.id, { gearId: g.id }).then(dataChanged)} />
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        <SectionTitle>Share and keep</SectionTitle>
+        {settings.privacyZone ? <Notice icon="privacy-tip">Your privacy zone is removed from shared GPX files.</Notice> : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          <Chip
+            label="Share GPX"
+            icon="ios-share"
+            onPress={() =>
+              shareGpx({ name: a.name, time: a.startedAt, tracks: [{ name: a.name, type: a.sport, segments: shared.filter((s) => s.length > 1) }], routes: [], waypoints: [] }, a.name).catch(
+                (e: Error) => Alert.alert('Export failed', e.message),
+              )
+            }
+          />
+          <Chip label="Share summary" icon="share" onPress={() => Share.share({ message: summaryText })} />
+          <Chip label="Add to collection" icon="folder-open" onPress={() => setPicking((p) => !p)} />
+          <Chip
+            label={busy === 'route' ? 'Saving…' : 'Save as route'}
+            icon="route"
+            onPress={async () => {
+              if (all.length < 2) return;
+              setBusy('route');
+              try {
+                const r = await routeFromLine(all, { name: a.name, sport: a.sport, source: 'recorded', lookUpElevation: false, speedFactor: FITNESS_SPEED_FACTOR[settings.fitnessLevel] });
+                const rid = await repos.routes.create(r);
+                dataChanged();
+                router.push(`/route/${rid}`);
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
+        </View>
+        {picking ? <CollectionPicker type="activity" itemId={a.id} onDone={() => setPicking(false)} /> : null}
+
+        <Card>
+          <Button
+            label="Delete activity"
+            kind="ghost"
+            icon="delete-outline"
+            onPress={() =>
+              Alert.alert(`Delete ${a.name}?`, 'The track, stats and photos are removed from this phone. This cannot be undone.', [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: async () => {
+                    for (const p of photos) await deletePhotoFile(p.path);
+                    await repos.activities.delete(a.id);
+                    dataChanged();
+                    router.back();
+                  },
+                },
+              ])
+            }
+          />
+        </Card>
+      </ScrollView>
     </Screen>
   );
 }
+
+function BigStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={st.big}>
+      <T v="labelMd" tone="muted">
+        {label}
+      </T>
+      <T v="headlineSm">{value}</T>
+    </View>
+  );
+}
+
+function PlaceRow({ letter, color, text, time }: { letter: string; color: string; text: string; time: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+      <Letter letter={letter} color={color} />
+      <T v="bodyMd" numberOfLines={1} style={{ flex: 1 }}>
+        {text}
+      </T>
+      <T v="bodySm" tone="muted">
+        {time}
+      </T>
+    </View>
+  );
+}
+
+function CursorLine({ parts }: { parts: string[] }) {
+  return (
+    <T v="titleMd" numberOfLines={1}>
+      {parts.filter(Boolean).join('  •  ')}
+    </T>
+  );
+}
+
+const st = StyleSheet.create({
+  content: { padding: spacing.page, gap: spacing.lg, paddingBottom: spacing.section * 2 },
+  mapButton: { position: 'absolute', right: spacing.sm, top: spacing.sm },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.base },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.lg, paddingVertical: spacing.sm },
+  big: { width: '50%', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: 2 },
+  section: { gap: spacing.md },
+  effortRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 4 },
+  table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },
+  tr: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  colKm: { width: 40 },
+  colPace: { width: 78 },
+  colEle: { width: 64, textAlign: 'right' },
+});

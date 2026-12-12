@@ -24,6 +24,8 @@ export class ActivityRecorder {
   private startedAt: number | null = null;
   private runningSince: number | null = null;
   private accumulated = 0;
+  /** Stats and a copy of the segments, rebuilt only after a change, because the UI asks every second. */
+  private cache: { segments: TrackPoint[][]; stats: TrackStats } | null = null;
 
   constructor(
     readonly sport: Sport,
@@ -36,6 +38,7 @@ export class ActivityRecorder {
     this.startedAt = now;
     this.runningSince = now;
     this.segments.push([]);
+    this.cache = null;
   }
 
   pause(now = Date.now()) {
@@ -50,6 +53,7 @@ export class ActivityRecorder {
     this.status = 'recording';
     this.runningSince = now;
     this.segments.push([]);
+    this.cache = null;
   }
 
   /** Returns true when the fix was stored. */
@@ -58,6 +62,7 @@ export class ActivityRecorder {
     const seg = this.segments[this.segments.length - 1] as TrackPoint[];
     if (!acceptFix(seg[seg.length - 1], fix, this.filter)) return false;
     seg.push(fix);
+    this.cache = null;
     return true;
   }
 
@@ -66,12 +71,14 @@ export class ActivityRecorder {
     if (this.status !== 'paused') throw new Error(`Cannot finish while ${this.status}`);
     this.status = 'finished';
     this.segments = this.segments.filter((s) => s.length > 0);
+    this.cache = null;
     return this.snapshot(now);
   }
 
   discard() {
     this.status = 'discarded';
     this.segments = [];
+    this.cache = null;
   }
 
   elapsed(now = Date.now()): number {
@@ -79,13 +86,15 @@ export class ActivityRecorder {
   }
 
   snapshot(now = Date.now()): RecordingSnapshot {
+    // Phone recordings use GPS altitude, so they get the GPS smoothing and 10 m climb threshold.
+    this.cache ??= { segments: this.segments.map((s) => s.slice()), stats: computeTrackStats(this.segments, { elevationSource: 'gps' }) };
     return {
       status: this.status,
       sport: this.sport,
-      segments: this.segments.map((s) => s.slice()),
+      segments: this.cache.segments,
       startedAt: this.startedAt,
       elapsed: this.elapsed(now),
-      stats: computeTrackStats(this.segments),
+      stats: this.cache.stats,
     };
   }
 

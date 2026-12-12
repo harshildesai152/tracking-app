@@ -1,34 +1,66 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { Redirect, Tabs } from 'expo-router';
+import { Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeStyle } from '../../components/ui';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
 
+type IconName = keyof typeof MaterialIcons.glyphMap;
+
 export default function TabsLayout() {
   const { colors, settings } = useApp();
   const s = useSession();
+  const insets = useSafeAreaInsets();
   if (!settings.onboarded) return <Redirect href="/onboarding" />;
+
+  // The open tab gets a filled pill behind its icon and a bold label, so it is easy to see
+  // which page you are on.
+  const icon = (name: IconName, override?: string) =>
+    function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
+      return (
+        <View style={{ width: 60, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.primaryContainer : 'transparent' }}>
+          <MaterialIcons name={name} size={24} color={override ?? (focused ? colors.onPrimaryContainer : (color as string))} />
+        </View>
+      );
+    };
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.onSurfaceVariant,
-        tabBarStyle: { backgroundColor: colors.surfaceContainerLowest, borderTopColor: colors.outlineVariant, height: 64 },
-        tabBarLabelStyle: typeStyle('labelSm'),
+        // Leave room for the phone's gesture bar so it never covers the labels.
+        tabBarStyle: {
+          backgroundColor: colors.surfaceContainerLowest,
+          borderTopColor: colors.outlineVariant,
+          height: 68 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: Math.max(insets.bottom, 8),
+        },
+        tabBarItemStyle: { paddingVertical: 2 },
+        tabBarLabel: ({ focused, color, children }) => (
+          <Text style={[typeStyle(focused ? 'labelMd' : 'labelSm'), { color: focused ? colors.onSurface : (color as string), marginTop: 2 }]} numberOfLines={1}>
+            {children}
+          </Text>
+        ),
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Discover', tabBarIcon: ({ color }) => <MaterialIcons name="explore" size={24} color={color as string} /> }} />
-      <Tabs.Screen name="plan" options={{ title: 'Plan', tabBarIcon: ({ color }) => <MaterialIcons name="route" size={24} color={color as string} /> }} />
+      <Tabs.Screen
+        name="index"
+        options={{ title: 'Discover', tabBarIcon: icon('explore') }}
+      />
+      <Tabs.Screen name="plan" options={{ title: 'Plan', tabBarIcon: icon('route') }} />
       <Tabs.Screen
         name="navigate"
         options={{
           title: s.activityId ? 'Recording' : 'Navigate',
-          tabBarIcon: ({ color }) => <MaterialIcons name={s.activityId ? 'fiber-manual-record' : 'near-me'} size={24} color={s.activityId ? colors.error : (color as string)} />,
+          tabBarIcon: s.activityId ? icon('fiber-manual-record', colors.error) : icon('near-me'),
         }}
       />
-      <Tabs.Screen name="saved" options={{ title: 'Saved', tabBarIcon: ({ color }) => <MaterialIcons name="bookmarks" size={24} color={color as string} /> }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color }) => <MaterialIcons name="person" size={24} color={color as string} /> }} />
+      <Tabs.Screen name="saved" options={{ title: 'Saved', tabBarIcon: icon('bookmarks') }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person') }} />
     </Tabs>
   );
 }

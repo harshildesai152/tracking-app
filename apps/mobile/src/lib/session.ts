@@ -37,6 +37,8 @@ export interface SessionState {
   rerouting: boolean;
   rerouteError: string | null;
   voice: boolean;
+  /** Colour of the recorded line for this recording. */
+  lineColor: string | null;
 }
 
 type Listener = () => void;
@@ -57,7 +59,10 @@ class Session {
     rerouting: false,
     rerouteError: null,
     voice: true,
+    lineColor: null,
   };
+  /** Distance and timer time at the last spoken split, for the per-kilometre announcements. */
+  private lastSplit = { distance: 0, elapsed: 0 };
   private recorder: ActivityRecorder | null = null;
   private tracker: RouteTracker | null = null;
   private announcer: Announcer | null = null;
@@ -110,7 +115,10 @@ class Session {
     if (!a) return false;
     const segments = await repos.activities.segments(a.id);
     this.recorder = ActivityRecorder.restore(a.sport, segments, a.startedAt, a.elapsed, fixFilterFor(a.sport));
-    this.set({ activityId: a.id, recording: this.recorder.snapshot() });
+    const snap = this.recorder.snapshot();
+    const step = this.splitLength();
+    this.lastSplit = { distance: Math.floor(snap.stats.distance / step) * step, elapsed: a.elapsed };
+    this.set({ activityId: a.id, recording: snap, lineColor: a.lineColor });
     this.startTicker();
     return true;
   }
@@ -120,11 +128,13 @@ class Session {
     const repos = await getRepos();
     await ensureNotificationPermission();
     await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
-    const id = await repos.activities.start({ sport, routeId: route?.id ?? null });
+    const lineColor = this.settings?.recordLineColor ?? null;
+    const id = await repos.activities.start({ sport, routeId: route?.id ?? null, lineColor, elevationSource: 'gps' });
     this.recorder = new ActivityRecorder(sport, fixFilterFor(sport));
     this.recorder.start();
+    this.lastSplit = { distance: 0, elapsed: 0 };
     this.setRoute(route);
-    this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null });
+    this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null, lineColor });
     this.startTicker();
     if (route) this.say(`Starting navigation to ${route.name}.`);
   }
@@ -210,7 +220,8 @@ class Session {
     this.tracker = null;
     this.announcer = null;
     this.pending = [];
-    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null });
+    this.lastSplit = { distance: 0, elapsed: 0 };
+    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null });
   }
 
   /** Called by the background location task with new fixes. */
@@ -232,8 +243,40 @@ class Session {
       if (this.tracker && (f.accuracy === undefined || f.accuracy <= 35)) this.navigate(f);
     }
     const last = fixes[fixes.length - 1] ?? null;
-    this.set({ lastFix: last, recording: rec.snapshot() });
-    if (accepted) await this.flush();
+    const snap = rec.snapshot();
+    this.set({ lastFix: last, recording: snap });
+    if (accepted) {
+      this.announceSplit(snap.stats.distance, snap.elapsed);
+      await this.flush();
+    }
+  }
+
+  private splitLength() {
+    return this.units === 'imperial' ? 1609.344 : 1000;
+  }
+
+  /** Speaks the total time and the last split's pace (or speed) each kilometre or mile, when turned on. */
+  private announceSplit(distance: number, elapsed: number) {
+    const step = this.splitLength();
+    if (distance < this.lastSplit.distance + step) return;
+    const n = Math.floor(distance / step);
+    const splitTime = elapsed - this.lastSplit.elapsed;
+    const covered = n * step - this.lastSplit.distance;
+    this.lastSplit = { distance: n * step, elapsed };
+    if (!this.settings?.announceSplits || !this.recorder) return;
+    const unit = this.units === 'imperial' ? (n === 1 ? 'mile' : 'miles') : n === 1 ? 'kilometre' : 'kilometres';
+    const spoken = (ms: number) => {
+      const total = Math.round(ms / 1000);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      return [h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : '', m ? `${m} ${m === 1 ? 'minute' : 'minutes'}` : '', `${s} ${s === 1 ? 'second' : 'seconds'}`].filter(Boolean).join(' ');
+    };
+    const one = this.units === 'imperial' ? 'mile' : 'kilometre';
+    const sport = this.recorder.sport;
+    const fast = sport === 'car' || sport === 'two-wheeler' || sport.endsWith('cycling') || sport === 'mountain-biking';
+    const per = covered > 0 && splitTime > 0 ? (fast ? `average speed ${Math.round((covered / (splitTime / 1000)) * (this.units === 'imperial' ? 2.23694 : 3.6))} ${this.units === 'imperial' ? 'miles' : 'kilometres'} per hour` : `pace ${spoken((splitTime * step) / covered)} per ${one}`) : '';
+    this.say(`${n} ${unit}. Time ${spoken(elapsed)}.${per ? ` Last ${one} ${per}.` : ''}`);
   }
 
   private navigate(fix: TrackPoint) {
