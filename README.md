@@ -1,0 +1,42 @@
+# Tracking App
+
+Local-first outdoor navigation for hiking, cycling and running, built with Expo (React Native) and MapLibre. Everything you plan and record stays on your phone in SQLite. There is no account, no login and no analytics.
+
+The look follows the Stitch mockups in [`design/`](design/README.md). The mockups are reference only; the app uses its own name and assets.
+
+## What works
+
+- **Plan:** tap the map or search places, A to B or round trips, alternatives, undo, reorder stops, surfaces and way types, elevation profile, climbs, water and huts along the route, wind along the route, split into days.
+- **Navigate and record:** GPS recording that keeps going with the screen off, turn-by-turn voice, off-route warning and automatic rerouting, pause and resume, crash-safe (points are written to the database as they arrive).
+- **Discover:** marked trails near you from OpenStreetMap, weather from Open-Meteo, recent activities.
+- **Saved:** routes, activities, collections, places with photos, GPX import and export, backup and restore.
+- **Offline maps:** download the area around a route or the visible map (capped at 3,000 tiles).
+- **Also:** statistics and records, gear with service reminders, SOS card with your coordinates, privacy zone that is removed from shared tracks, fitness level for time estimates, voice settings.
+
+## Install on an Android phone
+
+Every push to `main` builds an APK with GitHub Actions and publishes it under **Releases**.
+
+1. On the phone, open this repository's Releases page and download `tracking-app.apk` from the latest build.
+2. Open the file. Android asks once to allow installs from your browser or file app; allow it.
+3. In the app, open **Profile → Settings** and paste a free openrouteservice key (create it at openrouteservice.org with your own account). Without it the planner cannot draw routes; recording, GPX import, offline maps and everything else still work.
+
+Expo Go cannot run this app, because MapLibre is a native module.
+
+## Develop
+
+```sh
+pnpm install
+pnpm -r typecheck
+pnpm -r test
+cd apps/mobile && npx expo run:android   # needs Android Studio and a phone or emulator
+```
+
+## Data sources and terms
+
+- Map tiles: OpenFreeMap (no key). © OpenMapTiles, data © OpenStreetMap contributors.
+- Routing: openrouteservice (your own free key, stored in the phone's secure storage).
+- Place search: Photon. Trails and points of interest: OpenStreetMap via Overpass.
+- Weather and elevation: Open-Meteo (free for non-commercial use).
+
+Online lookups only happen when you use those features and can be turned off in Settings.
