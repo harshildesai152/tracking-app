@@ -10,6 +10,7 @@ const CHANGES: Array<{ title: string; items: string[] }> = [
       'Set a daily goal for time, distance or activities, and see your streak',
       'A daily reminder at the time and days you pick',
       'Challenges such as walking every day for 7 or 30 days',
+      'Clearer direction arrows: small white badges with an arrow, in the line colour, that keep their size at every zoom',
       'Analytics page with weekly and monthly charts, time by sport, when you start, your biggest weekday and a 20-week calendar',
     ],
   },

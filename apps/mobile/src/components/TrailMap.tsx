@@ -1,5 +1,5 @@
-import { Camera, GeoJSONSource, Layer, Map, Marker, NativeUserLocation, type CameraRef } from '@maplibre/maplibre-react-native';
-import { bboxOf, directionArrows, lineLength, type LatLng } from '@tracking/core';
+import { Camera, GeoJSONSource, Images, Layer, Map, Marker, NativeUserLocation, type CameraRef } from '@maplibre/maplibre-react-native';
+import { bboxOf, type LatLng } from '@tracking/core';
 import { MAP_STYLES, rasterBaseMap, rasterStyle, SPORT_OVERLAY_COLOR, type MapStyleId } from '@tracking/providers';
 import { spacing } from '@tracking/ui-tokens';
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -22,12 +22,28 @@ export interface MapLine {
   opacity?: number;
 }
 
-/** V-shaped arrows along a line, spaced so a whole track shows about a dozen. */
-function arrowShapes(points: readonly LatLng[]): number[][][] {
-  const length = lineLength(points);
-  if (length < 60) return [];
-  const spacing = Math.min(2000, Math.max(30, length / 12));
-  return directionArrows(points, spacing, spacing * 0.28).map((v) => v.map((p) => [p.lon, p.lat]));
+/**
+ * Direction badges: a small white rounded square with an arrow in the line's colour, placed
+ * along the line at a fixed distance on screen, so they stay the same size at every zoom.
+ * Both pictures are drawn as SDF so one pair of images can take any line colour.
+ */
+const BADGE_IMAGES = {
+  'line-badge': { source: require('../../assets/line-badge.png'), sdf: true },
+  'line-badge-arrow': { source: require('../../assets/line-badge-arrow.png'), sdf: true },
+};
+
+function badgeLayout(image: string, width: number) {
+  return {
+    'symbol-placement': 'line' as const,
+    'symbol-spacing': 130,
+    'icon-image': image,
+    // The pictures are 48 px with a 30 px badge; this gives a badge a little wider than the line.
+    'icon-size': Math.max(0.5, Math.min(0.72, (width + 9) / 22)),
+    'icon-allow-overlap': true,
+    'icon-ignore-placement': true,
+    'icon-rotation-alignment': 'map' as const,
+    'icon-keep-upright': false,
+  };
 }
 
 export interface MapPin {
@@ -251,20 +267,22 @@ export const TrailMap = forwardRef<
               />
             </GeoJSONSource>
           ))}
+        {lines.some((l) => l.arrows) ? <Images images={BADGE_IMAGES} /> : null}
         {lines
           .filter((l) => l.arrows && l.points.length > 1)
           .map((l) => (
             <GeoJSONSource
               key={`arrows-${l.id}`}
               id={`src-arrows-${l.id}`}
-              data={{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: arrowShapes(l.points) } }}
+              data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l.points.map((p) => [p.lon, p.lat]) } }}
             >
               <Layer
-                id={`arrows-${l.id}`}
-                type="line"
-                layout={{ 'line-join': 'round', 'line-cap': 'round' }}
-                paint={{ 'line-color': '#FFFFFF', 'line-width': Math.max(1.5, (l.width ?? 5) * 0.4) }}
+                id={`badge-${l.id}`}
+                type="symbol"
+                layout={badgeLayout('line-badge', l.width ?? 5)}
+                paint={{ 'icon-color': '#FFFFFF', 'icon-halo-color': l.color, 'icon-halo-width': 1, 'icon-opacity': l.opacity ?? 1 }}
               />
+              <Layer id={`badge-arrow-${l.id}`} type="symbol" layout={badgeLayout('line-badge-arrow', l.width ?? 5)} paint={{ 'icon-color': l.color, 'icon-opacity': l.opacity ?? 1 }} />
             </GeoJSONSource>
           ))}
         {showUser && granted ? <NativeUserLocation mode="heading" /> : null}
