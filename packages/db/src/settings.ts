@@ -65,6 +65,8 @@ export interface AppSettings {
   announceSplits: boolean;
   /** The Navigate screen's bottom panel is folded down to show more map. */
   navPanelCollapsed: boolean;
+  /** The tip about turning on live updates (the timer next to the clock) was closed. */
+  liveUpdateTipClosed: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -111,6 +113,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recordLineColor: '#C85A17',
   announceSplits: false,
   navPanelCollapsed: false,
+  liveUpdateTipClosed: false,
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

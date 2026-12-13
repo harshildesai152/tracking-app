@@ -17,6 +17,8 @@ export class ProviderError extends Error {
     message: string,
     readonly status?: number,
     readonly provider?: string,
+    /** 'not-json' when the service answered with something other than data, such as a web page. */
+    readonly kind?: 'not-json',
   ) {
     super(message);
     this.name = 'ProviderError';
@@ -44,5 +46,12 @@ export async function getJson<T>(ctx: ProviderContext, provider: string, url: st
     const hint = res.status === 401 || res.status === 403 ? ' Check the API key in Settings.' : '';
     throw new ProviderError(`${provider} returned an error (${res.status}).${detail ? ` ${detail}` : ''}${hint}`, res.status, provider);
   }
-  return (await res.json()) as T;
+  try {
+    return (await res.json()) as T;
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    // A busy or blocking server sometimes answers with a web page instead of data. The raw parser
+    // message ("Unexpected character: <") means nothing to the person, so say what happened.
+    throw new ProviderError(`${provider} sent back a web page instead of data. Try again in a minute.`, res.status, provider, 'not-json');
+  }
 }

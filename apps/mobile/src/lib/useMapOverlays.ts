@@ -1,4 +1,4 @@
-import { firesInBox, overlayRoutesInBox, type FireSpot, type OverlayLine, type SportOverlay } from '@tracking/providers';
+import { firesInBox, NO_ANSWER_MESSAGE, overlayRoutesInBox, type FireSpot, type OverlayLine, type SportOverlay } from '@tracking/providers';
 import type { OfflineRegion } from '@tracking/db';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../state/app';
@@ -73,7 +73,7 @@ export function useMapOverlays(region: MapRegion | null, enabled: boolean) {
             failed = (err as Error).message;
             routeFailedAt.set(key, Date.now());
             // A busy server stays busy for the next cells too; stop instead of sending more.
-            if ((err as { status?: number }).status === 429) break;
+            if ((err as { status?: number }).status === 429 || (err as Error).message === NO_ANSWER_MESSAGE) break;
             continue;
           }
         }

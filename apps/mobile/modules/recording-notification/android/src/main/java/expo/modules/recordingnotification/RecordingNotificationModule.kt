@@ -84,10 +84,15 @@ class RecordingNotificationModule : Module() {
       manager.areNotificationsEnabled()
     }
 
-    /** "unsupported" below Android 16, otherwise whether the user allows live updates for this app. */
+    /**
+     * "unsupported" below Android 16; "off" when the user has turned live updates off for the app;
+     * "shown" when the recording notification is showing as a live update right now; otherwise "allowed".
+     */
     Function("liveUpdateStatus") {
       if (Build.VERSION.SDK_INT < 36) "unsupported"
-      else if (canPostPromoted()) "allowed" else "off"
+      else if (!canPostPromoted()) "off"
+      else if (isPromotedNow()) "shown"
+      else "allowed"
     }
 
     Function("openLiveUpdateSettings") {
@@ -98,6 +103,15 @@ class RecordingNotificationModule : Module() {
 
   private fun canPostPromoted(): Boolean =
     runCatching { NotificationManager::class.java.getMethod("canPostPromotedNotifications").invoke(manager) as Boolean }.getOrDefault(false)
+
+  /** Whether the system promoted the notification we posted (FLAG_PROMOTED_ONGOING, Android 16). */
+  private fun isPromotedNow(): Boolean {
+    val id = postedId ?: return false
+    return runCatching {
+      val flag = Notification::class.java.getField("FLAG_PROMOTED_ONGOING").getInt(null)
+      manager.activeNotifications.any { it.id == id && (it.notification.flags and flag) != 0 }
+    }.getOrDefault(false)
+  }
 
   private fun openSettings(action: String): Boolean = try {
     val intent = Intent(action)
@@ -179,6 +193,8 @@ class RecordingNotificationModule : Module() {
       .setOnlyAlertOnce(true)
       .setCategory(if (Build.VERSION.SDK_INT >= 30) "workout" else Notification.CATEGORY_PROGRESS)
       .setVisibility(Notification.VISIBILITY_PUBLIC)
+      // Big text is one of the styles Android allows for live updates, and shows the whole line.
+      .setStyle(Notification.BigTextStyle().bigText(o.text))
 
     if (openIntent != null) builder.setContentIntent(openIntent)
 
@@ -208,10 +224,12 @@ class RecordingNotificationModule : Module() {
       runCatching {
         Notification.Builder::class.java.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(builder, true)
       }
+      // Text on the chip next to the clock, such as "0:08h". Some phones show the chip only with text.
       if (o.chip.isNotEmpty()) {
         runCatching {
           Notification.Builder::class.java.getMethod("setShortCriticalText", String::class.java).invoke(builder, o.chip)
         }
+        builder.addExtras(Bundle().apply { putString("android.shortCriticalText", o.chip) })
       }
     }
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BUSY_MESSAGE, OVERPASS_ENDPOINTS, overpassQuery, poisAlongRoute, resetOverpassClient, type FetchLike } from '../src';
+import { BUSY_MESSAGE, getJson, NO_ANSWER_MESSAGE, OVERPASS_ENDPOINTS, overpassQuery, poisAlongRoute, resetOverpassClient, type FetchLike } from '../src';
 
 let clock = 0;
 const waits: number[] = [];
@@ -80,5 +80,41 @@ describe('overpassQuery', () => {
     const { ctx } = fetchWith(() => ({ status: 200, body: { elements: [{ id: 1, lat: 46.502, lon: 7.9, tags: { amenity: 'drinking_water' } }] } }));
     const pois = await poisAlongRoute(ctx, [{ lat: 46.5, lon: 7.9 }, { lat: 46.51, lon: 7.9 }], ['water']);
     expect(pois[0]?.kind).toBe('water');
+  });
+
+  it('treats a web page in place of data as a server that could not answer, and tries the other one', async () => {
+    const html = (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => JSON.parse('<html><body>Too many requests</body></html>'),
+      text: async () => '<html></html>',
+      url,
+    });
+    const calls: string[] = [];
+    const f = (async (url: string) => {
+      calls.push(url);
+      if (url === OVERPASS_ENDPOINTS[0]) return html(url);
+      return { ok: true, status: 200, json: async () => ({ elements: [{ id: 7 }] }), text: async () => '' };
+    }) as FetchLike;
+    await expect(overpassQuery({ fetch: f, userAgent: 't' }, 'OSM', 'h1')).resolves.toEqual({ elements: [{ id: 7 }] });
+    expect(calls).toEqual([OVERPASS_ENDPOINTS[0], OVERPASS_ENDPOINTS[1]]);
+
+    resetOverpassClient();
+    const both = (async (url: string) => html(url)) as FetchLike;
+    await expect(overpassQuery({ fetch: both, userAgent: 't' }, 'OSM', 'h2')).rejects.toThrow(NO_ANSWER_MESSAGE);
+  });
+
+  it('turns a 406 web page from the main server into a plain message', async () => {
+    const { ctx } = fetchWith(() => ({ status: 406, body: null }));
+    await expect(overpassQuery(ctx, 'OSM', 'n')).rejects.toThrow(NO_ANSWER_MESSAGE);
+  });
+});
+
+describe('getJson', () => {
+  it('never shows the raw parser message for a web page', async () => {
+    const f = (async () => ({ ok: true, status: 200, json: async () => JSON.parse('<!DOCTYPE html>'), text: async () => '' })) as FetchLike;
+    const err = await getJson({ fetch: f, userAgent: 't' }, 'Overpass', 'https://x').catch((e: Error) => e);
+    expect((err as Error).message).toBe('Overpass sent back a web page instead of data. Try again in a minute.');
+    expect((err as { kind?: string }).kind).toBe('not-json');
   });
 });

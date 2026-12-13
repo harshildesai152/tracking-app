@@ -32,7 +32,8 @@ export interface MapPin {
 
 export interface TrailMapHandle {
   fitTo(points: readonly LatLng[], padding?: number): void;
-  centerOn(p: LatLng, zoom?: number): void;
+  /** Moves the map to a point. Waits for the map to finish loading first, and resolves when the move is done. */
+  centerOn(p: LatLng, zoom?: number): Promise<void>;
 }
 
 /**
@@ -65,6 +66,13 @@ export const TrailMap = forwardRef<
 ) {
   const { settings, dark, colors } = useApp();
   const camera = useRef<CameraRef>(null);
+  // A camera move asked for before the map has loaded is lost, so keep it until the map is ready.
+  const loaded = useRef(false);
+  const pending = useRef<{ p: LatLng; zoom: number; done: () => void } | null>(null);
+  const fly = (p: LatLng, zoom: number, done: () => void) => {
+    camera.current?.flyTo({ center: [p.lon, p.lat], zoom, duration: 600 });
+    setTimeout(done, 700);
+  };
   const granted = useLocationGranted();
   const keys = useMapKeys();
   const [region, setRegion] = useState<MapRegion | null>(null);
@@ -98,7 +106,13 @@ export const TrailMap = forwardRef<
       camera.current?.fitBounds([b.west, b.south, b.east, b.north], { padding: { top: padding, bottom: padding, left: padding, right: padding }, duration: 600 });
     },
     centerOn(p, zoom = 15) {
-      camera.current?.flyTo({ center: [p.lon, p.lat], zoom, duration: 600 });
+      return new Promise<void>((done) => {
+        if (loaded.current && camera.current) fly(p, zoom, done);
+        else {
+          pending.current?.done();
+          pending.current = { p, zoom, done };
+        }
+      });
     },
   }));
 
@@ -116,6 +130,12 @@ export const TrailMap = forwardRef<
         touchPitch={!still}
         doubleTapZoom={!still}
         compassPosition={{ top: compassTop, left: 12 }}
+        onDidFinishLoadingMap={() => {
+          loaded.current = true;
+          const next = pending.current;
+          pending.current = null;
+          if (next) setTimeout(() => fly(next.p, next.zoom, next.done), 50);
+        }}
         onPress={(e) => {
           const [lon, lat] = e.nativeEvent.lngLat;
           onPress?.({ lat, lon });

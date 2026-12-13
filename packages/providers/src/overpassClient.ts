@@ -26,11 +26,20 @@ let now = () => Date.now();
 
 export const BUSY_MESSAGE = 'The free OpenStreetMap server is busy right now. Try again in a minute.';
 
+export const NO_ANSWER_MESSAGE = "The free OpenStreetMap servers couldn't answer just now. Try again in a minute.";
+
+/**
+ * A server that answered with a web page instead of data, or with a server-side error, could not
+ * run the query just now. The main server also answers 406 with a web page when it turns an app away.
+ * The other server may still answer, so these are treated like "busy" rather than as the final answer.
+ */
+const isBadAnswer = (e: unknown) => e instanceof ProviderError && (e.kind === 'not-json' || e.status === 406 || e.status === 500 || e.status === 502);
 const isBusy = (e: unknown) => e instanceof ProviderError && (e.status === 429 || e.status === 503 || e.status === 504);
 const isUnreachable = (e: unknown) => e instanceof ProviderError && e.status === undefined;
 
 async function ask<T>(ctx: ProviderContext, provider: string, query: string): Promise<T> {
   let lastError: unknown = null;
+  let badAnswer = false;
   // First every server that is not resting after a "busy" answer; if none could answer because they
   // were busy, wait as the Overpass manual asks (about 15 seconds) and try each server once more.
   for (let round = 0; round < 2; round++) {
@@ -46,7 +55,10 @@ async function ask<T>(ctx: ProviderContext, provider: string, query: string): Pr
         if ((e as Error)?.name === 'AbortError') throw e;
         lastError = e;
         if (isBusy(e)) busyUntil.set(url, now() + BUSY_MS);
-        else if (!isUnreachable(e)) throw e;
+        else if (isBadAnswer(e)) {
+          badAnswer = true;
+          busyUntil.set(url, now() + BUSY_MS);
+        } else if (!isUnreachable(e)) throw e;
       }
     }
     if (round === 0) {
@@ -55,6 +67,7 @@ async function ask<T>(ctx: ProviderContext, provider: string, query: string): Pr
     }
   }
   if (isBusy(lastError) || !lastError) throw new ProviderError(BUSY_MESSAGE, 429, provider);
+  if (badAnswer || isBadAnswer(lastError)) throw new ProviderError(NO_ANSWER_MESSAGE, undefined, provider);
   throw lastError;
 }
 

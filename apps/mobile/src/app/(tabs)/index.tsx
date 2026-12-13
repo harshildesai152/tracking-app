@@ -119,7 +119,12 @@ export default function DiscoverScreen() {
               <Chip key={k} label={l} selected={filter === k} onPress={() => setFilter(k)} />
             ))}
           </View>
-          {trailError ? <Notice tone="warning">{trailError}</Notice> : null}
+          {trailError ? (
+            <>
+              <Notice tone="warning">{trails?.length ? `${trailError} Showing the trails found earlier.` : trailError}</Notice>
+              <Button label="Try again" icon="refresh" kind="tonal" onPress={findTrails} loading={loadingTrails} />
+            </>
+          ) : null}
           {loadingTrails ? <T tone="muted">Looking for marked trails within 15 km…</T> : null}
           {trails && !loadingTrails && shown.length === 0 ? <T tone="muted">No named trails of this kind within 15 km in OpenStreetMap.</T> : null}
           {shown.slice(0, 20).map((t) => (

@@ -19,7 +19,7 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   show(options: ShowOptions): void;
   hide(): void;
   areEnabled(): boolean;
-  liveUpdateStatus(): 'unsupported' | 'allowed' | 'off';
+  liveUpdateStatus(): 'unsupported' | 'allowed' | 'off' | 'shown';
   openLiveUpdateSettings(): boolean;
 }
 

@@ -49,6 +49,9 @@ export function recordingNotificationContent(
   const paused = rec.status === 'paused';
   const text = `${formatDistance(rec.stats.distance, units)} · ↑${formatElevation(rec.stats.elevationGain, units)} · ↓${formatElevation(rec.stats.elevationLoss, units)}`;
   const title = paused ? `${formatClock(rec.elapsed)} · Paused` : `Recording ${activityLabel.toLowerCase()}`;
-  const chip = paused ? 'Paused' : '';
-  return { title, text, paused, chip, key: `${title}|${text}|${paused}` };
+  // Short text for the status bar chip on Android 16 and later, such as "0:08h" (hours:minutes).
+  // Some phones only show the chip with text, so it is always set; it changes once a minute.
+  const mins = Math.floor(rec.elapsed / 60_000);
+  const chip = paused ? 'Paused' : `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}h`;
+  return { title, text, paused, chip, key: `${title}|${text}|${paused}|${chip}` };
 }

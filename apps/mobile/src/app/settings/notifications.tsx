@@ -10,7 +10,7 @@ import { useApp } from '../../state/app';
 export default function NotificationsScreen() {
   const { settings, setSetting } = useApp();
   const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [live, setLive] = useState<'unsupported' | 'allowed' | 'off' | null>(null);
+  const [live, setLive] = useState<'unsupported' | 'allowed' | 'off' | 'shown' | null>(null);
   useFocusEffect(
     useCallback(() => {
       try {
@@ -45,7 +45,7 @@ export default function NotificationsScreen() {
           <ListRow
             icon="timer"
             title="Live update in the status bar"
-            subtitle={live === 'allowed' ? 'On. The time shows next to the clock while you record.' : 'Off. Tap to allow live updates for this app.'}
+            subtitle={live === 'off' ? 'Off. Tap to allow live updates for this app.' : live === 'shown' ? 'On and showing now next to the clock.' : 'On. The time shows next to the clock while you record.'}
             onPress={() => RecordingNotification?.openLiveUpdateSettings()}
           />
         ) : null}

@@ -2,8 +2,9 @@ import { formatClock, isVehicle, maneuverAction, type Sport } from '@tracking/co
 import { radii, spacing } from '@tracking/ui-tokens';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
@@ -191,7 +192,7 @@ function Idle() {
 
 function Recording() {
   const s = useSession();
-  const { colors: c, settings } = useApp();
+  const { colors: c, settings, setSetting } = useApp();
   const f = useFormat();
   const insets = useSafeAreaInsets();
   const map = useRef<TrailMapHandle>(null);
@@ -201,20 +202,28 @@ function Recording() {
   const [sheetHeight, setSheetHeight] = useState(300);
 
   // Zoom in on where you are as soon as recording starts, then keep the map on you.
+  // The map may still be loading, and the first GPS fix can come a few seconds later, so this runs
+  // once a position is known: the last fix, the phone's current position or the first fix, whichever comes first.
+  const zoomed = useRef(false);
+  const zoomIn = useCallback((p: { lat: number; lon: number }) => {
+    if (zoomed.current) return;
+    zoomed.current = true;
+    const m = map.current;
+    if (!m) return;
+    m.centerOn(p, 17).then(() => setFollowing(true));
+  }, []);
   useEffect(() => {
-    let live = true;
-    const zoomIn = (p: { lat: number; lon: number } | null) => {
-      if (!live) return;
-      if (p) map.current?.centerOn(p, 17);
-      setTimeout(() => live && setFollowing(true), p ? 900 : 0);
-    };
     const known = session.snapshot.lastFix;
     if (known) zoomIn(known);
-    else currentPosition().then(zoomIn, () => zoomIn(null));
-    return () => {
-      live = false;
-    };
-  }, []);
+    else
+      currentPosition().then(
+        (p) => p && zoomIn(p),
+        () => {},
+      );
+  }, [zoomIn]);
+  useEffect(() => {
+    if (s.lastFix) zoomIn(s.lastFix);
+  }, [s.lastFix, zoomIn]);
   const rec = s.recording;
   const nav = s.nav;
   const paused = rec?.status === 'paused';
@@ -242,6 +251,19 @@ function Recording() {
   ];
   const stats = rec?.stats;
   const [adding, setAdding] = useState(false);
+  // On Android 16 and later, the timer can show next to the clock; say so once if live updates are off for the app.
+  const [liveOff, setLiveOff] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'android' || settings.liveUpdateTipClosed) return;
+    const t = setTimeout(() => {
+      try {
+        setLiveOff(RecordingNotification?.liveUpdateStatus() === 'off');
+      } catch {
+        // Older build without the module.
+      }
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [settings.liveUpdateTipClosed]);
   const addStop = async () => {
     setAdding(true);
     try {
@@ -354,8 +376,8 @@ function Recording() {
       {!following ? (
         <View style={[st.recenter, { bottom: sheetHeight + spacing.md }]}>
           <IconButton icon="my-location" label="Follow my position" filled onPress={() => {
-            if (s.lastFix) map.current?.centerOn(s.lastFix, 17);
-            setTimeout(() => setFollowing(true), s.lastFix ? 700 : 0);
+            if (s.lastFix && map.current) map.current.centerOn(s.lastFix, 17).then(() => setFollowing(true));
+            else setFollowing(true);
           }} />
         </View>
       ) : null}
@@ -401,6 +423,15 @@ function Recording() {
           </View>
         ) : null}
         {s.rerouteError && !nav?.offRoute ? <Notice tone="warning">{s.rerouteError}</Notice> : null}
+        {liveOff && !settings.liveUpdateTipClosed ? (
+          <View style={{ gap: spacing.xs }}>
+            <Notice icon="timer">Live updates are off for this app, so the timer can't show next to the clock.</Notice>
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Button label="Turn on" icon="settings" kind="tonal" compact style={{ flex: 1 }} onPress={() => RecordingNotification?.openLiveUpdateSettings()} />
+              <Button label="Not now" kind="ghost" compact style={{ flex: 1 }} onPress={() => setSetting('liveUpdateTipClosed', true)} />
+            </View>
+          </View>
+        ) : null}
           </>
         )}
         <View style={st.controls}>
