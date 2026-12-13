@@ -19,7 +19,7 @@ export default function TabsLayout() {
   const icon = (name: IconName, override?: string) =>
     function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
       return (
-        <View style={{ width: 60, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.primaryContainer : 'transparent' }}>
+        <View style={{ width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.primaryContainer : 'transparent' }}>
           <MaterialIcons name={name} size={24} color={override ?? (focused ? colors.onPrimaryContainer : (color as string))} />
         </View>
       );
@@ -60,6 +60,7 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen name="saved" options={{ title: 'Saved', tabBarIcon: icon('bookmarks') }} />
+      <Tabs.Screen name="progress" options={{ title: 'Progress', tabBarIcon: icon('insights') }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person') }} />
     </Tabs>
   );

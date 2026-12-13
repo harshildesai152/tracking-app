@@ -15,7 +15,7 @@ import {
 import type { Activity } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BarChart, Donut, Heatmap, LineChart, useChartColors } from '../components/Charts';
 import { Screen } from '../components/Screen';
@@ -31,6 +31,11 @@ type Metric = 'distance' | 'time' | 'count' | 'gain';
 const RANGE_DAYS: Record<Range, number> = { '4w': 28, '12w': 84, '12m': 365 };
 
 export default function AnalyticsScreen() {
+  return <AnalyticsView />;
+}
+
+/** The page itself; the Progress tab shows it with a switch on top and no back button. */
+export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: boolean }) {
   const { repos, colors: c, dataVersion } = useApp();
   const f = useFormat();
   const palette = useChartColors();
@@ -85,7 +90,8 @@ export default function AnalyticsScreen() {
 
   if (!all.length)
     return (
-      <Screen title="Analytics">
+      <Screen title="Analytics" back={back}>
+      {top}
         <Empty icon="insights" title="Nothing to show yet" body="Record or import an activity and your charts start here." />
       </Screen>
     );
@@ -98,7 +104,8 @@ export default function AnalyticsScreen() {
   ];
 
   return (
-    <Screen title="Analytics" subtitle="From activities saved on this phone">
+    <Screen title="Analytics" subtitle="From activities saved on this phone" back={back}>
+      {top}
       <Segmented<Range>
         options={[
           { key: '4w', label: '4 weeks' },

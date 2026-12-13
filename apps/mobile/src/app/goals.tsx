@@ -18,7 +18,7 @@ import {
 import type { Activity } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Heatmap, ProgressBar, Ring } from '../components/Charts';
 import { Screen } from '../components/Screen';
@@ -36,6 +36,11 @@ const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DEFAULT_GOAL: DailyGoal = { kind: 'time', value: 30 * 60_000, sports: FOOT_SPORTS };
 
 export default function GoalsScreen() {
+  return <GoalsView />;
+}
+
+/** The page itself; the Progress tab shows it with a switch on top and no back button. */
+export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolean }) {
   const { repos, settings, setSetting, colors: c, dataVersion } = useApp();
   const live = useSession();
   const f = useFormat();
@@ -100,7 +105,8 @@ export default function GoalsScreen() {
     ]);
 
   return (
-    <Screen title="Daily plan and streaks" subtitle="From activities saved on this phone">
+    <Screen title="Daily plan and streaks" subtitle="From activities saved on this phone" back={back}>
+      {top}
       <Card style={{ gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
           <Ring fraction={progress} color={progress >= 1 ? c.primary : c.tertiary}>

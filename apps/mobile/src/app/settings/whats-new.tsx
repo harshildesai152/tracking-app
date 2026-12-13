@@ -11,6 +11,7 @@ const CHANGES: Array<{ title: string; items: string[] }> = [
       'A daily reminder at the time and days you pick',
       'Challenges such as walking every day for 7 or 30 days',
       'Clearer direction arrows: small white badges with an arrow, in the line colour, that keep their size at every zoom',
+      'New Progress tab in the bottom bar with Daily plan and Analytics',
       'Analytics page with weekly and monthly charts, time by sport, when you start, your biggest weekday and a 20-week calendar',
     ],
   },
