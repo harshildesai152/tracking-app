@@ -123,7 +123,7 @@ class Session {
     const repos = await getRepos();
     const a = await repos.activities.findUnfinished();
     if (!a) return false;
-    const segments = await repos.activities.segments(a.id);
+    const segments = await repos.activities.segments(a.id, { raw: true });
     this.recorder = ActivityRecorder.restore(a.sport, segments, a.startedAt, a.elapsed, fixFilterFor(a.sport));
     const snap = this.recorder.snapshot();
     const step = this.splitLength();
@@ -404,7 +404,7 @@ class Session {
     if (!this.pending.length || !this.state.activityId || !this.recorder) return;
     const batch = this.pending;
     this.pending = [];
-    const segment = Math.max(0, this.recorder.snapshot().segments.length - 1);
+    const segment = Math.max(0, this.recorder.segmentIndex);
     const id = this.state.activityId;
     this.flushing = (async () => {
       try {

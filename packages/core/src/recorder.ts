@@ -1,4 +1,5 @@
-import { acceptFix, computeTrackStats, movingThresholdFor, type FixFilterOptions, type TrackStats } from './stats';
+import { cleanSegments, usableFix } from './clean';
+import { computeTrackStats, movingThresholdFor, type FixFilterOptions, type TrackStats } from './stats';
 import type { Sport, TrackPoint } from './types';
 
 export type RecorderStatus = 'idle' | 'recording' | 'paused' | 'finished' | 'discarded';
@@ -61,11 +62,14 @@ export class ActivityRecorder {
     this.cache = null;
   }
 
-  /** Returns true when the fix was stored. */
+  /**
+   * Returns true when the fix was stored. Every usable fix is stored; which ones make the line
+   * is decided by cleanSegment, so a GPS stretch that looked poor live is not lost for good.
+   */
   addFix(fix: TrackPoint): boolean {
     if (this.status !== 'recording') return false;
     const seg = this.segments[this.segments.length - 1] as TrackPoint[];
-    if (!acceptFix(seg[seg.length - 1], fix, this.filter)) return false;
+    if (!usableFix(seg[seg.length - 1], fix)) return false;
     seg.push(fix);
     this.cache = null;
     return true;
@@ -86,13 +90,21 @@ export class ActivityRecorder {
     this.cache = null;
   }
 
+  /** Number of the segment new fixes go into, for saving them. */
+  get segmentIndex(): number {
+    return Math.max(0, this.segments.length - 1);
+  }
+
   elapsed(now = Date.now()): number {
     return this.accumulated + (this.runningSince !== null ? now - this.runningSince : 0);
   }
 
   snapshot(now = Date.now()): RecordingSnapshot {
     // Phone recordings use GPS altitude, so they get the GPS smoothing and 10 m climb threshold.
-    this.cache ??= { segments: this.segments.map((s) => s.slice()), stats: computeTrackStats(this.segments, { elevationSource: 'gps', movingSpeedThreshold: movingThresholdFor(this.sport) }) };
+    if (!this.cache) {
+      const segments = cleanSegments(this.segments, this.filter);
+      this.cache = { segments, stats: computeTrackStats(segments, { elevationSource: 'gps', movingSpeedThreshold: movingThresholdFor(this.sport) }) };
+    }
     return {
       status: this.status,
       sport: this.sport,

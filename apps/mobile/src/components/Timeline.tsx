@@ -10,7 +10,7 @@ import { activityColor } from '../lib/routeColor';
 import { SPORT_INFO, usesSpeed } from '../lib/sports';
 import { useApp } from '../state/app';
 import { TrackMap } from './TrackMap';
-import { Button, Icon, T, toneColor } from './ui';
+import { Button, Chip, Icon, T, toneColor } from './ui';
 
 const VERB: Record<Activity['sport'], string> = {
   hiking: 'went hiking',
@@ -239,6 +239,11 @@ export function Timeline({ activities, pageSize = 8, showMaps = true }: { activi
             <T v="titleLg">{d.label}</T>
             <T v="bodySm" tone="muted">{`${d.items.length} ${d.items.length === 1 ? 'activity' : 'activities'} • ${f.distance(d.items.reduce((s, a) => s + a.distance, 0))}`}</T>
           </View>
+          <Chip
+            label={d.items.length > 1 ? 'Play the whole day' : 'Play on map'}
+            icon="play-arrow"
+            onPress={() => router.push(`/day-replay?ids=${d.items.map((a) => a.id).join(',')}`)}
+          />
           {d.items.map((a, i) => (
             <Entry key={a.id} a={a} place={places[a.id]} last={i === d.items.length - 1} showMap={showMaps} stopInfo={stopInfo[a.id]} stopPlaces={stopPlaces} />
           ))}

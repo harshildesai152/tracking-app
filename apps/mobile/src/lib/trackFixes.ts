@@ -7,8 +7,9 @@ import { providerContext } from './providers';
 export const MATCHABLE: ReadonlySet<Sport> = new Set<Sport>(['car', 'two-wheeler', 'road-cycling', 'gravel-cycling', 'walking', 'running']);
 
 /** Looks up ground heights for every recorded point (sends the positions to Open-Meteo). */
-export async function correctActivityElevation(repos: Repositories, id: string, segments: readonly TrackPoint[][]) {
-  const pts = segments.flat();
+export async function correctActivityElevation(repos: Repositories, id: string) {
+  // Heights are stored for every recorded fix, including ones left off the drawn line.
+  const pts = (await repos.activities.segments(id, { raw: true })).flat();
   const eles = await getElevations(providerContext(), pts);
   if (eles.filter((e) => Number.isFinite(e)).length < pts.length * 0.8) throw new Error('The elevation service did not return heights for this track.');
   await repos.activities.setMapElevations(id, eles.map((e) => (Number.isFinite(e) ? e : null)));
@@ -41,7 +42,7 @@ export async function autoFixActivity(repos: Repositories, settings: AppSettings
   }
   if (settings.autoCorrectElevation && a.elevationSource === 'gps') {
     try {
-      await correctActivityElevation(repos, id, segments);
+      await correctActivityElevation(repos, id);
       changed = true;
     } catch {
       // Kept as recorded.

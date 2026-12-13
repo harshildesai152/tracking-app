@@ -8,12 +8,13 @@ import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
-import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
+import { TrailMap, type MapLine, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Icon, IconButton, type IconName, Notice, StatRow, T } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { currentPosition, lastKnownPosition } from '../../lib/location';
 import { MANEUVER_ICON } from '../../lib/maneuverIcon';
 import { session } from '../../lib/session';
+import { trackLines } from '../../lib/trackLines';
 import { OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
@@ -259,11 +260,9 @@ function Recording() {
   }, [settings.keepScreenOn]);
 
   const lines = useMemo(() => {
-    const out = [];
+    const out: MapLine[] = [];
     if (s.route) out.push({ id: 'route', points: s.route.coordinates, color: c.primary, width: 6, arrows: true });
-    rec?.segments.forEach((seg, i) => {
-      if (seg.length > 1) out.push({ id: `track-${i}`, points: seg, color: s.lineColor ?? c.secondary, width: 5, arrows: true });
-    });
+    if (rec) out.push(...trackLines(rec.segments, s.lineColor ?? c.secondary, { id: 'track-', arrows: true }));
     return out;
   }, [s.route, rec?.segments, c, s.lineColor]);
 
@@ -503,7 +502,7 @@ const st = StyleSheet.create({
     elevation: 4,
   },
   recenter: { position: 'absolute', right: spacing.md },
-  mode: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, borderRadius: radii.lg, borderWidth: 2 },
+  mode: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radii.lg, borderWidth: 2 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   handleArea: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: 0, marginBottom: -spacing.xs },
   grabber: { width: 40, height: 4, borderRadius: 2 },

@@ -12,6 +12,7 @@ import { Screen } from '../../components/Screen';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Card, Chip, Empty, Field, Icon, IconButton, Notice, SectionTitle, Segmented, StatRow, T } from '../../components/ui';
+import { trackLines } from '../../lib/trackLines';
 import { ACTIVITY_VERB, axisDistance, clockLabel, EFFORT_NAMES, paceLabel, useActivityAnalysis } from '../../lib/activityAnalysis';
 import { useFormat } from '../../lib/format';
 import { routeFromLine } from '../../lib/importLine';
@@ -194,7 +195,7 @@ export default function ActivityDetail() {
           onPress: async () => {
             setBusy('ele');
             try {
-              await correctActivityElevation(repos, a.id, segments);
+              await correctActivityElevation(repos, a.id);
               dataChanged();
             } catch (e) {
               Alert.alert('Elevation not corrected', (e as Error).message);
@@ -280,7 +281,7 @@ export default function ActivityDetail() {
             lines={
               a.showMatched && matched
                 ? matched.map((s, i) => ({ id: `m${i}`, points: s, color, width: 5, arrows: true }))
-                : segments.map((s, i) => ({ id: `s${i}`, points: s, color, width: 5, arrows: true }))
+                : trackLines(segments, color, { arrows: true })
             }
             pins={[
               ...photos.filter((p) => !p.stopId && p.lat != null && p.lon != null).map((p) => ({ id: p.id, at: { lat: p.lat!, lon: p.lon! }, color: c.tertiary, size: 12 })),
@@ -371,7 +372,7 @@ export default function ActivityDetail() {
             <StatLine label="Lowest point" value={a.minEle != null ? f.elevation(a.minEle) : '–'} />
             {stops.length ? <StatLine label="Stops" value={String(stops.length)} /> : null}
             <T v="bodySm" tone="muted">
-              {`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}, so waiting at lights or resting is stopped time.${a.elevationSource === 'gps' ? " Heights come from GPS, which measures from a model of the earth's shape rather than sea level, so they can be off by tens of metres until corrected with map data." : ''}`}
+              {`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}, so waiting at lights or resting is stopped time.${a.elevationSource === 'gps' ? " Heights come from GPS and can be several metres off; correct them with map data for heights that match maps." : ''}`}
             </T>
           </View>
           {canMatch && (matched || settings.allowOnlineServices) && segments.flat().length > 1 ? (
@@ -568,8 +569,15 @@ export default function ActivityDetail() {
           <StatRow
             items={[
               { label: speedSport ? 'Avg speed' : 'Pace', value: avg },
+              { label: 'Max speed', value: f.speed(a.maxSpeed) },
               { label: 'Moving time', value: clockLabel(a.movingTime) },
+            ]}
+          />
+          <StatRow
+            items={[
+              { label: 'Stopped', value: clockLabel(Math.max(0, a.elapsed - a.movingTime)) },
               { label: 'Elapsed time', value: clockLabel(a.elapsed) },
+              { label: 'Distance', value: f.distance(a.distance) },
             ]}
           />
 

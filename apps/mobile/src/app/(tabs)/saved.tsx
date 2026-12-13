@@ -1,4 +1,4 @@
-import { applyFilter, DEFAULT_FILTER, type ListFilter } from '@tracking/core';
+import { applyFilter, DEFAULT_FILTER, isVehicle, type ListFilter } from '@tracking/core';
 import type { Activity, Collection, RouteSummary, SavedPlace } from '@tracking/db';
 import { spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -40,7 +40,7 @@ export default function SavedScreen() {
   const q = search.trim().toLowerCase();
   const doneSearched = q ? activities.filter((a) => a.name.toLowerCase().includes(q)) : activities;
   const doneShown = useMemo(
-    () => applyFilter(doneSearched, doneFilter, (a) => ({ name: a.name, sport: a.sport, distance: a.distance, gain: a.gain, at: a.startedAt })),
+    () => applyFilter(doneSearched, doneFilter, (a) => ({ name: a.name, sport: a.sport, distance: a.distance, gain: a.gain, at: a.startedAt }), (a) => (isVehicle(a.sport) ? a.sport : 'outdoor')),
     [doneSearched, doneFilter],
   );
   const routesShown = useMemo(
@@ -53,6 +53,9 @@ export default function SavedScreen() {
       ),
     [routes, routeFilter],
   );
+  const named = (name: string) => !q || name.toLowerCase().includes(q);
+  const collectionsShown = collections.filter((col) => named(col.name));
+  const placesShown = places.filter((p) => named(p.name) || named(p.notes ?? ''));
 
   return (
     <Screen back={false} title="Saved" right={<Chip label="GPX" icon="file-upload" onPress={() => router.push('/gpx')} />}>
@@ -72,7 +75,7 @@ export default function SavedScreen() {
           <Button label="Timeline" icon="timeline" kind="tonal" style={{ flex: 1 }} onPress={() => router.push('/timeline')} />
         </View>
       ) : null}
-      {tab === 'planned' || tab === 'done' ? <Field label="Search" value={search} onChangeText={setSearch} placeholder="Name" /> : null}
+      <Field label="Search" value={search} onChangeText={setSearch} placeholder={tab === 'places' ? 'Name or note' : 'Name'} />
 
       {tab === 'planned' && routes.length ? (
         <FilterBar
@@ -89,7 +92,17 @@ export default function SavedScreen() {
           ]}
         />
       ) : null}
-      {tab === 'done' && activities.length ? <FilterBar value={doneFilter} onChange={setDoneFilter} shown={doneShown.length} total={doneSearched.length} /> : null}
+      {tab === 'done' && activities.length ? <FilterBar
+          value={doneFilter}
+          onChange={setDoneFilter}
+          shown={doneShown.length}
+          total={doneSearched.length}
+          kinds={[
+            { key: 'car', label: 'Car' },
+            { key: 'two-wheeler', label: 'Two-wheeler' },
+            { key: 'outdoor', label: 'On foot and bike' },
+          ]}
+        /> : null}
 
       {tab === 'planned' &&
         (routesShown.length ? (
@@ -118,7 +131,7 @@ export default function SavedScreen() {
               }}
             />
           </Card>
-          {collections.map((col) => (
+          {collectionsShown.map((col) => (
             <ListRow key={col.id} icon="folder-open" title={col.name} subtitle={`${col.itemCount} item${col.itemCount === 1 ? '' : 's'}`} onPress={() => router.push(`/collection/${col.id}`)} />
           ))}
         </>
@@ -127,8 +140,8 @@ export default function SavedScreen() {
       {tab === 'places' && (
         <>
           <Button label="Save a place" icon="add-location-alt" kind="tonal" onPress={() => router.push('/place/new')} />
-          {places.length ? (
-            places.map((p) => (
+          {placesShown.length ? (
+            placesShown.map((p) => (
               <ListRow key={p.id} icon="place" title={p.name} subtitle={p.notes || `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`} onPress={() => router.push(`/place/new?id=${p.id}`)} />
             ))
           ) : (
