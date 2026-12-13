@@ -1,4 +1,4 @@
-import { colorForDistance, DISTANCE_BANDS, isVehicle, joinTracks, type LatLng, type TrackPoint } from '@tracking/core';
+import { colorForDistance, DISTANCE_BANDS, partColor, isVehicle, joinTracks, type LatLng, type TrackPoint } from '@tracking/core';
 import type { Activity, Repositories } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
@@ -21,13 +21,14 @@ type Filter = 'all' | 'car' | 'two-wheeler' | 'outdoor';
 const matches = (a: Activity, f: Filter) => f === 'all' || (f === 'outdoor' ? !isVehicle(a.sport) : a.sport === f);
 
 /** Saves a recorded line as a route, or reuses the one saved from it before, then starts navigation. */
-async function navigateAlong(repos: Repositories, points: TrackPoint[], name: string, sport: Activity['sport']) {
+async function navigateAlong(repos: Repositories, points: TrackPoint[], name: string, sport: Activity['sport'], joined?: { starts: number[]; names: string[] }, saved?: () => void) {
   if (points.length < 2) throw new Error('This route has no GPS line to follow.');
   const existing = (await repos.routes.list({ limit: 10_000 })).find((r) => r.source === 'recorded' && r.name === name);
   let route = existing ? await repos.routes.get(existing.id) : null;
   if (!route) {
-    const id = await repos.routes.create(await routeFromLine(points, { name, sport, source: 'recorded', lookUpElevation: false }));
+    const id = await repos.routes.create(await routeFromLine(points, { name, sport, source: 'recorded', lookUpElevation: false, joined }));
     route = await repos.routes.get(id);
+    saved?.();
   }
   if (!route) throw new Error('The route could not be saved.');
   await session.start(sport, activeRouteFrom(route));
@@ -35,7 +36,7 @@ async function navigateAlong(repos: Repositories, points: TrackPoint[], name: st
 }
 
 export default function HistoryScreen() {
-  const { repos, settings, setSetting, dataVersion, colors: c } = useApp();
+  const { repos, settings, setSetting, dataVersion, dataChanged, colors: c } = useApp();
   const f = useFormat();
   const map = useRef<TrailMapHandle>(null);
   const [activities, setActivities] = useState<Activity[] | null>(null);
@@ -77,10 +78,8 @@ export default function HistoryScreen() {
 
   const lines = useMemo<MapLine[]>(() => {
     if (joining) {
-      const out: MapLine[] = order.flatMap((id) => {
-        const a = byId.get(id);
-        return a ? (tracks[id] ?? []).map((s, i) => ({ id: `${id}:${i}`, points: thinLine(s, 800), color: colorOf(a), width: 5 })) : [];
-      });
+      // Each picked route gets its own colour, in the order picked, so the parts are easy to tell apart.
+      const out: MapLine[] = order.flatMap((id, n) => (byId.get(id) ? (tracks[id] ?? []).map((s, i) => ({ id: `${id}:${i}`, points: thinLine(s, 800), color: partColor(n), width: 5 })) : []));
       joined?.connectors.forEach((k, i) => out.push({ id: `gap${i}`, points: [k.from, k.to], color: c.onSurface, width: 3, dashed: true }));
       return out;
     }
@@ -120,12 +119,19 @@ export default function HistoryScreen() {
     return names.length <= 2 ? `${names.join(' + ')}` : `${names[0]} + ${names.length - 1} more`;
   };
   const joinedSport = () => byId.get(order[0] ?? '')?.sport ?? settings.defaultSport;
+  const joinedInfo = () => (joined ? { starts: joined.starts, names: order.filter((id) => (tracks[id] ?? []).flat().length).map((id) => byId.get(id)?.name ?? 'Route') } : undefined);
 
   const saveJoined = async () => {
     if (!joined) return;
     setBusy('join');
     try {
-      const id = await repos.routes.create(await routeFromLine(joined.points, { name: `Joined: ${joinedName()}`, sport: joinedSport(), source: 'recorded', lookUpElevation: false }));
+      const id = await repos.routes.create(
+        await routeFromLine(joined.points, { name: `Joined: ${joinedName()}`, sport: joinedSport(), source: 'recorded', lookUpElevation: false, joined: joinedInfo() }),
+      );
+      // Tell every screen that the saved routes changed, so the new route shows in Saved right away.
+      dataChanged();
+      setJoining(false);
+      setOrder([]);
       router.push(`/route/${id}`);
     } catch (e) {
       Alert.alert('Route not saved', (e as Error).message);
@@ -138,7 +144,7 @@ export default function HistoryScreen() {
     if (!joined) return;
     setBusy('join');
     try {
-      await navigateAlong(repos, joined.points, `Joined: ${joinedName()}`, joinedSport());
+      await navigateAlong(repos, joined.points, `Joined: ${joinedName()}`, joinedSport(), joinedInfo(), dataChanged);
     } catch (e) {
       Alert.alert('Navigation could not start', (e as Error).message);
     } finally {
@@ -252,7 +258,7 @@ export default function HistoryScreen() {
             const color = colorOf(a);
             const pos = order.indexOf(a.id);
             return (
-              <View key={a.id} style={[st.row, { backgroundColor: c.surfaceContainerLowest, borderColor: pos >= 0 ? c.primary : c.outlineVariant }]}>
+              <View key={a.id} style={[st.row, { backgroundColor: c.surfaceContainerLowest, borderColor: pos >= 0 ? partColor(pos) : c.outlineVariant }]}>
                 <Pressable
                   style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, flex: 1 }}
                   onPress={() => (joining ? pickForJoin(a.id) : router.push(`/activity/${a.id}`))}
@@ -260,9 +266,9 @@ export default function HistoryScreen() {
                   accessibilityLabel={joining ? `${pos >= 0 ? 'Remove' : 'Add'} ${a.name} ${pos >= 0 ? 'from' : 'to'} the joined route` : `Open ${a.name}`}
                 >
                   {joining ? (
-                    <View style={[st.order, { backgroundColor: pos >= 0 ? c.primary : 'transparent', borderColor: pos >= 0 ? c.primary : c.outline }]}>
+                    <View style={[st.order, { backgroundColor: pos >= 0 ? partColor(pos) : 'transparent', borderColor: pos >= 0 ? partColor(pos) : c.outline }]}>
                       {pos >= 0 ? (
-                        <T v="labelLg" style={{ color: c.onPrimary }}>
+                        <T v="labelLg" style={{ color: '#FFFFFF' }}>
                           {String(pos + 1)}
                         </T>
                       ) : null}

@@ -1,3 +1,4 @@
+import { lineLength } from '@tracking/core';
 import type { SavedRoute } from '@tracking/db';
 import { spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -7,10 +8,11 @@ import { CollectionPicker } from '../../components/CollectionPicker';
 import { ElevationChart } from '../../components/ElevationChart';
 import { Screen } from '../../components/Screen';
 import { SurfaceBar } from '../../components/SurfaceBar';
-import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
+import { type MapLine, TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Card, Chip, Empty, Field, IconButton, Pill, SectionTitle, StatRow, T } from '../../components/ui';
 import { WeatherCard } from '../../components/WeatherCard';
 import { DIFFICULTY_LABEL, relativeDay, useFormat } from '../../lib/format';
+import { joinedParts } from '../../lib/routeColor';
 import { activeRouteFrom, savedBreakdown } from '../../lib/routes';
 import { session } from '../../lib/session';
 import { shareGpx } from '../../lib/share';
@@ -48,6 +50,19 @@ export default function RouteDetail() {
   }, [r]);
 
   const breakdown = useMemo(() => (r ? savedBreakdown(r) : null), [r]);
+  // A route saved from joined recordings draws each part in its own colour, with dashed links between them.
+  const parts = useMemo(() => (r ? joinedParts(r) : null), [r]);
+  const mapLines = useMemo<MapLine[]>(() => {
+    if (!r) return [];
+    if (!parts) return [{ id: 'r', points: r.coordinates, color: c.primary, width: 5 }];
+    const out: MapLine[] = parts.map((p, i) => ({ id: `part${i}`, points: p.points, color: p.color, width: 5 }));
+    parts.forEach((p, i) => {
+      const next = parts[i + 1];
+      const from = p.points[p.points.length - 1];
+      if (next && from && next.points[0]) out.push({ id: `link${i}`, points: [from, next.points[0]], color: c.onSurfaceVariant, width: 3, dashed: true });
+    });
+    return out;
+  }, [r, parts, c.primary, c.onSurfaceVariant]);
 
   if (r === undefined) return <Screen title="Route">{null}</Screen>;
   if (r === null)
@@ -135,7 +150,7 @@ export default function RouteDetail() {
         <TrailMap
           ref={map}
           initialCenter={start ?? undefined}
-          lines={[{ id: 'r', points: r.coordinates, color: c.primary, width: 5 }]}
+          lines={mapLines}
           pins={[
             ...(start ? [{ id: 'a', at: start, color: c.primary, size: 16 }] : []),
             ...(r.coordinates.length > 1 ? [{ id: 'b', at: r.coordinates[r.coordinates.length - 1]!, color: c.secondary, size: 16 }] : []),
@@ -143,6 +158,26 @@ export default function RouteDetail() {
           showUser={false}
         />
       </View>
+
+      {parts ? (
+        <View style={{ gap: spacing.xs }}>
+          {parts.map((p, i) => (
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: p.color, alignItems: 'center', justifyContent: 'center' }}>
+                <T v="labelSm" style={{ color: '#FFFFFF' }}>
+                  {String(i + 1)}
+                </T>
+              </View>
+              <T v="bodyMd" style={{ flex: 1 }} numberOfLines={1}>
+                {p.name}
+              </T>
+              <T v="bodySm" tone="muted">
+                {f.distance(lineLength(p.points))}
+              </T>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
         {r.difficulty ? <Pill label={DIFFICULTY_LABEL[r.difficulty]} tone="primary" /> : null}
