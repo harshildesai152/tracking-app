@@ -2,4 +2,14 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <!-- Lets Android 16 and later show the recording as a live update chip in the status bar. -->
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <!-- Daily plan reminders are set again after the phone restarts. -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <application>
+    <receiver android:name="expo.modules.recordingnotification.DailyReminderReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+  </application>
 </manifest>

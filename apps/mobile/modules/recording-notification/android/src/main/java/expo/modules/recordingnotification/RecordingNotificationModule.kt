@@ -35,6 +35,16 @@ class ShowOptions : Record {
   @Field val openLabel: String = "Open app"
 }
 
+class ReminderOptions : Record {
+  @Field val id: String = ""
+  @Field val hour: Int = 18
+  @Field val minute: Int = 0
+  @Field val title: String = ""
+  @Field val text: String = ""
+  /** 1 = Sunday to 7 = Saturday; empty means every day. */
+  @Field val days: List<Int> = emptyList()
+}
+
 /**
  * The notification shown while a recording runs: live time, distance and climb, a Pause or
  * Resume button and Open app. It takes the place of the location service's own notification
@@ -62,6 +72,20 @@ class RecordingNotificationModule : Module() {
       // The buttons can't reach the app any more, so leave only Open app on the notification.
       val opts = last
       if (opts != null) runCatching { post(opts, withActions = false) }
+    }
+
+    Function("setReminder") { o: ReminderOptions ->
+      DailyReminders.set(context, DailyReminders.Reminder(o.id, o.hour.coerceIn(0, 23), o.minute.coerceIn(0, 59), o.title, o.text, o.days.filter { it in 1..7 }))
+      Unit
+    }
+
+    Function("cancelReminder") { id: String ->
+      DailyReminders.cancel(context, id)
+      Unit
+    }
+
+    Function("reminderIds") {
+      DailyReminders.list(context).map { it.id }
     }
 
     Function("show") { options: ShowOptions ->

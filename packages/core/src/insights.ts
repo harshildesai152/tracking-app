@@ -1,0 +1,278 @@
+import type { Sport } from './types';
+
+/** The few facts about a finished activity that goals, streaks, challenges and analytics need. */
+export interface ActivityFact {
+  startedAt: number;
+  sport: Sport;
+  distance: number;
+  movingTime: number;
+  gain: number;
+  maxSpeed?: number;
+  averageSpeed?: number;
+}
+
+export interface DayTotal {
+  distance: number;
+  time: number;
+  count: number;
+  gain: number;
+}
+
+const DAY = 86_400_000;
+
+/** The local calendar day of a moment, as YYYY-MM-DD, for a time zone offset in minutes east of UTC. */
+export function dayKey(ms: number, offsetMinutes: number): string {
+  return new Date(ms + offsetMinutes * 60_000).toISOString().slice(0, 10);
+}
+
+/** Moves a YYYY-MM-DD day by a number of days. */
+export function addDays(key: string, days: number): string {
+  return new Date(Date.parse(`${key}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+}
+
+/** Days from one YYYY-MM-DD to another (positive when `to` is later). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
+}
+
+/** 0 = Sunday to 6 = Saturday, for a YYYY-MM-DD day. */
+export function weekdayOf(key: string): number {
+  return new Date(`${key}T00:00:00Z`).getUTCDay();
+}
+
+/** The last `n` days up to and including `today`, oldest first. */
+export function lastDays(today: string, n: number): string[] {
+  return Array.from({ length: n }, (_, i) => addDays(today, i - n + 1));
+}
+
+/** Totals per local day. */
+export function dailyTotals(acts: readonly ActivityFact[], offsetMinutes: number): Map<string, DayTotal> {
+  const out = new Map<string, DayTotal>();
+  for (const a of acts) {
+    const k = dayKey(a.startedAt, offsetMinutes);
+    const t = out.get(k) ?? { distance: 0, time: 0, count: 0, gain: 0 };
+    t.distance += a.distance;
+    t.time += a.movingTime;
+    t.count += 1;
+    t.gain += a.gain;
+    out.set(k, t);
+  }
+  return out;
+}
+
+export type GoalKind = 'time' | 'distance' | 'activities';
+
+export interface DailyGoal {
+  kind: GoalKind;
+  /** Milliseconds for time, metres for distance, a count for activities. */
+  value: number;
+  /** Which sports count. Empty means all. */
+  sports: Sport[];
+}
+
+export const FOOT_SPORTS: Sport[] = ['walking', 'hiking', 'running', 'trekking'];
+
+/** How far a day is towards the goal: 0 to 1 (can pass 1). */
+export function goalProgress(total: DayTotal | undefined, goal: DailyGoal): number {
+  if (!total || goal.value <= 0) return 0;
+  const v = goal.kind === 'time' ? total.time : goal.kind === 'distance' ? total.distance : total.count;
+  return v / goal.value;
+}
+
+/** Only the activities whose sport counts for a goal or challenge. */
+export function forSports<T extends { sport: Sport }>(acts: readonly T[], sports: readonly Sport[]): T[] {
+  return sports.length ? acts.filter((a) => sports.includes(a.sport)) : [...acts];
+}
+
+export interface Streak {
+  /** Days in a row the goal was met, up to today (a streak stays alive until today is over). */
+  current: number;
+  best: number;
+  todayDone: boolean;
+}
+
+/** Streaks from the set of days the goal was met. */
+export function streaks(metDays: ReadonlySet<string>, today: string): Streak {
+  const todayDone = metDays.has(today);
+  let current = 0;
+  for (let d = todayDone ? today : addDays(today, -1); metDays.has(d); d = addDays(d, -1)) current++;
+  let best = 0;
+  for (const d of metDays) {
+    if (metDays.has(addDays(d, -1))) continue;
+    let n = 0;
+    for (let x = d; metDays.has(x); x = addDays(x, 1)) n++;
+    best = Math.max(best, n);
+  }
+  return { current, best: Math.max(best, current), todayDone };
+}
+
+/** The days a goal was met. */
+export function goalDays(acts: readonly ActivityFact[], goal: DailyGoal, offsetMinutes: number): Set<string> {
+  const totals = dailyTotals(forSports(acts, goal.sports), offsetMinutes);
+  const out = new Set<string>();
+  for (const [k, t] of totals) if (goalProgress(t, goal) >= 1) out.add(k);
+  return out;
+}
+
+export type ChallengeKind = 'streak' | 'distance' | 'time' | 'climb' | 'count';
+
+export interface ChallengeDef {
+  id: string;
+  title: string;
+  description: string;
+  kind: ChallengeKind;
+  /** Streak: days in a row. Distance: metres. Time: ms. Climb: metres. Count: activities. */
+  target: number;
+  /** How many days the challenge lasts from the day it is joined. */
+  days: number;
+  sports: Sport[];
+  /** For streak challenges, what each day needs. */
+  perDay?: DailyGoal;
+}
+
+export const CHALLENGES: ChallengeDef[] = [
+  {
+    id: 'walk-7',
+    title: '7-day walking streak',
+    description: 'Walk, hike or run for 30 minutes every day for a week.',
+    kind: 'streak',
+    target: 7,
+    days: 7,
+    sports: FOOT_SPORTS,
+    perDay: { kind: 'time', value: 30 * 60_000, sports: FOOT_SPORTS },
+  },
+  {
+    id: 'walk-30',
+    title: '30 days on foot',
+    description: 'Walk, hike or run for at least 20 minutes every day for 30 days.',
+    kind: 'streak',
+    target: 30,
+    days: 30,
+    sports: FOOT_SPORTS,
+    perDay: { kind: 'time', value: 20 * 60_000, sports: FOOT_SPORTS },
+  },
+  { id: 'km-50', title: '50 km in 30 days', description: 'Cover 50 km on foot or by bike within 30 days.', kind: 'distance', target: 50_000, days: 30, sports: [] },
+  { id: 'hours-10', title: '10 active hours in 30 days', description: 'Spend 10 hours moving within 30 days.', kind: 'time', target: 10 * 3_600_000, days: 30, sports: [] },
+  { id: 'climb-1000', title: '1,000 m of climbing in 30 days', description: 'Climb 1,000 m in total within 30 days.', kind: 'climb', target: 1000, days: 30, sports: [] },
+  { id: 'ten-in-14', title: '10 activities in 2 weeks', description: 'Record 10 activities within 14 days.', kind: 'count', target: 10, days: 14, sports: [] },
+];
+
+export interface ChallengeProgress {
+  value: number;
+  target: number;
+  fraction: number;
+  done: boolean;
+  /** Days left, counting today; 0 once it is over. */
+  daysLeft: number;
+  /** Over without reaching the target. */
+  missed: boolean;
+}
+
+/** Progress of a challenge joined on `joinedDay` (YYYY-MM-DD), counting activities from that day on. */
+export function challengeProgress(def: ChallengeDef, joinedDay: string, acts: readonly ActivityFact[], offsetMinutes: number, today: string): ChallengeProgress {
+  const end = addDays(joinedDay, def.days - 1);
+  const inWindow = forSports(acts, def.sports).filter((a) => {
+    const k = dayKey(a.startedAt, offsetMinutes);
+    return k >= joinedDay && k <= end;
+  });
+  let value = 0;
+  if (def.kind === 'streak' && def.perDay) {
+    const met = goalDays(inWindow, def.perDay, offsetMinutes);
+    // The longest run of days in a row inside the window.
+    value = streaks(met, end < today ? end : today).best;
+  } else if (def.kind === 'distance') value = inWindow.reduce((s, a) => s + a.distance, 0);
+  else if (def.kind === 'time') value = inWindow.reduce((s, a) => s + a.movingTime, 0);
+  else if (def.kind === 'climb') value = inWindow.reduce((s, a) => s + a.gain, 0);
+  else value = inWindow.length;
+  const done = value >= def.target;
+  const daysLeft = Math.max(0, daysBetween(today, end) + 1);
+  return { value, target: def.target, fraction: Math.min(1, value / def.target), done, daysLeft, missed: !done && daysLeft === 0 };
+}
+
+export interface PeriodBucket {
+  /** First day of the bucket, YYYY-MM-DD. */
+  start: string;
+  distance: number;
+  time: number;
+  count: number;
+  gain: number;
+}
+
+/** Totals for each of the last `n` weeks (weeks start on Monday), oldest first. */
+export function weeklyBuckets(acts: readonly ActivityFact[], offsetMinutes: number, today: string, n: number): PeriodBucket[] {
+  const back = (weekdayOf(today) + 6) % 7;
+  const thisMonday = addDays(today, -back);
+  const out: PeriodBucket[] = Array.from({ length: n }, (_, i) => ({ start: addDays(thisMonday, (i - n + 1) * 7), distance: 0, time: 0, count: 0, gain: 0 }));
+  const first = out[0]!.start;
+  for (const a of acts) {
+    const k = dayKey(a.startedAt, offsetMinutes);
+    if (k < first || k > today) continue;
+    const i = Math.floor(daysBetween(first, k) / 7);
+    const b = out[i];
+    if (!b) continue;
+    b.distance += a.distance;
+    b.time += a.movingTime;
+    b.count += 1;
+    b.gain += a.gain;
+  }
+  return out;
+}
+
+/** Totals for each of the last `n` months, oldest first. */
+export function monthlyBuckets(acts: readonly ActivityFact[], offsetMinutes: number, today: string, n: number): PeriodBucket[] {
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  const out: PeriodBucket[] = Array.from({ length: n }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1));
+    return { start: d.toISOString().slice(0, 10), distance: 0, time: 0, count: 0, gain: 0 };
+  });
+  const index = new Map(out.map((b, i) => [b.start.slice(0, 7), i]));
+  for (const a of acts) {
+    const i = index.get(dayKey(a.startedAt, offsetMinutes).slice(0, 7));
+    if (i === undefined) continue;
+    const b = out[i]!;
+    b.distance += a.distance;
+    b.time += a.movingTime;
+    b.count += 1;
+    b.gain += a.gain;
+  }
+  return out;
+}
+
+/** How many activities started in each hour of the day (0 to 23), local time. */
+export function hourHistogram(acts: readonly ActivityFact[], offsetMinutes: number): number[] {
+  const out = new Array<number>(24).fill(0);
+  for (const a of acts) out[new Date(a.startedAt + offsetMinutes * 60_000).getUTCHours()]! += 1;
+  return out;
+}
+
+/** Distance on each weekday, Monday first. */
+export function weekdayDistance(acts: readonly ActivityFact[], offsetMinutes: number): number[] {
+  const out = new Array<number>(7).fill(0);
+  for (const a of acts) out[(weekdayOf(dayKey(a.startedAt, offsetMinutes)) + 6) % 7]! += a.distance;
+  return out;
+}
+
+export interface SportShare {
+  sport: Sport;
+  count: number;
+  distance: number;
+  time: number;
+}
+
+/** Totals per sport, largest moving time first. */
+export function sportShares(acts: readonly ActivityFact[]): SportShare[] {
+  const m = new Map<Sport, SportShare>();
+  for (const a of acts) {
+    const s = m.get(a.sport) ?? { sport: a.sport, count: 0, distance: 0, time: 0 };
+    s.count += 1;
+    s.distance += a.distance;
+    s.time += a.movingTime;
+    m.set(a.sport, s);
+  }
+  return [...m.values()].sort((a, b) => b.time - a.time);
+}
+
+/** Change from one value to another as a fraction, or null when there was nothing before. */
+export function change(before: number, now: number): number | null {
+  return before > 0 ? (now - before) / before : null;
+}

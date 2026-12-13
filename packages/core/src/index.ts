@@ -18,3 +18,4 @@ export * from './listFilter';
 export * from './autoPause';
 export * from './geoid';
 export * from './clean';
+export * from './insights';

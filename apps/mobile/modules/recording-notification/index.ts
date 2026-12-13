@@ -13,6 +13,16 @@ export interface ShowOptions {
   openLabel?: string;
 }
 
+export interface ReminderOptions {
+  id: string;
+  hour: number;
+  minute: number;
+  title: string;
+  text: string;
+  /** 1 = Sunday to 7 = Saturday; empty means every day. */
+  days: number[];
+}
+
 type Events = { onAction: (e: { action: 'pause' | 'resume' }) => void };
 
 declare class RecordingNotificationModule extends NativeModule<Events> {
@@ -21,6 +31,10 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   areEnabled(): boolean;
   liveUpdateStatus(): 'unsupported' | 'allowed' | 'off' | 'shown';
   openLiveUpdateSettings(): boolean;
+  /** Added in version 0.2.17; missing in older builds. */
+  setReminder?(options: ReminderOptions): void;
+  cancelReminder?(id: string): void;
+  reminderIds?(): string[];
 }
 
 /** The app's own Android module; null on iOS and in builds made before it was added. */

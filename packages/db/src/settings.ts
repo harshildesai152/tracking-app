@@ -75,6 +75,12 @@ export interface AppSettings {
   lastMapCenter: { lat: number; lon: number } | null;
   /** Pause the timer by itself while standing still, and carry on when moving again. */
   autoPause: boolean;
+  /** The daily plan: what counts as a done day for the streak. Null until set. */
+  dailyGoal: { kind: 'time' | 'distance' | 'activities'; value: number; sports: Sport[] } | null;
+  /** A daily reminder for the plan, at this local time, on these days (1 = Sunday to 7 = Saturday; empty = every day). */
+  dailyReminder: { on: boolean; hour: number; minute: number; days: number[] };
+  /** Challenges the person joined, with the local day they joined (YYYY-MM-DD). */
+  challenges: Array<{ id: string; joined: string }>;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -126,6 +132,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoMatchRoads: false,
   lastMapCenter: null,
   autoPause: false,
+  dailyGoal: null,
+  dailyReminder: { on: false, hour: 18, minute: 0, days: [] },
+  challenges: [],
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

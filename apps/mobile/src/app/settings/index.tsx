@@ -48,6 +48,8 @@ export default function SettingsScreen() {
 
       <SettingsGroup title="Tools">
         <LinkRow icon="bar-chart" title="Statistics" subtitle="Monthly and yearly totals, personal records" href="/stats" />
+        <LinkRow icon="insights" title="Analytics" subtitle="Charts of distance, time, sports and habits" href="/analytics" />
+        <LinkRow icon="local-fire-department" title="Daily plan and streaks" subtitle="Daily goal, reminder and challenges" href="/goals" />
         <LinkRow icon="layers" title="Route history" subtitle="Show, join and follow recorded routes" href="/history" />
         <LinkRow icon="timeline" title="Timeline" subtitle="Your activities by day" href="/timeline" />
         <LinkRow icon="build" title="Gear" subtitle="Bikes and shoes, distance and service reminders" href="/gear" />
