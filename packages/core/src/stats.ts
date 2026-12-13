@@ -1,4 +1,5 @@
 import { ELEVATION_RULES, gainLoss, smoothElevations, type ElevationSource } from './elevation';
+import { isRealMove } from './clean';
 import { haversine } from './geo';
 import type { Sport, TrackPoint } from './types';
 
@@ -76,6 +77,27 @@ export function windowedMaxSpeed(seg: readonly TrackPoint[], window = 15_000): n
 }
 
 /**
+ * Highest speed from the phone's own (Doppler) speeds, after a 5-fix median so one odd
+ * reading does not count, and never more than 1.5 times the speed the positions show.
+ * Undefined when most fixes have no speed, as in imported files.
+ */
+export function deviceMaxSpeed(seg: readonly TrackPoint[]): number | undefined {
+  const speeds = seg.map((p) => p.speed);
+  const known = speeds.filter((v): v is number => v !== undefined && Number.isFinite(v));
+  if (seg.length < 5 || known.length < seg.length * 0.6) return undefined;
+  let max = 0;
+  for (let i = 2; i < speeds.length - 2; i++) {
+    const w = speeds.slice(i - 2, i + 3).filter((v): v is number => v !== undefined && Number.isFinite(v));
+    if (w.length < 3) continue;
+    w.sort((x, y) => x - y);
+    const m = w[Math.floor(w.length / 2)] as number;
+    if (m > max) max = m;
+  }
+  const positional = windowedMaxSpeed(removeSpikes(seg), 10_000);
+  return positional > 0 ? Math.min(max, positional * 1.5) : max;
+}
+
+/**
  * Statistics for a recording made of segments (each pause starts a new segment).
  * Distance between segments is not counted.
  */
@@ -107,12 +129,14 @@ export function computeTrackStats(segments: readonly (readonly TrackPoint[])[], 
       if (a.time !== undefined && b.time !== undefined) {
         const dt = b.time - a.time;
         if (dt > 0) {
-          const v = d / (dt / 1000);
+          // Over short steps the phone's Doppler speed is more exact than distance over time;
+          // across a long step (a GPS gap) only the average speed is known.
+          const v = dt <= 10_000 && a.speed !== undefined && b.speed !== undefined ? (a.speed + b.speed) / 2 : d / (dt / 1000);
           if (v >= movingThreshold && dt <= maxGap) movingTime += dt;
         }
       }
     }
-    const segMax = windowedMaxSpeed(removeSpikes(seg), options.maxSpeedWindow ?? 15_000);
+    const segMax = deviceMaxSpeed(seg) ?? windowedMaxSpeed(removeSpikes(seg), options.maxSpeedWindow ?? 15_000);
     if (segMax > maxSpeed) maxSpeed = segMax;
 
     const eles = smoothElevations(seg, source).filter((e): e is number => e !== undefined && Number.isFinite(e));
@@ -166,37 +190,25 @@ export interface FixFilterOptions {
 
 /** Filter settings that suit how fast each kind of activity moves. */
 export function fixFilterFor(sport: Sport): FixFilterOptions {
-  if (sport === 'car' || sport === 'two-wheeler') return { minDistance: 8, maxSpeed: 85, stationarySpeed: 1 };
+  // Vehicles: GPS is often 35 to 50 m rough between buildings and under flyovers, and the
+  // Doppler speed makes the rough fixes safe to use; small steps keep turns in lanes.
+  if (sport === 'car' || sport === 'two-wheeler') return { maxAccuracy: 50, minDistance: 3, maxSpeed: 85, stationarySpeed: 1 };
   return {};
 }
 
 /**
- * Decides whether a new GPS fix should be stored, given the last stored fix.
- * Used live while recording, so it only looks at one previous point.
+ * Decides whether a new GPS fix is a real move from the last kept fix.
+ * The recorder stores every usable fix; this rule is applied when the line is cleaned
+ * (see cleanSegment), and stays exported for callers that filter one fix at a time.
  *
- * Standing still, GPS positions wander by about their accuracy radius (much more indoors).
- * A fix is only kept when it is further from the last kept fix than that uncertainty,
- * and further still when the phone itself reports that it is not moving.
+ * Standing still, GPS positions wander by about their accuracy radius (much more indoors),
+ * so a fix only counts once it is further away than that. Moving, the phone's own Doppler
+ * speed is reliable, so a few metres are enough and curves keep their shape.
  */
 export function acceptFix(prev: TrackPoint | undefined, next: TrackPoint, options: FixFilterOptions = {}): boolean {
   const maxAccuracy = options.maxAccuracy ?? 35;
-  const minDistance = options.minDistance ?? 4;
-  const maxSpeed = options.maxSpeed ?? 70;
-  const stationarySpeed = options.stationarySpeed ?? 0.5;
   if (!Number.isFinite(next.lat) || !Number.isFinite(next.lon)) return false;
   if (next.accuracy !== undefined && next.accuracy > maxAccuracy) return false;
   if (!prev) return true;
-  const d = haversine(prev, next);
-  const acc = next.accuracy ?? prev.accuracy ?? 0;
-  const prevAcc = prev.accuracy ?? acc;
-  const uncertainty = Math.max(minDistance, (acc + prevAcc) / 2);
-  if (d < uncertainty) return false;
-  // The phone's own speed comes from the Doppler shift and is reliable when it says "not moving".
-  if (next.speed !== undefined && next.speed >= 0 && next.speed < stationarySpeed && d < uncertainty * 2.5) return false;
-  if (prev.time !== undefined && next.time !== undefined) {
-    const dt = (next.time - prev.time) / 1000;
-    if (dt <= 0) return false;
-    if (d / dt > maxSpeed) return false;
-  }
-  return true;
+  return isRealMove(prev, next, options);
 }

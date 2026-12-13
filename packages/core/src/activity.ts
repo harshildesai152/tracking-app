@@ -6,7 +6,7 @@ import type { LatLng, TrackPoint } from './types';
  * Bump when the way activity statistics are computed changes, so saved activities are
  * recomputed from their stored points the next time they are opened.
  */
-export const STATS_VERSION = 2;
+export const STATS_VERSION = 3;
 
 /** One point of an activity, with everything the charts and the map cursor need. */
 export interface ActivitySample extends LatLng {

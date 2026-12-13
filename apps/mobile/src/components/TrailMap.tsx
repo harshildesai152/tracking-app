@@ -1,5 +1,5 @@
 import { Camera, GeoJSONSource, Layer, Map, Marker, NativeUserLocation, type CameraRef } from '@maplibre/maplibre-react-native';
-import { bboxOf, type LatLng } from '@tracking/core';
+import { bboxOf, directionArrows, lineLength, type LatLng } from '@tracking/core';
 import { MAP_STYLES, rasterBaseMap, rasterStyle, SPORT_OVERLAY_COLOR, type MapStyleId } from '@tracking/providers';
 import { spacing } from '@tracking/ui-tokens';
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -16,6 +16,18 @@ export interface MapLine {
   color: string;
   width?: number;
   dashed?: boolean;
+  /** Small arrows inside the line showing which way it was travelled. */
+  arrows?: boolean;
+  /** 0 to 1; a faded line for the part of a replay not reached yet. */
+  opacity?: number;
+}
+
+/** V-shaped arrows along a line, spaced so a whole track shows about a dozen. */
+function arrowShapes(points: readonly LatLng[]): number[][][] {
+  const length = lineLength(points);
+  if (length < 60) return [];
+  const spacing = Math.min(2000, Math.max(30, length / 12));
+  return directionArrows(points, spacing, spacing * 0.28).map((v) => v.map((p) => [p.lon, p.lat]));
 }
 
 export interface MapPin {
@@ -34,6 +46,8 @@ export interface TrailMapHandle {
   fitTo(points: readonly LatLng[], padding?: number): void;
   /** Moves the map to a point. Waits for the map to finish loading first, and resolves when the move is done. */
   centerOn(p: LatLng, zoom?: number): Promise<void>;
+  /** Glides the map to a point without changing the zoom, for following a replay. */
+  panTo(p: LatLng): void;
 }
 
 /**
@@ -113,6 +127,9 @@ export const TrailMap = forwardRef<
           pending.current = { p, zoom, done };
         }
       });
+    },
+    panTo(p) {
+      if (loaded.current) camera.current?.easeTo({ center: [p.lon, p.lat], duration: 250 });
     },
   }));
 
@@ -220,12 +237,33 @@ export const TrailMap = forwardRef<
               id={`src-${l.id}`}
               data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l.points.map((p) => [p.lon, p.lat]) } }}
             >
-              <Layer id={`casing-${l.id}`} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#FFFFFF', 'line-width': (l.width ?? 5) + 3.5, 'line-opacity': 0.9 }} />
+              <Layer id={`casing-${l.id}`} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#FFFFFF', 'line-width': (l.width ?? 5) + 3.5, 'line-opacity': 0.9 * (l.opacity ?? 1) }} />
               <Layer
                 id={`line-${l.id}`}
                 type="line"
                 layout={{ 'line-join': 'round', 'line-cap': 'round' }}
-                paint={{ 'line-color': l.color, 'line-width': l.width ?? 5, ...(l.dashed ? { 'line-dasharray': [1.5, 1.5] } : {}) }}
+                paint={{
+                  'line-color': l.color,
+                  'line-width': l.width ?? 5,
+                  ...(l.opacity !== undefined ? { 'line-opacity': l.opacity } : {}),
+                  ...(l.dashed ? { 'line-dasharray': [1.5, 1.5] } : {}),
+                }}
+              />
+            </GeoJSONSource>
+          ))}
+        {lines
+          .filter((l) => l.arrows && l.points.length > 1)
+          .map((l) => (
+            <GeoJSONSource
+              key={`arrows-${l.id}`}
+              id={`src-arrows-${l.id}`}
+              data={{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: arrowShapes(l.points) } }}
+            >
+              <Layer
+                id={`arrows-${l.id}`}
+                type="line"
+                layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+                paint={{ 'line-color': '#FFFFFF', 'line-width': Math.max(1.5, (l.width ?? 5) * 0.4) }}
               />
             </GeoJSONSource>
           ))}

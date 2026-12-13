@@ -1,4 +1,4 @@
-import { computeTrackStats, detectStops, sameStop, STATS_VERSION, type ElevationSource, type Sport, type TrackPoint } from '@tracking/core';
+import { cleanSegments, computeTrackStats, detectStops, fixFilterFor, sameStop, STATS_VERSION, type ElevationSource, type Sport, type TrackPoint } from '@tracking/core';
 import type { SqlDriver, SqlValue } from './driver';
 import { newId } from './ids';
 import type { Visibility } from './routes';
@@ -144,8 +144,8 @@ export class ActivityRepository {
     const id = newId();
     const t = input.startedAt ?? Date.now();
     await this.db.run(
-      `INSERT INTO activity (id, name, sport, status, route_id, started_at, line_color, elevation_source, created_at, updated_at)
-       VALUES (?, ?, ?, 'recording', ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO activity (id, name, sport, status, route_id, started_at, line_color, elevation_source, height_datum, created_at, updated_at)
+       VALUES (?, ?, ?, 'recording', ?, ?, ?, ?, 'msl', ?, ?)`,
       [id, input.name ?? defaultName(input.sport, t), input.sport, input.routeId ?? null, t, input.lineColor ?? null, input.elevationSource ?? 'gps', t, t],
     );
     return id;
@@ -182,9 +182,14 @@ export class ActivityRepository {
     await this.db.run('UPDATE activity SET status = ?, elapsed_ms = ?, updated_at = ? WHERE id = ?', [status, elapsed, now, id]);
   }
 
-  /** The recorded points, split at pauses. Corrected activities return the elevation-model heights. */
-  async segments(activityId: string): Promise<TrackPoint[][]> {
-    const src = await this.db.get<{ elevation_source: string | null }>('SELECT elevation_source FROM activity WHERE id = ?', [activityId]);
+  /**
+   * The recorded line, split at pauses. Corrected activities return the elevation-model heights.
+   * Phone recordings are cleaned (see cleanSegment in @tracking/core): every usable fix is stored,
+   * and the line, stats and replay all use the same cleaned points. Pass raw for the stored fixes,
+   * one per row, as needed when saving something per stored point.
+   */
+  async segments(activityId: string, options: { raw?: boolean } = {}): Promise<TrackPoint[][]> {
+    const src = await this.db.get<{ elevation_source: string | null; sport: string }>('SELECT elevation_source, sport FROM activity WHERE id = ?', [activityId]);
     const useMap = src?.elevation_source === 'map';
     const rows = await this.db.all<{
       segment: number;
@@ -213,7 +218,36 @@ export class ActivityRepository {
       if (r.heading !== null) p.heading = r.heading;
       (out[out.length - 1] as TrackPoint[]).push(p);
     }
-    return out;
+    // Imported files have no accuracy per point and are used as they are.
+    const fromPhone = rows.some((r) => r.accuracy !== null);
+    if (options.raw || !fromPhone || !src) return out;
+    return cleanSegments(out, fixFilterFor(src.sport as Sport));
+  }
+
+  /**
+   * Turns phone altitudes of older activities into heights above sea level, once.
+   * Android reports heights above the WGS84 ellipsoid; `convert` maps one to sea level,
+   * or is null where the phone already gave sea-level heights (iOS). Returns how many were changed.
+   */
+  async fixHeightDatum(convert: ((lat: number, lon: number, ele: number) => number) | null): Promise<number> {
+    const rows = await this.db.all<{ id: string }>('SELECT id FROM activity WHERE height_datum IS NULL');
+    if (!rows.length) return 0;
+    let changed = 0;
+    for (const { id } of rows) {
+      await this.db.transaction(async () => {
+        if (convert) {
+          const pts = await this.db.all<{ seq: number; lat: number; lon: number; ele: number }>(
+            'SELECT seq, lat, lon, ele FROM gps_point WHERE activity_id = ? AND ele IS NOT NULL AND accuracy IS NOT NULL',
+            [id],
+          );
+          for (const p of pts) await this.db.run('UPDATE gps_point SET ele = ? WHERE activity_id = ? AND seq = ?', [convert(p.lat, p.lon, p.ele), id, p.seq]);
+          if (pts.length) changed++;
+        }
+        // stats_version 0 makes the numbers be worked out again the next time it is opened.
+        await this.db.run("UPDATE activity SET height_datum = 'msl', stats_version = 0 WHERE id = ?", [id]);
+      });
+    }
+    return changed;
   }
 
   /** Computes final statistics from the stored points and marks the activity finished. */
@@ -221,6 +255,7 @@ export class ActivityRepository {
     const source = await this.sourceOf(id);
     const segs = await this.segments(id);
     const s = computeTrackStats(segs, { elevationSource: source });
+    elapsed = await this.trimmedElapsed(id, elapsed);
     await this.db.run(
       `UPDATE activity SET status = 'finished', ended_at = ?, elapsed_ms = ?, distance_m = ?, moving_ms = ?,
         avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?, elevation_source = ?, stats_version = ?, updated_at = ? WHERE id = ?`,
@@ -230,6 +265,21 @@ export class ActivityRepository {
     const a = await this.get(id);
     if (!a) throw new Error(`Activity ${id} not found`);
     return a;
+  }
+
+  /**
+   * Timer time without the wait for the first GPS fix and the time after the last one.
+   * The timer starts when Start is pressed, but the phone can take minutes to find itself,
+   * which made elapsed time minutes longer than the ride. Only the phone's own recordings
+   * are trimmed; with pauses the timer is already shorter than the span and is kept.
+   */
+  private async trimmedElapsed(id: string, elapsed: number): Promise<number> {
+    const r = await this.db.get<{ a: number | null; b: number | null }>(
+      'SELECT MIN(time) AS a, MAX(time) AS b FROM gps_point WHERE activity_id = ? AND accuracy IS NOT NULL',
+      [id],
+    );
+    const span = r?.a != null && r?.b != null ? r.b - r.a : 0;
+    return span > 0 && elapsed > span ? span : elapsed;
   }
 
   /**
@@ -245,21 +295,30 @@ export class ActivityRepository {
 
   /**
    * Recomputes a finished activity's numbers from its stored points with the current maths.
-   * Elapsed (timer) time is kept, because pauses are not stored as points.
+   * Elapsed (timer) time is kept, because pauses are not stored as points, except that the
+   * wait for the first GPS fix and the time after the last one are taken off.
    */
   async refreshStats(id: string, now = Date.now()): Promise<Activity | null> {
     const a = await this.get(id);
     if (!a || a.status !== 'finished') return a;
     const source = await this.sourceOf(id);
     const s = computeTrackStats(await this.segments(id), { elevationSource: source });
+    const elapsed = await this.trimmedElapsed(id, a.elapsed);
     // Moving time can never be more than the timer time.
-    const moving = a.elapsed > 0 ? Math.min(s.movingTime, a.elapsed) : s.movingTime;
+    const moving = elapsed > 0 ? Math.min(s.movingTime, elapsed) : s.movingTime;
     await this.db.run(
-      `UPDATE activity SET distance_m = ?, moving_ms = ?, avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?,
+      `UPDATE activity SET elapsed_ms = ?, distance_m = ?, moving_ms = ?, avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?,
         elevation_source = ?, stats_version = ?, updated_at = ? WHERE id = ?`,
-      [s.distance, moving, moving > 0 ? s.distance / (moving / 1000) : 0, s.maxSpeed, s.elevationGain, s.elevationLoss, s.maxElevation, s.minElevation, source, STATS_VERSION, now, id],
+      [elapsed, s.distance, moving, moving > 0 ? s.distance / (moving / 1000) : 0, s.maxSpeed, s.elevationGain, s.elevationLoss, s.maxElevation, s.minElevation, source, STATS_VERSION, now, id],
     );
     return this.get(id);
+  }
+
+  /** Recomputes every finished activity saved with older maths, oldest maths first. Returns how many. */
+  async refreshOutdatedStats(): Promise<number> {
+    const rows = await this.db.all<{ id: string }>("SELECT id FROM activity WHERE status = 'finished' AND stats_version < ? ORDER BY started_at DESC", [STATS_VERSION]);
+    for (const r of rows) await this.refreshStats(r.id);
+    return rows.length;
   }
 
   /**

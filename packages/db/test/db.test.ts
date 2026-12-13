@@ -140,6 +140,29 @@ describe('database', () => {
     expect((await activities.get(id))?.lineColor).toBe('#1E6B94');
   });
 
+  it('turns old Android heights into sea-level heights once, and keeps the raw fixes', async () => {
+    const r = await memoryRepos();
+    const id = await r.activities.start({ sport: 'two-wheeler', startedAt: 1_700_000_000_000 });
+    // Pretend this was recorded before heights were converted.
+    await r.db.run('UPDATE activity SET height_datum = NULL WHERE id = ?', [id]);
+    const pts: TrackPoint[] = line(30).map((p) => ({ ...p, ele: -22, accuracy: 6, speed: 5 }));
+    // A Wi-Fi position without a speed, 300 m off the road: stored, but not part of the line.
+    pts.splice(15, 0, { lat: 46.515, lon: 7.904, time: pts[14]!.time! + 1000, accuracy: 20 });
+    await r.activities.appendPoints(id, 0, pts);
+    await r.activities.finish(id, 300_000);
+    expect((await r.activities.segments(id, { raw: true }))[0]).toHaveLength(31);
+    expect((await r.activities.segments(id))[0]).toHaveLength(30);
+    expect(await r.activities.fixHeightDatum((_lat, _lon, ele) => ele + 57)).toBe(1);
+    expect(await r.activities.fixHeightDatum((_lat, _lon, ele) => ele + 57)).toBe(0);
+    expect((await r.activities.get(id))?.statsVersion).toBe(0);
+    expect(await r.activities.refreshOutdatedStats()).toBe(1);
+    const a = await r.activities.get(id);
+    expect(a?.minEle).toBeCloseTo(35, 6);
+    expect(a?.maxEle).toBeCloseTo(35, 6);
+    // The 300 s timer included waiting for GPS; elapsed is now the recorded span.
+    expect(a?.elapsed).toBeLessThan(300_000);
+  });
+
   it('stores places, collections and offline regions', async () => {
     const { places, collections, offline } = await memoryRepos();
     const p = await places.create({ name: 'Viewpoint bench', lat: 46.5, lon: 7.9, kind: 'viewpoint', notes: 'Best before 10:00' });

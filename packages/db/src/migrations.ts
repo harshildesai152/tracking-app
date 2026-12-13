@@ -266,6 +266,11 @@ CREATE INDEX idx_stop_activity ON activity_stop (activity_id);
 ALTER TABLE activity_photo ADD COLUMN stop_id TEXT REFERENCES activity_stop (id) ON DELETE SET NULL;
 ALTER TABLE activity ADD COLUMN stops_scanned INTEGER NOT NULL DEFAULT 0;
 `,
+  // Which height the phone's altitudes are measured from. Null for activities recorded before
+  // Android heights were turned from the WGS84 ellipsoid into heights above sea level.
+  `
+ALTER TABLE activity ADD COLUMN height_datum TEXT;
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

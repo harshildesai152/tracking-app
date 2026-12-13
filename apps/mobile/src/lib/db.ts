@@ -1,3 +1,5 @@
+import { ellipsoidToSeaLevel } from '@tracking/core';
+import { Platform } from 'react-native';
 import { openRepositories, type Repositories, type SqlDriver, type SqlValue } from '@tracking/db';
 import * as SQLite from 'expo-sqlite';
 
@@ -52,7 +54,15 @@ export function getRepos(): Promise<Repositories> {
     opening = (async () => {
       const db = await SQLite.openDatabaseAsync('tracking.db');
       await db.execAsync('PRAGMA journal_mode = WAL');
-      return openRepositories(driverFor(db));
+      const repos = await openRepositories(driverFor(db));
+      // Once per older activity: Android heights become sea-level heights. Must finish before
+      // recording resumes, so new points and old ones use the same datum.
+      await repos.activities.fixHeightDatum(
+        Platform.OS === 'android' ? (lat, lon, ele) => ellipsoidToSeaLevel(lat, lon, ele) : null,
+      );
+      // Numbers worked out with older rules are redone in the background.
+      void repos.activities.refreshOutdatedStats().catch(() => undefined);
+      return repos;
     })();
     opening.catch(() => {
       opening = null;

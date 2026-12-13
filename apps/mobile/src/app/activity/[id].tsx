@@ -13,6 +13,7 @@ import { Screen } from '../../components/Screen';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Card, Chip, Empty, Field, Icon, IconButton, Notice, SectionTitle, Segmented, StatRow, T } from '../../components/ui';
+import { trackLines } from '../../lib/trackLines';
 import { ACTIVITY_VERB, axisDistance, clockLabel, EFFORT_NAMES, paceLabel, useActivityAnalysis } from '../../lib/activityAnalysis';
 import { useFormat } from '../../lib/format';
 import { routeFromLine } from '../../lib/importLine';
@@ -187,7 +188,8 @@ export default function ActivityDetail() {
           onPress: async () => {
             setBusy('ele');
             try {
-              const pts = segments.flat();
+              // Heights are stored for every recorded fix, including ones left off the drawn line.
+              const pts = (await repos.activities.segments(a.id, { raw: true })).flat();
               const eles = await getElevations(providerContext(), pts);
               if (eles.filter((e) => Number.isFinite(e)).length < pts.length * 0.8) throw new Error('The elevation service did not return heights for this track.');
               await repos.activities.setMapElevations(a.id, eles.map((e) => (Number.isFinite(e) ? e : null)));
@@ -239,7 +241,7 @@ export default function ActivityDetail() {
           <TrailMap
             ref={map}
             initialCenter={first}
-            lines={segments.map((s, i) => ({ id: `s${i}`, points: s, color, width: 5 }))}
+            lines={trackLines(segments, color, { arrows: true })}
             pins={[
               ...photos.filter((p) => !p.stopId && p.lat != null && p.lon != null).map((p) => ({ id: p.id, at: { lat: p.lat!, lon: p.lon! }, color: c.tertiary, size: 12 })),
               ...stops.map((x, i) => ({ id: `stop-${x.id}`, at: x, color: c.tertiary, children: <Letter letter={String(i + 1)} color={c.tertiary} />, onPress: () => router.push(`/stop/${x.id}`) })),
@@ -489,8 +491,15 @@ export default function ActivityDetail() {
           <StatRow
             items={[
               { label: speedSport ? 'Avg speed' : 'Pace', value: avg },
+              { label: 'Max speed', value: f.speed(a.maxSpeed) },
               { label: 'Moving time', value: clockLabel(a.movingTime) },
+            ]}
+          />
+          <StatRow
+            items={[
+              { label: 'Stopped', value: clockLabel(Math.max(0, a.elapsed - a.movingTime)) },
               { label: 'Elapsed time', value: clockLabel(a.elapsed) },
+              { label: 'Distance', value: f.distance(a.distance) },
             ]}
           />
 

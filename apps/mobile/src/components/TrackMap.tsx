@@ -3,6 +3,7 @@ import { radii } from '@tracking/ui-tokens';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useApp } from '../state/app';
+import { trackLines } from '../lib/trackLines';
 import { TrailMap, type TrailMapHandle } from './TrailMap';
 import { T } from './ui';
 
@@ -29,7 +30,7 @@ export function TrackMap({ activityId, height = 190, color }: { activityId: stri
           showUser={false}
           initialCenter={first}
           initialZoom={13}
-          lines={segs.map((s, i) => ({ id: `t${i}`, points: s, color: color ?? c.tertiary, width: 4 }))}
+          lines={trackLines(segs, color ?? c.tertiary, { id: 't', width: 4, arrows: true })}
           pins={[
             ...(first ? [{ id: 'a', at: first, color: c.primary, children: <Letter letter="A" color={c.primary} /> }] : []),
             ...(last && all.length > 1 ? [{ id: 'b', at: last, color: c.secondary, children: <Letter letter="B" color={c.secondary} /> }] : []),

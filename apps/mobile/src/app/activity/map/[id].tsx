@@ -8,10 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileChart } from '../../../components/ProfileChart';
 import { Letter } from '../../../components/TrackMap';
 import { TrailMap, type TrailMapHandle } from '../../../components/TrailMap';
-import { Empty, IconButton, Segmented, T } from '../../../components/ui';
+import { Chip, Empty, IconButton, Segmented, T } from '../../../components/ui';
 import { axisDistance, clockLabel, paceLabel, useActivityAnalysis } from '../../../lib/activityAnalysis';
 import { useFormat } from '../../../lib/format';
 import { activityColor } from '../../../lib/routeColor';
+import { SPEED_COLORS, speedLines, trackLines } from '../../../lib/trackLines';
 import { SPORT_INFO } from '../../../lib/sports';
 import { useApp } from '../../../state/app';
 
@@ -34,6 +35,10 @@ export default function ActivityMap() {
   const [cursor, setCursor] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [stops, setStops] = useState<ActivityStop[]>([]);
+  const [speed, setSpeed] = useState(1);
+  const [follow, setFollow] = useState(false);
+  const [bySpeed, setBySpeed] = useState(false);
+  const speedColoured = useMemo(() => (bySpeed ? speedLines(segments) : []), [bySpeed, segments]);
 
   useEffect(() => {
     (async () => {
@@ -51,11 +56,11 @@ export default function ActivityMap() {
     if (all.length) setTimeout(() => map.current?.fitTo(all, 60), 350);
   }, [all]);
 
-  // Playback: walk the marker along the activity in about 20 seconds.
+  // Playback: walk the marker along the activity in about 20 seconds at 1×, faster at 2×, 4× and 8×.
   const n = an?.series.length ?? 0;
   useEffect(() => {
     if (!playing || n < 2) return;
-    const step = Math.max(1, Math.round(n / 400));
+    const step = Math.max(1, Math.round((n / 400) * speed));
     const timer = setInterval(() => {
       setCursor((i) => {
         const next = (i ?? -1) + step;
@@ -67,7 +72,20 @@ export default function ActivityMap() {
       });
     }, 50);
     return () => clearInterval(timer);
-  }, [playing, n]);
+  }, [playing, n, speed]);
+
+  // Keep the marker in view while it plays, if asked to.
+  const followAt = follow && cursor != null ? an?.series[cursor] : undefined;
+  useEffect(() => {
+    if (followAt) map.current?.panTo(followAt);
+  }, [followAt]);
+  // The part already travelled is drawn bold, the rest faded, so the replay reads like a timeline.
+  const travelled = useMemo(() => {
+    if (cursor == null || !an) return null;
+    const upTo = an.series[cursor];
+    if (!upTo) return null;
+    return segments.map((seg) => seg.filter((p) => p.time === undefined || upTo.time === undefined || p.time <= upTo.time));
+  }, [cursor, an, segments]);
 
   if (a === undefined) return <View style={{ flex: 1, backgroundColor: c.surface }} />;
   if (a === null || !an)
@@ -124,7 +142,13 @@ export default function ActivityMap() {
         initialCenter={first}
         showUser={false}
         compassTop={insets.top + 64}
-        lines={segments.map((seg, i) => ({ id: `s${i}`, points: seg, color, width: 5 }))}
+        lines={
+          bySpeed && speedColoured.length
+            ? speedColoured
+            : travelled
+            ? [...trackLines(segments, color, { id: 'all', width: 4, opacity: 0.35 }), ...trackLines(travelled, color, { id: 'done', arrows: true })]
+            : trackLines(segments, color, { arrows: true })
+        }
         pins={[
           ...(first ? [{ id: 'a', at: first, color: c.primary, children: <Letter letter="A" color={c.primary} /> }] : []),
           ...stops.map((x, i) => ({ id: `stop-${x.id}`, at: x, color: c.tertiary, children: <Letter letter={String(i + 1)} color={c.tertiary} />, onPress: () => router.push(`/stop/${x.id}`) })),
@@ -227,6 +251,24 @@ export default function ActivityMap() {
           <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }} numberOfLines={2}>
             {footer}
           </T>
+        </View>
+        <View style={st.controls}>
+          {[1, 2, 4, 8].map((x) => (
+            <Chip key={x} label={`${x}×`} selected={speed === x} onPress={() => setSpeed(x)} />
+          ))}
+          <View style={{ flex: 1 }} />
+          <Chip label="Follow" icon="my-location" selected={follow} onPress={() => setFollow((v) => !v)} />
+        </View>
+        <View style={st.controls}>
+          <Chip label="Speed colours" icon="palette" selected={bySpeed} onPress={() => setBySpeed((v) => !v)} />
+          {bySpeed ? ['Slow', 'Middle', 'Fast'].map((label, i) => (
+              <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 16, height: 5, borderRadius: 3, backgroundColor: SPEED_COLORS[i] }} />
+                <T v="bodySm" tone="muted">
+                  {label}
+                </T>
+              </View>
+            )) : null}
         </View>
       </View>
     </View>

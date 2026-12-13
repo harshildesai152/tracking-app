@@ -7,13 +7,15 @@ import { Alert, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View 
 import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LineColorPicker } from '../../components/LineColorPicker';
+import { PlanMenu } from '../../components/PlanMenu';
 import { Letter } from '../../components/TrackMap';
-import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
+import { TrailMap, type MapLine, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Icon, IconButton, type IconName, Notice, StatRow, T } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { currentPosition } from '../../lib/location';
 import { MANEUVER_ICON } from '../../lib/maneuverIcon';
 import { session } from '../../lib/session';
+import { trackLines } from '../../lib/trackLines';
 import { OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
@@ -77,6 +79,8 @@ function Idle() {
   const map = useRef<TrailMapHandle>(null);
   const collapsed = settings.navPanelCollapsed;
   const [sheetHeight, setSheetHeight] = useState(0);
+  const [menu, setMenu] = useState(false);
+  const [colouring, setColouring] = useState(false);
 
   useEffect(() => {
     currentPosition()
@@ -106,8 +110,23 @@ function Idle() {
     <View style={{ flex: 1, backgroundColor: c.surface }}>
       <TrailMap ref={map} follow="default" compassTop={insets.top + 12} layers />
       <View style={[st.recenter, { top: insets.top + 12, bottom: undefined }]}>
-        <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
+        <IconButton icon="more-vert" label="More options" filled onPress={() => setMenu(true)} />
       </View>
+      <PlanMenu
+        open={menu}
+        onClose={() => setMenu(false)}
+        items={[
+          { key: 'colour', label: 'Line colour', icon: 'palette', onPress: () => {
+            setColouring(true);
+            if (collapsed) void setSetting('navPanelCollapsed', false);
+          } },
+          { key: 'layers', label: 'Map layers', icon: 'layers', onPress: () => router.push('/layers') },
+          { key: 'timeline', label: 'Timeline', icon: 'timeline', onPress: () => router.push('/timeline') },
+          { key: 'history', label: 'Route history', icon: 'history', onPress: () => router.push('/history') },
+          { key: 'saved', label: 'Saved routes', icon: 'bookmarks', onPress: () => router.push('/saved') },
+          { key: 'plan', label: 'Plan a route', icon: 'route', onPress: () => router.push('/plan') },
+        ]}
+      />
       {sheetHeight ? (
         <View style={[st.recenter, { bottom: sheetHeight + spacing.md }]}>
           <IconButton icon="my-location" label="Show where I am" filled onPress={() => currentPosition().then((p) => p && map.current?.centerOn(p, 16)).catch(() => {})} />
@@ -138,7 +157,12 @@ function Idle() {
           </View>
         ) : (
           <>
-        <T v="headlineSm">What are you tracking?</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <T v="titleLg" style={{ flex: 1 }}>
+            What are you tracking?
+          </T>
+          <View style={{ width: 22, height: 6, borderRadius: 3, backgroundColor: settings.recordLineColor }} accessibilityLabel="Line colour" />
+        </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {MODES.map((m) => {
             const on = m.key === mode;
@@ -151,12 +175,9 @@ function Idle() {
                 accessibilityLabel={`${m.title}, ${m.subtitle}`}
                 style={[st.mode, { backgroundColor: on ? c.primaryContainer : c.surfaceContainer, borderColor: on ? c.primary : 'transparent' }]}
               >
-                <Icon name={m.icon} size={28} color={on ? c.onPrimaryContainer : c.onSurfaceVariant} />
+                <Icon name={m.icon} size={24} color={on ? c.onPrimaryContainer : c.onSurfaceVariant} />
                 <T v="labelLg" style={{ color: on ? c.onPrimaryContainer : c.onSurface, textAlign: 'center' }}>
                   {m.title}
-                </T>
-                <T v="labelSm" style={{ color: on ? c.onPrimaryContainer : c.onSurfaceVariant, textAlign: 'center' }}>
-                  {m.subtitle}
                 </T>
               </Pressable>
             );
@@ -168,21 +189,17 @@ function Idle() {
               <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={k === sport} onPress={() => pick(k)} />
             ))}
           </ScrollView>
-        ) : (
-          <T v="bodySm" tone="muted">
-            {mode === 'car' ? 'Saved as a car drive, with speed shown while you record.' : 'Saved as a two-wheeler ride, with speed shown while you record.'}
-          </T>
-        )}
-        <LineColorPicker value={settings.recordLineColor} onChange={(col) => void setSetting('recordLineColor', col)} />
+        ) : null}
+        {colouring ? (
+          <LineColorPicker
+            value={settings.recordLineColor}
+            onChange={(col) => {
+              void setSetting('recordLineColor', col);
+              setColouring(false);
+            }}
+          />
+        ) : null}
         <Button label={startLabel} icon="fiber-manual-record" onPress={start} loading={busy} />
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button label="Route history" kind="outline" icon="layers" style={{ flex: 1 }} onPress={() => router.push('/history')} />
-          <Button label="Timeline" kind="outline" icon="timeline" style={{ flex: 1 }} onPress={() => router.push('/timeline')} />
-        </View>
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button label="Saved routes" kind="outline" icon="bookmarks" style={{ flex: 1 }} onPress={() => router.push('/saved')} />
-          <Button label="Plan a route" kind="outline" icon="route" style={{ flex: 1 }} onPress={() => router.push('/plan')} />
-        </View>
           </>
         )}
       </View>
@@ -237,11 +254,9 @@ function Recording() {
   }, [settings.keepScreenOn]);
 
   const lines = useMemo(() => {
-    const out = [];
+    const out: MapLine[] = [];
     if (s.route) out.push({ id: 'route', points: s.route.coordinates, color: c.primary, width: 6 });
-    rec?.segments.forEach((seg, i) => {
-      if (seg.length > 1) out.push({ id: `track-${i}`, points: seg, color: s.lineColor ?? c.secondary, width: 5 });
-    });
+    if (rec) out.push(...trackLines(rec.segments, s.lineColor ?? c.secondary, { id: 'track-', arrows: true }));
     return out;
   }, [s.route, rec?.segments, c, s.lineColor]);
 
@@ -481,7 +496,7 @@ const st = StyleSheet.create({
     elevation: 4,
   },
   recenter: { position: 'absolute', right: spacing.md },
-  mode: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, borderRadius: radii.lg, borderWidth: 2 },
+  mode: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radii.lg, borderWidth: 2 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   handleArea: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: 0, marginBottom: -spacing.xs },
   grabber: { width: 40, height: 4, borderRadius: 2 },

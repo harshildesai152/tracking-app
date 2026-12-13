@@ -1,4 +1,4 @@
-import type { TrackPoint } from '@tracking/core';
+import { ellipsoidToSeaLevel, type TrackPoint } from '@tracking/core';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
@@ -17,7 +17,16 @@ export const toTrackPoint = (l: Location.LocationObject): TrackPoint => ({
   lat: l.coords.latitude,
   lon: l.coords.longitude,
   time: l.timestamp,
-  ...(l.coords.altitude !== null ? { ele: l.coords.altitude } : {}),
+  // Android reports height above the WGS84 ellipsoid, which is tens of metres off sea level
+  // in many places (about -57 m around Surat). iOS already reports height above sea level.
+  ...(l.coords.altitude !== null
+    ? {
+        ele:
+          Platform.OS === 'android'
+            ? ellipsoidToSeaLevel(l.coords.latitude, l.coords.longitude, l.coords.altitude)
+            : l.coords.altitude,
+      }
+    : {}),
   ...(l.coords.accuracy !== null ? { accuracy: l.coords.accuracy } : {}),
   ...(l.coords.speed !== null && l.coords.speed >= 0 ? { speed: l.coords.speed } : {}),
   ...(l.coords.heading !== null && l.coords.heading >= 0 ? { heading: l.coords.heading } : {}),
