@@ -1,4 +1,4 @@
-import { Camera, GeoJSONSource, Layer, Map, Marker, NativeUserLocation, type CameraRef } from '@maplibre/maplibre-react-native';
+import { Camera, GeoJSONSource, Images, Layer, Map, Marker, NativeUserLocation, type CameraRef } from '@maplibre/maplibre-react-native';
 import { bboxOf, type LatLng } from '@tracking/core';
 import { MAP_STYLES, rasterBaseMap, rasterStyle, SPORT_OVERLAY_COLOR, type MapStyleId } from '@tracking/providers';
 import { spacing } from '@tracking/ui-tokens';
@@ -16,6 +16,8 @@ export interface MapLine {
   color: string;
   width?: number;
   dashed?: boolean;
+  /** Draw small direction arrows along the line. */
+  arrows?: boolean;
 }
 
 export interface MapPin {
@@ -156,6 +158,7 @@ export const TrailMap = forwardRef<
           {...(follow && granted ? { trackUserLocation: follow } : {})}
           onTrackUserLocationChange={(e) => onFollowChange?.(e.nativeEvent.trackUserLocation != null)}
         />
+        <Images images={{ 'line-arrow': require('../../assets/line-arrow.png') }} />
         {overlays.offline.length ? (
           <GeoJSONSource
             id="ov-offline"
@@ -227,6 +230,22 @@ export const TrailMap = forwardRef<
                 layout={{ 'line-join': 'round', 'line-cap': 'round' }}
                 paint={{ 'line-color': l.color, 'line-width': l.width ?? 5, ...(l.dashed ? { 'line-dasharray': [1.5, 1.5] } : {}) }}
               />
+              {l.arrows ? (
+                <Layer
+                  id={`arrow-${l.id}`}
+                  type="symbol"
+                  layout={{
+                    'symbol-placement': 'line',
+                    'symbol-spacing': 70,
+                    'icon-image': 'line-arrow',
+                    'icon-size': Math.max(0.35, Math.min(0.6, (l.width ?? 5) / 11)),
+                    'icon-allow-overlap': true,
+                    'icon-ignore-placement': true,
+                    'icon-rotation-alignment': 'map',
+                    'icon-keep-upright': false,
+                  }}
+                />
+              ) : null}
             </GeoJSONSource>
           ))}
         {showUser && granted ? <NativeUserLocation mode="heading" /> : null}

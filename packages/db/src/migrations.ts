@@ -266,6 +266,13 @@ CREATE INDEX idx_stop_activity ON activity_stop (activity_id);
 ALTER TABLE activity_photo ADD COLUMN stop_id TEXT REFERENCES activity_stop (id) ON DELETE SET NULL;
 ALTER TABLE activity ADD COLUMN stops_scanned INTEGER NOT NULL DEFAULT 0;
 `,
+  // The recorded line matched to the road and path network ("match to roads"), kept beside the
+  // GPS points so it can be switched off again.
+  `
+ALTER TABLE activity ADD COLUMN matched_line TEXT;
+ALTER TABLE activity ADD COLUMN matched_distance REAL;
+ALTER TABLE activity ADD COLUMN show_matched INTEGER NOT NULL DEFAULT 0;
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -128,7 +128,7 @@ export default function OfflineScreen() {
         <TrailMap
           ref={map}
           initialCenter={src.coordinates[0]}
-          lines={src.coordinates.length && routeId ? [{ id: 'r', points: src.coordinates, color: c.primary, width: 4 }] : []}
+          lines={src.coordinates.length && routeId ? [{ id: 'r', points: src.coordinates, color: c.primary, width: 4, arrows: true }] : []}
           onRegionChange={(b) => setView({ west: b[0], south: b[1], east: b[2], north: b[3] })}
         />
       </View>

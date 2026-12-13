@@ -76,6 +76,13 @@ export async function stopLocationUpdates(): Promise<void> {
   }
 }
 
+/** The phone's last known position, at once (no wait for a fresh fix). */
+export async function lastKnownPosition(): Promise<TrackPoint | null> {
+  await ensureLocationPermission(false);
+  const l = await Location.getLastKnownPositionAsync({ maxAge: 24 * 3600_000 });
+  return l ? toTrackPoint(l) : null;
+}
+
 /** One quick fix for centring the map or the SOS screen. Falls back to the last known position. */
 export async function currentPosition(): Promise<TrackPoint | null> {
   await ensureLocationPermission(false);

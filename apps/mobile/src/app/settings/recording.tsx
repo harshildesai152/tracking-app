@@ -26,6 +26,13 @@ export default function RecordingSettingsScreen() {
         <ToggleRow icon="location-on" title="Record with the screen off" subtitle="Needs location access set to Allow all the time" value={settings.backgroundTracking} onChange={(v) => setSetting('backgroundTracking', v)} />
         <ToggleRow icon="light-mode" title="Keep the screen on while recording" value={settings.keepScreenOn} onChange={(v) => setSetting('keepScreenOn', v)} />
         <ToggleRow
+          icon="pause-circle-outline"
+          title="Auto-pause when you stop"
+          subtitle="The timer stops while you stand still or wait in traffic, and starts again when you move"
+          value={settings.autoPause}
+          onChange={(v) => setSetting('autoPause', v)}
+        />
+        <ToggleRow
           icon="timer"
           title="Speak each split"
           subtitle={settings.units === 'imperial' ? 'Time and pace at every mile, when spoken directions are on' : 'Time and pace at every kilometre, when spoken directions are on'}
@@ -33,6 +40,28 @@ export default function RecordingSettingsScreen() {
           onChange={(v) => setSetting('announceSplits', v)}
         />
       </SettingsGroup>
+      <T v="titleMd">After each recording</T>
+      <SettingsGroup>
+        <ToggleRow
+          icon="alt-route"
+          title="Match the line to roads"
+          subtitle="For drives, rides, walks and runs. Sends the recorded positions to your route server."
+          value={settings.autoMatchRoads}
+          onChange={(v) => setSetting('autoMatchRoads', v)}
+        />
+        <ToggleRow
+          icon="terrain"
+          title="Correct heights with map data"
+          subtitle="Sends the recorded positions to Open-Meteo for ground heights above sea level."
+          value={settings.autoCorrectElevation}
+          onChange={(v) => setSetting('autoCorrectElevation', v)}
+        />
+      </SettingsGroup>
+      <T v="bodySm" tone="muted">
+        {settings.allowOnlineServices
+          ? 'Both are off unless you turn them on, and run when you first open a finished recording. Your own recorded line and heights are always kept, so you can switch back on the activity page.'
+          : 'These need online services, which are off in Visibility and privacy.'}
+      </T>
       <LineColorPicker value={settings.recordLineColor} onChange={(col) => setSetting('recordLineColor', col)} />
       <T v="bodySm" tone="muted">
         The colour of the line drawn while you record. Each activity keeps the colour it was recorded with.

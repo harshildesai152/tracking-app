@@ -4,6 +4,19 @@ import { Screen } from '../../components/Screen';
 import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
+  {
+    title: 'Detailed tracks and real stats',
+    items: [
+      'Small turns and curves are kept while you move',
+      'Direction arrows inside every track and route line',
+      'Match a recording to roads, and correct heights with map data (both optional, need the internet)',
+      'Full stats: moving, stopped and total time, averages with and without stops, uphill, downhill, highest and lowest point',
+      'Auto-pause when you stop (Recording settings)',
+    ],
+  },
+  { title: 'Timelines and lists', items: ['Play a joined timeline part by part', 'Filter and sort Saved routes, Completed and Route history', 'Simpler Navigate panel with a three-dot menu'] },
+  { title: 'Every build has its own version', items: ['The version and build number show at the bottom of Settings, so you can see the update arrived'] },
+  { title: 'Earlier fixes', items: ['Joined routes save at once, each part in its own colour', 'Live timer in the notification', 'Clearer messages when a map service is busy'] },
   { title: 'Settings in one place', items: ['Tools and settings grouped in Settings', 'Home address, temperature unit, used storage, offline map preferences, troubleshooting'] },
   { title: 'History, timeline and vehicles', items: ['Car and two-wheeler tracking', 'Route history with switches, colours and joining routes', 'Timeline with times and places', 'New app logo'] },
   { title: 'Map layers and profile', items: ['National topo maps, satellite with your own key, sport routes, heatmap, wildfires', 'New profile with timeline and photos'] },

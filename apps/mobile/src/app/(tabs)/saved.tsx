@@ -1,8 +1,10 @@
+import { applyFilter, DEFAULT_FILTER, type ListFilter } from '@tracking/core';
 import type { Activity, Collection, RouteSummary, SavedPlace } from '@tracking/db';
 import { spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { FilterBar } from '../../components/FilterBar';
 import { ActivityRow, RouteRow } from '../../components/RouteRow';
 import { Screen } from '../../components/Screen';
 import { Button, Card, Chip, Empty, Field, ListRow, Segmented } from '../../components/ui';
@@ -23,6 +25,8 @@ export default function SavedScreen() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
   const [newName, setNewName] = useState('');
+  const [routeFilter, setRouteFilter] = useState<ListFilter>(DEFAULT_FILTER);
+  const [doneFilter, setDoneFilter] = useState<ListFilter>(DEFAULT_FILTER);
 
   useEffect(() => {
     repos.routes.list({ search: search.trim() || undefined, limit: 200 }).then(setRoutes);
@@ -34,7 +38,21 @@ export default function SavedScreen() {
   }, [repos, dataVersion]);
 
   const q = search.trim().toLowerCase();
-  const doneShown = q ? activities.filter((a) => a.name.toLowerCase().includes(q)) : activities;
+  const doneSearched = q ? activities.filter((a) => a.name.toLowerCase().includes(q)) : activities;
+  const doneShown = useMemo(
+    () => applyFilter(doneSearched, doneFilter, (a) => ({ name: a.name, sport: a.sport, distance: a.distance, gain: a.gain, at: a.startedAt })),
+    [doneSearched, doneFilter],
+  );
+  const routesShown = useMemo(
+    () =>
+      applyFilter(
+        routes,
+        routeFilter,
+        (r) => ({ name: r.name, sport: r.sport, distance: r.distance, gain: r.gain, at: r.createdAt }),
+        (r) => (r.routingOptions && Array.isArray(r.routingOptions.joinedParts) ? 'joined' : r.source),
+      ),
+    [routes, routeFilter],
+  );
 
   return (
     <Screen back={false} title="Saved" right={<Chip label="GPX" icon="file-upload" onPress={() => router.push('/gpx')} />}>
@@ -56,14 +74,33 @@ export default function SavedScreen() {
       ) : null}
       {tab === 'planned' || tab === 'done' ? <Field label="Search" value={search} onChangeText={setSearch} placeholder="Name" /> : null}
 
+      {tab === 'planned' && routes.length ? (
+        <FilterBar
+          value={routeFilter}
+          onChange={setRouteFilter}
+          shown={routesShown.length}
+          total={routes.length}
+          kindTitle="Made by"
+          kinds={[
+            { key: 'planned', label: 'Planned' },
+            { key: 'recorded', label: 'From a recording' },
+            { key: 'joined', label: 'Joined' },
+            { key: 'imported', label: 'Imported' },
+          ]}
+        />
+      ) : null}
+      {tab === 'done' && activities.length ? <FilterBar value={doneFilter} onChange={setDoneFilter} shown={doneShown.length} total={doneSearched.length} /> : null}
+
       {tab === 'planned' &&
-        (routes.length ? (
-          routes.map((r) => <RouteRow key={r.id} r={r} />)
+        (routesShown.length ? (
+          routesShown.map((r) => <RouteRow key={r.id} r={r} />)
+        ) : routes.length ? (
+          <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setRouteFilter(DEFAULT_FILTER)} />} />
         ) : (
           <Empty icon="route" title="No saved routes" body="Plan a route, open a trail from Discover, or import a GPX file." action={<Button label="Plan a route" compact onPress={() => router.push('/plan')} />} />
         ))}
 
-      {tab === 'done' && (doneShown.length ? doneShown.map((a) => <ActivityRow key={a.id} a={a} />) : <Empty icon="hiking" title="No completed activities" body="Recorded and imported activities show here." />)}
+      {tab === 'done' && (doneShown.length ? doneShown.map((a) => <ActivityRow key={a.id} a={a} />) : doneSearched.length ? <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setDoneFilter(DEFAULT_FILTER)} />} /> : <Empty icon="hiking" title="No completed activities" body="Recorded and imported activities show here." />)}
 
       {tab === 'collections' && (
         <>

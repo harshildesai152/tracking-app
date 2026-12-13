@@ -1,4 +1,4 @@
-import { acceptFix, computeTrackStats, type FixFilterOptions, type TrackStats } from './stats';
+import { acceptFix, computeTrackStats, movingThresholdFor, type FixFilterOptions, type TrackStats } from './stats';
 import type { Sport, TrackPoint } from './types';
 
 export type RecorderStatus = 'idle' | 'recording' | 'paused' | 'finished' | 'discarded';
@@ -39,6 +39,11 @@ export class ActivityRecorder {
     this.runningSince = now;
     this.segments.push([]);
     this.cache = null;
+  }
+
+  /** The current state, without building a full snapshot. */
+  get currentStatus(): RecorderStatus {
+    return this.status;
   }
 
   pause(now = Date.now()) {
@@ -87,7 +92,7 @@ export class ActivityRecorder {
 
   snapshot(now = Date.now()): RecordingSnapshot {
     // Phone recordings use GPS altitude, so they get the GPS smoothing and 10 m climb threshold.
-    this.cache ??= { segments: this.segments.map((s) => s.slice()), stats: computeTrackStats(this.segments, { elevationSource: 'gps' }) };
+    this.cache ??= { segments: this.segments.map((s) => s.slice()), stats: computeTrackStats(this.segments, { elevationSource: 'gps', movingSpeedThreshold: movingThresholdFor(this.sport) }) };
     return {
       status: this.status,
       sport: this.sport,

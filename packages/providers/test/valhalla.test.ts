@@ -1,6 +1,6 @@
 import { encodePolyline } from '@tracking/core';
 import { describe, expect, it } from 'vitest';
-import { loopStops, planRouteAny, planRouteValhalla, valhallaCosting, type FetchLike } from '../src';
+import { loopStops, matchToRoads, planRouteAny, planRouteValhalla, valhallaCosting, type FetchLike } from '../src';
 
 function fakeFetch(handler: (url: string, body: Record<string, unknown>) => { status?: number; body: unknown }) {
   const calls: Array<{ url: string; headers?: Record<string, string>; body: Record<string, unknown> }> = [];
@@ -88,4 +88,32 @@ describe('Valhalla (keyless routing)', () => {
     const { f } = fakeFetch(() => ({ status: 400, body: { error: 'No path could be found for input' } }));
     await expect(planRouteValhalla({ fetch: f, userAgent: 't' }, { sport: 'walking', waypoints: [legA[0]!, legB[1]!] })).rejects.toThrow(/No route was found/);
   });
+});
+
+describe('matchToRoads', () => {
+  const gps = [
+    [
+      { lat: 21.17, lon: 72.83 },
+      { lat: 21.1712, lon: 72.8304 },
+      { lat: 21.175, lon: 72.8331 },
+    ],
+    [{ lat: 21.18, lon: 72.84 }],
+  ];
+
+  it('asks trace_route for each segment and returns the matched line', async () => {
+    const snapped = encodePolyline(legA, 6);
+    const { f, calls } = fakeFetch(() => ({ body: { trip: { legs: [{ shape: snapped }] } } }));
+    const r = await matchToRoads({ fetch: f, userAgent: 't' }, gps, 'two-wheeler', 'https://example.test/');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('https://example.test/trace_route');
+    expect(calls[0]?.body.costing).toBe('motorcycle');
+    expect(calls[0]?.body.shape_match).toBe('map_snap');
+    expect(r.matched).toBe(1);
+    expect(r.segments[0]?.length).toBe(legA.length);
+  }, 10_000);
+
+  it('keeps the GPS line when matching fails, and explains when nothing matched', async () => {
+    const { f } = fakeFetch(() => ({ status: 400, body: { error: 'Map Match algorithm failed to find path' } }));
+    await expect(matchToRoads({ fetch: f, userAgent: 't' }, gps, 'car', 'https://example.test')).rejects.toThrow("couldn't be matched to roads");
+  }, 10_000);
 });

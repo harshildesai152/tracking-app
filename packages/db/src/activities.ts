@@ -1,4 +1,4 @@
-import { computeTrackStats, detectStops, sameStop, STATS_VERSION, type ElevationSource, type Sport, type TrackPoint } from '@tracking/core';
+import { computeTrackStats, decodePolyline, detectStops, encodePolyline, lineLength, movingThresholdFor, type LatLng, sameStop, STATS_VERSION, type ElevationSource, type Sport, type TrackPoint } from '@tracking/core';
 import type { SqlDriver, SqlValue } from './driver';
 import { newId } from './ids';
 import type { Visibility } from './routes';
@@ -34,6 +34,10 @@ export interface Activity {
   elevationSource: ElevationSource;
   /** Version of the stats maths the saved numbers were computed with. */
   statsVersion: number;
+  /** Length of the line matched to roads, when the recording was matched. */
+  matchedDistance: number | null;
+  /** Whether the map shows the line matched to roads instead of the raw GPS line. */
+  showMatched: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -101,6 +105,8 @@ interface ActivityRow {
   line_color?: string | null;
   elevation_source?: string | null;
   stats_version?: number | null;
+  matched_distance?: number | null;
+  show_matched?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -132,6 +138,8 @@ const fromRow = (r: ActivityRow): Activity => ({
   // finish() and refreshStats() fill it in, see guessSource.
   elevationSource: (r.elevation_source as ElevationSource | null) ?? 'gps',
   statsVersion: r.stats_version ?? 0,
+  matchedDistance: r.matched_distance ?? null,
+  showMatched: !!r.show_matched && r.matched_distance != null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -220,7 +228,8 @@ export class ActivityRepository {
   async finish(id: string, elapsed: number, now = Date.now()): Promise<Activity> {
     const source = await this.sourceOf(id);
     const segs = await this.segments(id);
-    const s = computeTrackStats(segs, { elevationSource: source });
+    const row = await this.db.get<{ sport: string }>('SELECT sport FROM activity WHERE id = ?', [id]);
+    const s = computeTrackStats(segs, { elevationSource: source, movingSpeedThreshold: movingThresholdFor((row?.sport ?? 'walking') as Sport) });
     await this.db.run(
       `UPDATE activity SET status = 'finished', ended_at = ?, elapsed_ms = ?, distance_m = ?, moving_ms = ?,
         avg_speed = ?, max_speed = ?, gain_m = ?, loss_m = ?, max_ele = ?, min_ele = ?, elevation_source = ?, stats_version = ?, updated_at = ? WHERE id = ?`,
@@ -251,7 +260,7 @@ export class ActivityRepository {
     const a = await this.get(id);
     if (!a || a.status !== 'finished') return a;
     const source = await this.sourceOf(id);
-    const s = computeTrackStats(await this.segments(id), { elevationSource: source });
+    const s = computeTrackStats(await this.segments(id), { elevationSource: source, movingSpeedThreshold: movingThresholdFor(a.sport) });
     // Moving time can never be more than the timer time.
     const moving = a.elapsed > 0 ? Math.min(s.movingTime, a.elapsed) : s.movingTime;
     await this.db.run(
@@ -277,6 +286,37 @@ export class ActivityRepository {
       await this.db.run("UPDATE activity SET elevation_source = 'map' WHERE id = ?", [id]);
     });
     return this.refreshStats(id, now);
+  }
+
+  /** Saves the line matched to roads, one point list per recorded segment, and shows it. Null removes it. */
+  async setMatchedLine(id: string, segments: LatLng[][] | null, now = Date.now()) {
+    if (!segments) {
+      await this.db.run('UPDATE activity SET matched_line = NULL, matched_distance = NULL, show_matched = 0, updated_at = ? WHERE id = ?', [now, id]);
+      return;
+    }
+    const distance = segments.reduce((n, s) => n + lineLength(s), 0);
+    await this.db.run('UPDATE activity SET matched_line = ?, matched_distance = ?, show_matched = 1, updated_at = ? WHERE id = ?', [
+      JSON.stringify(segments.map((s) => encodePolyline(s, 6))),
+      distance,
+      now,
+      id,
+    ]);
+  }
+
+  /** Switches between the line matched to roads and the raw GPS line. */
+  async showMatchedLine(id: string, show: boolean, now = Date.now()) {
+    await this.db.run('UPDATE activity SET show_matched = ?, updated_at = ? WHERE id = ?', [show ? 1 : 0, now, id]);
+  }
+
+  /** The line matched to roads, or null when the recording was not matched. */
+  async matchedLine(id: string): Promise<LatLng[][] | null> {
+    const r = await this.db.get<{ matched_line: string | null }>('SELECT matched_line FROM activity WHERE id = ?', [id]);
+    if (!r?.matched_line) return null;
+    try {
+      return (JSON.parse(r.matched_line) as string[]).map((e) => decodePolyline(e, 6));
+    } catch {
+      return null;
+    }
   }
 
   /** Goes back to the elevations the phone recorded. */

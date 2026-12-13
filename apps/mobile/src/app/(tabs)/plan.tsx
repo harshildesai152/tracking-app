@@ -179,7 +179,7 @@ export default function PlanScreen() {
   const label = (w: { name?: string; lat: number; lon: number } | undefined, fallback: string) => w?.name ?? (w ? `${w.lat.toFixed(4)}, ${w.lon.toFixed(4)}` : fallback);
 
   const lines = [
-    ...p.routes.map((r, i) => ({ id: `alt${i}`, points: r.coordinates, color: i === p.selected ? c.primary : c.outline, width: i === p.selected ? 5 : 4 })).sort((a) => (a.id === `alt${p.selected}` ? 1 : -1)),
+    ...p.routes.map((r, i) => ({ id: `alt${i}`, points: r.coordinates, color: i === p.selected ? c.primary : c.outline, width: i === p.selected ? 5 : 4, arrows: i === p.selected })).sort((a) => (a.id === `alt${p.selected}` ? 1 : -1)),
   ];
   // Start is a green dot, stops along the way are numbered 1, 2, 3, and the end is a flag.
   // On a loop the closing stop sits on the start, so only the start is drawn there.

@@ -107,7 +107,9 @@ export function computeTrackStats(segments: readonly (readonly TrackPoint[])[], 
       if (a.time !== undefined && b.time !== undefined) {
         const dt = b.time - a.time;
         if (dt > 0) {
-          const v = d / (dt / 1000);
+          // Over a short step the phone's own speed is the better measure (it does not wander
+          // like positions do); over a long gap only the average across it can tell.
+          const v = b.speed !== undefined && b.speed >= 0 && dt <= 10_000 ? Math.max(b.speed, d / (dt / 1000) * 0.5) : d / (dt / 1000);
           if (v >= movingThreshold && dt <= maxGap) movingTime += dt;
         }
       }
@@ -166,8 +168,15 @@ export interface FixFilterOptions {
 
 /** Filter settings that suit how fast each kind of activity moves. */
 export function fixFilterFor(sport: Sport): FixFilterOptions {
-  if (sport === 'car' || sport === 'two-wheeler') return { minDistance: 8, maxSpeed: 85, stationarySpeed: 1 };
+  // Vehicles: keep a fix every 5 m while moving, so turns and curves keep their shape, and allow
+  // a wider accuracy radius, because between buildings the phone often reports 30 to 50 m.
+  if (sport === 'car' || sport === 'two-wheeler') return { minDistance: 5, maxSpeed: 85, stationarySpeed: 1, maxAccuracy: 50 };
   return {};
+}
+
+/** Below this speed (m/s) a stretch of the track counts as stopped. Vehicles creep in traffic, so theirs is higher. */
+export function movingThresholdFor(sport: Sport): number {
+  return sport === 'car' || sport === 'two-wheeler' ? 1.5 : 0.5;
 }
 
 /**
@@ -190,13 +199,18 @@ export function acceptFix(prev: TrackPoint | undefined, next: TrackPoint, option
   const acc = next.accuracy ?? prev.accuracy ?? 0;
   const prevAcc = prev.accuracy ?? acc;
   const uncertainty = Math.max(minDistance, (acc + prevAcc) / 2);
-  if (d < uncertainty) return false;
-  // The phone's own speed comes from the Doppler shift and is reliable when it says "not moving".
-  if (next.speed !== undefined && next.speed >= 0 && next.speed < stationarySpeed && d < uncertainty * 2.5) return false;
   if (prev.time !== undefined && next.time !== undefined) {
     const dt = (next.time - prev.time) / 1000;
     if (dt <= 0) return false;
     if (d / dt > maxSpeed) return false;
   }
+  // While the phone reports a clear moving speed (from the Doppler shift, which does not wander
+  // like positions do), every small step is real. Keeping them keeps the shape of turns and curves,
+  // which waiting for a move larger than the accuracy radius would cut off.
+  const movingSpeed = Math.max(1, stationarySpeed * 1.5);
+  if (next.speed !== undefined && next.speed >= movingSpeed) return d >= minDistance;
+  if (d < uncertainty) return false;
+  // The phone's own speed comes from the Doppler shift and is reliable when it says "not moving".
+  if (next.speed !== undefined && next.speed >= 0 && next.speed < stationarySpeed && d < uncertainty * 2.5) return false;
   return true;
 }

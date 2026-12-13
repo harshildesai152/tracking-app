@@ -1,7 +1,6 @@
-import { ELEVATION_RULES, haversine, STATS_VERSION, trimPrivacyZone, type TrackPoint } from '@tracking/core';
+import { ELEVATION_RULES, haversine, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
-import { getElevations } from '@tracking/providers';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -18,7 +17,6 @@ import { useFormat } from '../../lib/format';
 import { routeFromLine } from '../../lib/importLine';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
 import { stopTitle, useStopPlaces } from '../../lib/places';
-import { providerContext } from '../../lib/providers';
 import { activityColor } from '../../lib/routeColor';
 import { activeRouteFrom } from '../../lib/routes';
 import { session } from '../../lib/session';
@@ -26,6 +24,7 @@ import { shareGpx } from '../../lib/share';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
+import { autoFixActivity, correctActivityElevation, MATCHABLE, matchActivityToRoads } from '../../lib/trackFixes';
 
 type Section = 'route' | 'stops' | 'elevation' | 'pace';
 
@@ -41,6 +40,8 @@ export default function ActivityDetail() {
   const [segments, setSegments] = useState<TrackPoint[][]>([]);
   const [photos, setPhotos] = useState<ActivityPhoto[]>([]);
   const [stops, setStops] = useState<ActivityStop[]>([]);
+  const [matched, setMatched] = useState<LatLng[][] | null>(null);
+  const autoTried = useRef<string | null>(null);
   const [viewing, setViewing] = useState<{ list: ActivityPhoto[]; start: number } | null>(null);
   const [gear, setGear] = useState<Gear[]>([]);
   const [name, setName] = useState('');
@@ -63,10 +64,16 @@ export default function ActivityDetail() {
       setName(x.name);
       setNotes(x.notes);
       setSegments(await repos.activities.segments(id));
+      setMatched(await repos.activities.matchedLine(id));
       setPhotos(await repos.activities.photos(id));
       // Finds stops where the track stood still, once per activity (older activities included).
       setStops(await repos.activities.scanStops(id));
       setGear(await repos.gear.list());
+      // Corrections the person turned on in Settings run once, the first time a finished recording opens.
+      if (x.status === 'finished' && autoTried.current !== id) {
+        autoTried.current = id;
+        if (await autoFixActivity(repos, settings, id)) dataChanged();
+      }
     })();
   }, [id, repos, dataVersion]);
 
@@ -187,10 +194,7 @@ export default function ActivityDetail() {
           onPress: async () => {
             setBusy('ele');
             try {
-              const pts = segments.flat();
-              const eles = await getElevations(providerContext(), pts);
-              if (eles.filter((e) => Number.isFinite(e)).length < pts.length * 0.8) throw new Error('The elevation service did not return heights for this track.');
-              await repos.activities.setMapElevations(a.id, eles.map((e) => (Number.isFinite(e) ? e : null)));
+              await correctActivityElevation(repos, a.id, segments);
               dataChanged();
             } catch (e) {
               Alert.alert('Elevation not corrected', (e as Error).message);
@@ -211,6 +215,40 @@ export default function ActivityDetail() {
       setBusy(null);
     }
   };
+
+  const canMatch = MATCHABLE.has(a.sport) || isVehicle(a.sport);
+  const matchRoads = () =>
+    Alert.alert(
+      'Match this recording to roads?',
+      `Phone GPS can wander or cut corners, most of all in town and between buildings. This sends the recorded positions to the route server set in Settings (${settings.routingServer.replace(/^https?:\/\//, '')}), which snaps them onto the roads and paths you actually used. Your recorded line is kept, so you can switch back.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Match',
+          onPress: async () => {
+            setBusy('match');
+            try {
+              await matchActivityToRoads(repos, a.id, segments, a.sport, settings.routingServer);
+              dataChanged();
+            } catch (e) {
+              Alert.alert('Not matched to roads', (e as Error).message);
+            } finally {
+              setBusy(null);
+            }
+          },
+        },
+      ],
+    );
+  const toggleMatched = async (show: boolean) => {
+    await repos.activities.showMatchedLine(a.id, show);
+    dataChanged();
+  };
+  const removeMatched = async () => {
+    await repos.activities.setMatchedLine(a.id, null);
+    dataChanged();
+  };
+  const stopped = Math.max(0, a.elapsed - a.movingTime);
+  const speedOrPace = (v: number) => (speedSport ? f.speed(v) : f.pace(v));
 
   const jump = (s: Section) => {
     setSection(s);
@@ -239,7 +277,11 @@ export default function ActivityDetail() {
           <TrailMap
             ref={map}
             initialCenter={first}
-            lines={segments.map((s, i) => ({ id: `s${i}`, points: s, color, width: 5 }))}
+            lines={
+              a.showMatched && matched
+                ? matched.map((s, i) => ({ id: `m${i}`, points: s, color, width: 5, arrows: true }))
+                : segments.map((s, i) => ({ id: `s${i}`, points: s, color, width: 5, arrows: true }))
+            }
             pins={[
               ...photos.filter((p) => !p.stopId && p.lat != null && p.lon != null).map((p) => ({ id: p.id, at: { lat: p.lat!, lon: p.lon! }, color: c.tertiary, size: 12 })),
               ...stops.map((x, i) => ({ id: `stop-${x.id}`, at: x, color: c.tertiary, children: <Letter letter={String(i + 1)} color={c.tertiary} />, onPress: () => router.push(`/stop/${x.id}`) })),
@@ -313,13 +355,50 @@ export default function ActivityDetail() {
               <PlaceRow letter="B" color={c.secondary} text={a.endPlace || 'Finish'} time={clock(end)} />
             </View>
           ) : null}
-          <StatRow
-            items={[
-              { label: 'Distance', value: f.distance(a.distance) },
-              { label: 'Elapsed', value: clockLabel(a.elapsed) },
-              { label: 'Max speed', value: f.speed(a.maxSpeed) },
-            ]}
-          />
+          <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
+            <T v="titleMd">All stats</T>
+            <StatLine label="Distance" value={f.distance(a.distance)} />
+            {a.matchedDistance != null ? <StatLine label="Distance on roads" value={f.distance(a.matchedDistance)} /> : null}
+            <StatLine label="Moving time" value={clockLabel(a.movingTime)} />
+            <StatLine label="Stopped time" value={clockLabel(stopped)} />
+            <StatLine label="Total time" value={clockLabel(a.elapsed)} />
+            <StatLine label={speedSport ? 'Average speed (moving)' : 'Average pace (moving)'} value={avg} />
+            <StatLine label={speedSport ? 'Average speed (with stops)' : 'Average pace (with stops)'} value={a.elapsed > 0 ? speedOrPace(a.distance / (a.elapsed / 1000)) : '–'} />
+            <StatLine label="Max speed" value={f.speed(a.maxSpeed)} />
+            <StatLine label="Uphill" value={f.elevation(a.gain)} />
+            <StatLine label="Downhill" value={f.elevation(a.loss)} />
+            <StatLine label="Highest point" value={a.maxEle != null ? f.elevation(a.maxEle) : '–'} />
+            <StatLine label="Lowest point" value={a.minEle != null ? f.elevation(a.minEle) : '–'} />
+            {stops.length ? <StatLine label="Stops" value={String(stops.length)} /> : null}
+            <T v="bodySm" tone="muted">
+              {`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}, so waiting at lights or resting is stopped time.${a.elevationSource === 'gps' ? " Heights come from GPS, which measures from a model of the earth's shape rather than sea level, so they can be off by tens of metres until corrected with map data." : ''}`}
+            </T>
+          </View>
+          {canMatch && (matched || settings.allowOnlineServices) && segments.flat().length > 1 ? (
+            <Card>
+              <T v="titleMd">Line on the map</T>
+              {matched ? (
+                <>
+                  <Segmented<'gps' | 'roads'>
+                    options={[
+                      { key: 'roads', label: 'Matched to roads' },
+                      { key: 'gps', label: 'As recorded' },
+                    ]}
+                    value={a.showMatched ? 'roads' : 'gps'}
+                    onChange={(k) => void toggleMatched(k === 'roads')}
+                  />
+                  <Button label="Remove road line" icon="delete-outline" kind="outline" onPress={removeMatched} />
+                </>
+              ) : (
+                <>
+                  <T v="bodySm" tone="muted">
+                    If the line cuts corners or jumps across blocks, match it to the roads and paths you used. This needs the internet.
+                  </T>
+                  <Button label="Match to roads" icon="alt-route" kind="outline" onPress={matchRoads} loading={busy === 'match'} />
+                </>
+              )}
+            </Card>
+          ) : null}
           {an?.efforts.length ? (
             <Card>
               <T v="titleMd">Best efforts in this activity</T>
@@ -642,6 +721,17 @@ export default function ActivityDetail() {
       </ScrollView>
       <PhotoViewer photos={viewing?.list ?? []} start={viewing ? viewing.start : null} onClose={() => setViewing(null)} />
     </Screen>
+  );
+}
+
+function StatLine({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }}>
+      <T v="bodyMd" tone="muted" style={{ flex: 1 }}>
+        {label}
+      </T>
+      <T v="titleMd">{value}</T>
+    </View>
   );
 }
 

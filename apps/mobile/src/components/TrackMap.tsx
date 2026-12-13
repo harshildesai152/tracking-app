@@ -29,7 +29,7 @@ export function TrackMap({ activityId, height = 190, color }: { activityId: stri
           showUser={false}
           initialCenter={first}
           initialZoom={13}
-          lines={segs.map((s, i) => ({ id: `t${i}`, points: s, color: color ?? c.tertiary, width: 4 }))}
+          lines={segs.map((s, i) => ({ id: `t${i}`, points: s, color: color ?? c.tertiary, width: 4, arrows: true }))}
           pins={[
             ...(first ? [{ id: 'a', at: first, color: c.primary, children: <Letter letter="A" color={c.primary} /> }] : []),
             ...(last && all.length > 1 ? [{ id: 'b', at: last, color: c.secondary, children: <Letter letter="B" color={c.secondary} /> }] : []),

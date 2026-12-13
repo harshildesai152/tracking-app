@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { CollectionPicker } from '../../components/CollectionPicker';
 import { ElevationChart } from '../../components/ElevationChart';
+import { ReplayBar, useReplay } from '../../components/ReplayBar';
 import { Screen } from '../../components/Screen';
 import { SurfaceBar } from '../../components/SurfaceBar';
 import { type MapLine, TrailMap, type TrailMapHandle } from '../../components/TrailMap';
@@ -54,8 +55,8 @@ export default function RouteDetail() {
   const parts = useMemo(() => (r ? joinedParts(r) : null), [r]);
   const mapLines = useMemo<MapLine[]>(() => {
     if (!r) return [];
-    if (!parts) return [{ id: 'r', points: r.coordinates, color: c.primary, width: 5 }];
-    const out: MapLine[] = parts.map((p, i) => ({ id: `part${i}`, points: p.points, color: p.color, width: 5 }));
+    if (!parts) return [{ id: 'r', points: r.coordinates, color: c.primary, width: 5, arrows: true }];
+    const out: MapLine[] = parts.map((p, i) => ({ id: `part${i}`, points: p.points, color: p.color, width: 5, arrows: true }));
     parts.forEach((p, i) => {
       const next = parts[i + 1];
       const from = p.points[p.points.length - 1];
@@ -63,6 +64,8 @@ export default function RouteDetail() {
     });
     return out;
   }, [r, parts, c.primary, c.onSurfaceVariant]);
+
+  const replay = useReplay(parts ?? []);
 
   if (r === undefined) return <Screen title="Route">{null}</Screen>;
   if (r === null)
@@ -154,11 +157,13 @@ export default function RouteDetail() {
           pins={[
             ...(start ? [{ id: 'a', at: start, color: c.primary, size: 16 }] : []),
             ...(r.coordinates.length > 1 ? [{ id: 'b', at: r.coordinates[r.coordinates.length - 1]!, color: c.secondary, size: 16 }] : []),
+            ...(replay.here ? [{ id: 'replay', at: replay.here.at, color: replay.color, size: 20, label: 'Replay position' }] : []),
           ]}
           showUser={false}
         />
       </View>
 
+      {parts ? <ReplayBar replay={replay} parts={parts} /> : null}
       {parts ? (
         <View style={{ gap: spacing.xs }}>
           {parts.map((p, i) => (

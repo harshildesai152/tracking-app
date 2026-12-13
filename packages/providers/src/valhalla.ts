@@ -1,6 +1,7 @@
 import {
   cumulativeDistances,
   decodePolyline,
+  encodePolyline,
   destination,
   estimateDifficulty,
   estimateDuration,
@@ -212,4 +213,85 @@ export async function planRouteValhalla(ctx: ProviderContext, req: RouteRequest,
   const trips = [res.trip, ...(res.alternates ?? []).map((a) => a.trip)].filter((t): t is ValhallaTrip => !!t?.legs?.length);
   if (!trips.length) throw new ProviderError('No route was found between these points.', undefined, 'Route server');
   return trips.map((t) => parseValhallaTrip(t, req.sport, req.speedFactor ?? 1));
+}
+
+/** Most points sent for one recorded segment. The public server limits trace length. */
+const MATCH_MAX_POINTS = 2500;
+
+/**
+ * Matches recorded GPS segments to the road and path network with Valhalla's trace_route
+ * ("map matching"), so the line follows the streets you rode instead of cutting corners
+ * between fixes. Each recorded segment is matched on its own; a segment that cannot be
+ * matched keeps its GPS line. Returns one line per segment and how many were matched.
+ */
+export async function matchToRoads(
+  ctx: ProviderContext,
+  segments: ReadonlyArray<readonly LatLng[]>,
+  sport: Sport,
+  server = VALHALLA_DEFAULT_SERVER,
+): Promise<{ segments: LatLng[][]; matched: number }> {
+  const { costing, options } = valhallaCosting(sport);
+  const base = server.replace(/\/+$/, '');
+  const out: LatLng[][] = [];
+  let matched = 0;
+  let lastError: unknown = null;
+  for (const seg of segments) {
+    if (seg.length < 2) continue;
+    // Drop points closer than 3 m to the last kept one, then thin evenly to the server's limit.
+    const kept: LatLng[] = [];
+    for (const p of seg) {
+      const last = kept[kept.length - 1];
+      if (!last || Math.abs(last.lat - p.lat) + Math.abs(last.lon - p.lon) > 0.00003) kept.push({ lat: p.lat, lon: p.lon });
+    }
+    const step = Math.ceil(kept.length / MATCH_MAX_POINTS);
+    const shape = step > 1 ? kept.filter((_, i) => i % step === 0 || i === kept.length - 1) : kept;
+    if (shape.length < 2) {
+      out.push(seg.map((p) => ({ lat: p.lat, lon: p.lon })));
+      continue;
+    }
+    const body = (c: string) =>
+      JSON.stringify({
+        encoded_polyline: encodePolyline(shape, 6),
+        costing: c,
+        ...(options && c === costing ? { costing_options: options } : {}),
+        shape_match: 'map_snap',
+        trace_options: { search_radius: 35, gps_accuracy: 12, breakage_distance: 3000 },
+        directions_type: 'none',
+      });
+    const send = async (c: string) => {
+      await politeDelay(ctx.signal);
+      return getJson<{ trip?: ValhallaTrip }>(ctx, 'Route server', `${base}/trace_route`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: body(c),
+      });
+    };
+    try {
+      let res: { trip?: ValhallaTrip };
+      try {
+        res = await send(costing);
+      } catch (e) {
+        if (costing === 'motorcycle' && e instanceof ProviderError && e.status === 400) res = await send('auto');
+        else throw e;
+      }
+      const line = (res.trip?.legs ?? []).flatMap((l) => decodePolyline(l.shape, 6));
+      if (line.length < 2) throw new ProviderError('No matched line came back.', undefined, 'Route server');
+      out.push(line);
+      matched++;
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') throw e;
+      lastError = e;
+      out.push(seg.map((p) => ({ lat: p.lat, lon: p.lon })));
+    }
+  }
+  if (!matched) {
+    if (lastError instanceof ProviderError && lastError.status === 400) {
+      throw new ProviderError("This recording couldn't be matched to roads. It may be off the road and path network in OpenStreetMap.", 400, 'Route server');
+    }
+    if (lastError instanceof ProviderError && lastError.status === 429) {
+      throw new ProviderError('The free route server is busy. Wait a moment and try again.', 429, 'Route server');
+    }
+    throw lastError ?? new ProviderError('There was nothing to match.', undefined, 'Route server');
+  }
+  return { segments: out, matched };
 }

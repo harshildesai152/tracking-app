@@ -14,3 +14,5 @@ export * from './join';
 export * from './planning';
 export * from './activity';
 export * from './stops';
+export * from './listFilter';
+export * from './autoPause';

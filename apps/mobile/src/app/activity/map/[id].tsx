@@ -1,4 +1,4 @@
-import { STATS_VERSION, type TrackPoint } from '@tracking/core';
+import { STATS_VERSION, type LatLng, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityStop } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -34,6 +34,7 @@ export default function ActivityMap() {
   const [cursor, setCursor] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [stops, setStops] = useState<ActivityStop[]>([]);
+  const [matched, setMatched] = useState<LatLng[][] | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -41,6 +42,7 @@ export default function ActivityMap() {
       if (x && x.status === 'finished' && x.statsVersion < STATS_VERSION) x = (await repos.activities.refreshStats(id)) ?? x;
       setA(x);
       if (x) setSegments(await repos.activities.segments(id));
+      if (x) setMatched(await repos.activities.matchedLine(id));
       if (x) setStops(await repos.activities.scanStops(id));
     })();
   }, [id, repos]);
@@ -124,7 +126,11 @@ export default function ActivityMap() {
         initialCenter={first}
         showUser={false}
         compassTop={insets.top + 64}
-        lines={segments.map((seg, i) => ({ id: `s${i}`, points: seg, color, width: 5 }))}
+        lines={
+          a.showMatched && matched
+            ? matched.map((seg, i) => ({ id: `m${i}`, points: seg, color, width: 5, arrows: true }))
+            : segments.map((seg, i) => ({ id: `s${i}`, points: seg, color, width: 5, arrows: true }))
+        }
         pins={[
           ...(first ? [{ id: 'a', at: first, color: c.primary, children: <Letter letter="A" color={c.primary} /> }] : []),
           ...stops.map((x, i) => ({ id: `stop-${x.id}`, at: x, color: c.tertiary, children: <Letter letter={String(i + 1)} color={c.tertiary} />, onPress: () => router.push(`/stop/${x.id}`) })),

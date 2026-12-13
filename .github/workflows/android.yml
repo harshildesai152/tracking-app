@@ -46,6 +46,8 @@ jobs:
 
       - name: Generate the Android project
         working-directory: apps/mobile
+        env:
+          APP_BUILD_NUMBER: ${{ github.run_number }}
         run: npx expo prebuild --platform android --no-install
 
       - name: Build the app file (APK)
@@ -60,5 +62,5 @@ jobs:
           tag="build-${{ github.run_number }}"
           gh release create "$tag" tracking-app.apk \
             --title "Tracking App build ${{ github.run_number }}" \
-            --notes "Android app file. Open this page on your phone, download tracking-app.apk and open it to install. Built from ${GITHUB_SHA::7}." \
+            --notes "Version 0.2.${{ github.run_number }}. Android app file. Open this page on your phone, download tracking-app.apk and open it to install. Built from ${GITHUB_SHA::7}." \
             --latest

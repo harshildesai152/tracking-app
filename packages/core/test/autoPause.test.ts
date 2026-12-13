@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { AutoPauseDetector } from '../src/autoPause';
+
+const fix = (t: number, speed: number) => ({ lat: 0, lon: 0, time: t * 1000, speed, accuracy: 8 });
+
+describe('AutoPauseDetector', () => {
+  it('pauses after standing still for 12 seconds, not before', () => {
+    const d = new AutoPauseDetector(0.5);
+    const out = [0, 5, 11, 12].map((t) => d.update(fix(t, 0.1), false));
+    expect(out).toEqual([null, null, null, 'pause']);
+  });
+  it('a moment of movement starts the count again', () => {
+    const d = new AutoPauseDetector(0.5);
+    d.update(fix(0, 0.1), false);
+    d.update(fix(8, 1.2), false);
+    expect(d.update(fix(14, 0.1), false)).toBeNull();
+    expect(d.update(fix(26, 0.1), false)).toBe('pause');
+  });
+  it('resumes after moving for 3 seconds, ignoring a single jump', () => {
+    const d = new AutoPauseDetector(0.5);
+    expect(d.update(fix(0, 2), true)).toBeNull();
+    expect(d.update(fix(1, 0.2), true)).toBeNull();
+    expect(d.update(fix(2, 2), true)).toBeNull();
+    expect(d.update(fix(5, 2), true)).toBe('resume');
+  });
+  it('ignores fixes without a speed or with poor accuracy', () => {
+    const d = new AutoPauseDetector(0.5);
+    expect(d.update({ lat: 0, lon: 0, time: 0 }, false)).toBeNull();
+    expect(d.update({ ...fix(30, 0), accuracy: 120 }, false)).toBeNull();
+  });
+});

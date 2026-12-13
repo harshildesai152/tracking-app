@@ -64,7 +64,7 @@ export default function SettingsScreen() {
         <LinkRow icon="new-releases" title="What's new" subtitle="Changes in recent versions" href="/settings/whats-new" />
         <LinkRow icon="gavel" title="Licences and data sources" subtitle="Maps, routing, weather and places" href="/settings/legal" />
       </SettingsGroup>
-      <T v="bodySm" tone="muted" style={{ textAlign: 'center' }}>{`Tracking App ${Constants.expoConfig?.version ?? ''}`}</T>
+      <T v="bodySm" tone="muted" style={{ textAlign: 'center' }}>{`Tracking App ${Constants.expoConfig?.version ?? ''} (build ${String((Constants.expoConfig?.extra as { buildNumber?: number } | undefined)?.buildNumber ?? 1)})`}</T>
     </Screen>
   );
 }

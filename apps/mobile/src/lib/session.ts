@@ -1,7 +1,9 @@
 import {
   ActivityRecorder,
   Announcer,
+  AutoPauseDetector,
   fixFilterFor,
+  movingThresholdFor,
   RouteTracker,
   type LatLng,
   type NavigableRoute,
@@ -42,6 +44,8 @@ export interface SessionState {
   lineColor: string | null;
   /** Stops added during this recording, in order, for the map. */
   stops: Array<{ id: string; lat: number; lon: number }>;
+  /** The recording paused itself because you stopped moving (auto-pause is on). */
+  autoPaused: boolean;
 }
 
 type Listener = () => void;
@@ -64,6 +68,7 @@ class Session {
     voice: true,
     lineColor: null,
     stops: [],
+    autoPaused: false,
   };
   /** Distance and timer time at the last spoken split, for the per-kilometre announcements. */
   private lastSplit = { distance: 0, elapsed: 0 };
@@ -78,6 +83,7 @@ class Session {
   private offRouteSince: number | null = null;
   private lastManeuverIndex: number | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
+  private autoPause: AutoPauseDetector | null = null;
 
   get snapshot(): SessionState {
     return this.state;
@@ -137,6 +143,7 @@ class Session {
     const id = await repos.activities.start({ sport, routeId: route?.id ?? null, lineColor, elevationSource: 'gps' });
     this.recorder = new ActivityRecorder(sport, fixFilterFor(sport));
     this.recorder.start();
+    this.autoPause = new AutoPauseDetector(movingThresholdFor(sport));
     this.lastSplit = { distance: 0, elapsed: 0 };
     this.setRoute(route);
     this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null, lineColor, stops: [] });
@@ -174,6 +181,8 @@ class Session {
   async pause() {
     if (!this.recorder || !this.state.activityId) return;
     this.recorder.pause();
+    this.autoPause?.reset();
+    this.set({ autoPaused: false });
     await this.flush();
     const repos = await getRepos();
     await repos.activities.setStatus(this.state.activityId, 'paused', this.recorder.elapsed());
@@ -184,6 +193,8 @@ class Session {
     if (!this.recorder || !this.state.activityId) return;
     await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
     this.recorder.resume();
+    this.autoPause?.reset();
+    this.set({ autoPaused: false });
     const repos = await getRepos();
     await repos.activities.setStatus(this.state.activityId, 'recording', this.recorder.elapsed());
     this.set({ recording: this.recorder.snapshot() });
@@ -252,7 +263,7 @@ class Session {
     this.announcer = null;
     this.pending = [];
     this.lastSplit = { distance: 0, elapsed: 0 };
-    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [] });
+    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [], autoPaused: false });
   }
 
   /** Called by the background location task with new fixes. */
@@ -265,7 +276,21 @@ class Session {
     const rec = this.recorder;
     if (!rec) return;
     let accepted = false;
+    const statusBefore = rec.currentStatus;
     for (const f of fixes) {
+      // Auto-pause: stops the timer while you stand still and starts it again when you move.
+      if (this.settings?.autoPause && rec.currentStatus !== 'finished') {
+        this.autoPause ??= new AutoPauseDetector(movingThresholdFor(rec.sport));
+        const st0 = rec.currentStatus;
+        const act = this.autoPause.update(f, st0 === 'paused' && this.state.autoPaused);
+        if (act === 'pause' && st0 === 'recording') {
+          rec.pause(f.time);
+          this.state.autoPaused = true;
+        } else if (act === 'resume' && st0 === 'paused' && this.state.autoPaused) {
+          rec.resume(f.time);
+          this.state.autoPaused = false;
+        }
+      }
       if (rec.addFix(f)) {
         this.pending.push(f);
         accepted = true;
@@ -275,7 +300,12 @@ class Session {
     }
     const last = fixes[fixes.length - 1] ?? null;
     const snap = rec.snapshot();
-    this.set({ lastFix: last, recording: snap });
+    this.set({ lastFix: last, recording: snap, autoPaused: this.state.autoPaused });
+    if (snap.status !== statusBefore && this.state.activityId) {
+      await this.flush();
+      const repos = await getRepos();
+      await repos.activities.setStatus(this.state.activityId, snap.status === 'paused' ? 'paused' : 'recording', rec.elapsed());
+    }
     if (accepted) {
       this.announceSplit(snap.stats.distance, snap.elapsed);
       await this.flush();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { estimateDifficulty, estimateDuration } from '../src/effort';
 import { decodeTerrarium, gainLoss, summarizeElevation } from '../src/elevation';
-import { acceptFix, computeTrackStats } from '../src/stats';
+import { acceptFix, computeTrackStats, fixFilterFor, movingThresholdFor } from '../src/stats';
 import { destination } from '../src/geo';
 import { ActivityRecorder } from '../src/recorder';
 import { countTiles, latToTileY, lonToTileX, splitRegion, tileBounds } from '../src/tiles';
@@ -68,6 +68,40 @@ describe('track stats', () => {
     // Good accuracy outdoors: small steps are kept.
     const out = { ...home, accuracy: 4 };
     expect(acceptFix(out, { ...destination(out, 90, 6), time: 4000, accuracy: 4, speed: 1.4 })).toBe(true);
+  });
+
+  it('keeps every small step while the phone reports a moving speed, so turns keep their shape', () => {
+    const f = fixFilterFor('two-wheeler');
+    const a = { lat: 21.2, lon: 72.8, time: 0, accuracy: 25 };
+    // 6 m on, well inside the 25 m accuracy radius, but riding at 5 m/s: a real step round a corner.
+    expect(acceptFix(a, { ...destination(a, 90, 6), time: 1200, accuracy: 25, speed: 5 }, f)).toBe(true);
+    // The same step while the phone says it is standing still is noise.
+    expect(acceptFix(a, { ...destination(a, 90, 6), time: 1200, accuracy: 25, speed: 0.2 }, f)).toBe(false);
+    // Too small a step is still skipped, and a 45 m accuracy fix is allowed for vehicles.
+    expect(acceptFix(a, { ...destination(a, 90, 2), time: 1000, accuracy: 45, speed: 5 }, f)).toBe(false);
+    expect(acceptFix(undefined, { ...a, accuracy: 45 }, f)).toBe(true);
+  });
+
+  it('counts waiting in traffic as stopped time for vehicles', () => {
+    const start = { lat: 21.2, lon: 72.8 };
+    const seg = [];
+    let p = start;
+    let t = 0;
+    for (let i = 0; i < 60; i++) {
+      p = destination(p, 90, 8);
+      t += 1000;
+      seg.push({ ...p, time: t, speed: 8 });
+    }
+    // Two minutes creeping 1 m every 10 s at a signal.
+    for (let i = 0; i < 12; i++) {
+      p = destination(p, 90, 1);
+      t += 10_000;
+      seg.push({ ...p, time: t, speed: 0.1 });
+    }
+    const s = computeTrackStats([seg], { movingSpeedThreshold: movingThresholdFor('car') });
+    expect(s.movingTime).toBeLessThan(70_000);
+    expect(s.duration).toBeGreaterThan(170_000);
+    expect(s.averageSpeed).toBeGreaterThan(7);
   });
 
   it('a recording made while sitting still stays near zero distance', () => {

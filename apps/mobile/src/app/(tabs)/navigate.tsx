@@ -3,7 +3,7 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LineColorPicker } from '../../components/LineColorPicker';
@@ -11,7 +11,7 @@ import { Letter } from '../../components/TrackMap';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Icon, IconButton, type IconName, Notice, StatRow, T } from '../../components/ui';
 import { useFormat } from '../../lib/format';
-import { currentPosition } from '../../lib/location';
+import { currentPosition, lastKnownPosition } from '../../lib/location';
 import { MANEUVER_ICON } from '../../lib/maneuverIcon';
 import { session } from '../../lib/session';
 import { OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
@@ -60,37 +60,88 @@ function SheetHandle({ collapsed, onToggle, label }: { collapsed: boolean; onTog
   );
 }
 
-const MODES: Array<{ key: Mode; title: string; subtitle: string; icon: IconName }> = [
-  { key: 'car', title: 'Car', subtitle: 'Track a drive', icon: 'directions-car' },
-  { key: 'two-wheeler', title: 'Two-wheeler', subtitle: 'Track a ride', icon: 'two-wheeler' },
-  { key: 'outdoor', title: 'On foot or bike', subtitle: 'Hike, run, cycle', icon: 'hiking' },
-];
+const TRACK_SPORTS: Sport[] = ['car', 'two-wheeler', ...OUTDOOR_SPORTS];
+
+/** The extra options of the Navigate panel, in a sheet that opens from the three-dot button. */
+function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { colors: c, settings, setSetting } = useApp();
+  const insets = useSafeAreaInsets();
+  const go = (href: string) => {
+    onClose();
+    router.push(href as never);
+  };
+  const links: Array<{ key: string; label: string; icon: IconName; href: string }> = [
+    { key: 'history', label: 'Route history', icon: 'layers', href: '/history' },
+    { key: 'timeline', label: 'Timeline', icon: 'timeline', href: '/timeline' },
+    { key: 'saved', label: 'Saved routes', icon: 'bookmarks', href: '/saved' },
+    { key: 'plan', label: 'Plan a route', icon: 'route', href: '/plan' },
+    { key: 'layers', label: 'Map layers', icon: 'map', href: '/layers' },
+    { key: 'settings', label: 'Recording settings', icon: 'tune', href: '/settings/recording' },
+  ];
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={st.backdrop} onPress={onClose} accessibilityLabel="Close more options" />
+      <View style={[st.moreSheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
+        <View style={[st.grabber, { backgroundColor: c.outlineVariant, alignSelf: 'center' }]} />
+        <T v="titleMd">Line colour</T>
+        <LineColorPicker value={settings.recordLineColor} onChange={(col) => void setSetting('recordLineColor', col)} />
+        <View style={st.linkGrid}>
+          {links.map((l) => (
+            <Pressable
+              key={l.key}
+              onPress={() => go(l.href)}
+              accessibilityRole="button"
+              accessibilityLabel={l.label}
+              style={({ pressed }) => [st.linkTile, { backgroundColor: pressed ? c.surfaceContainerHigh : c.surfaceContainer }]}
+            >
+              <Icon name={l.icon} size={24} color={c.primary} />
+              <T v="labelMd" style={{ textAlign: 'center' }}>
+                {l.label}
+              </T>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 function Idle() {
   const { colors: c, settings, setSetting } = useApp();
   const insets = useSafeAreaInsets();
   const initial = settings.recordSport ?? settings.defaultSport;
   const [sport, setSport] = useState<Sport>(initial);
-  const [lastOutdoor, setLastOutdoor] = useState<Sport>(isVehicle(initial) ? settings.defaultSport : initial);
-  const mode: Mode = sport === 'car' || sport === 'two-wheeler' ? sport : 'outdoor';
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
   const map = useRef<TrailMapHandle>(null);
   const collapsed = settings.navPanelCollapsed;
   const [sheetHeight, setSheetHeight] = useState(0);
+  const [startCenter] = useState(settings.lastMapCenter ?? undefined);
 
+  // Centres on the phone at once with its last known position, then on a fresh fix, and remembers it.
+  const locate = useCallback(async () => {
+    try {
+      const quick = await lastKnownPosition();
+      if (quick) void map.current?.centerOn(quick, 16);
+      const p = await currentPosition();
+      if (p) {
+        void map.current?.centerOn(p, 16);
+        void setSetting('lastMapCenter', { lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4 });
+      }
+    } catch {
+      // No permission: the map stays where it is.
+    }
+  }, [setSetting]);
   useEffect(() => {
-    currentPosition()
-      .then((p) => p && map.current?.centerOn(p, 16))
-      .catch(() => {});
-  }, []);
+    void locate();
+  }, [locate]);
 
   const pick = (s: Sport) => {
     setSport(s);
-    if (!isVehicle(s)) setLastOutdoor(s);
     void setSetting('recordSport', s);
   };
 
-  const startLabel = mode === 'car' ? 'Start car tracking' : mode === 'two-wheeler' ? 'Start two-wheeler tracking' : 'Start recording';
+  const startLabel = sport === 'car' ? 'Start car tracking' : sport === 'two-wheeler' ? 'Start two-wheeler tracking' : `Start ${SPORT_INFO[sport].label.toLowerCase()}`;
   const start = async () => {
     setBusy(true);
     try {
@@ -104,13 +155,13 @@ function Idle() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <TrailMap ref={map} follow="default" compassTop={insets.top + 12} layers />
+      <TrailMap ref={map} follow="default" compassTop={insets.top + 12} layers initialCenter={startCenter} initialZoom={startCenter ? 14 : 12} />
       <View style={[st.recenter, { top: insets.top + 12, bottom: undefined }]}>
         <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
       </View>
       {sheetHeight ? (
         <View style={[st.recenter, { bottom: sheetHeight + spacing.md }]}>
-          <IconButton icon="my-location" label="Show where I am" filled onPress={() => currentPosition().then((p) => p && map.current?.centerOn(p, 16)).catch(() => {})} />
+          <IconButton icon="my-location" label="Show where I am" filled onPress={() => void locate()} />
         </View>
       ) : null}
       <View
@@ -130,7 +181,7 @@ function Idle() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <View style={{ width: 18, height: 4, borderRadius: 2, backgroundColor: settings.recordLineColor }} />
                 <T v="bodySm" tone="muted" numberOfLines={1}>
-                  Tap the bar for more options
+                  Tap the bar to change
                 </T>
               </View>
             </View>
@@ -138,54 +189,25 @@ function Idle() {
           </View>
         ) : (
           <>
-        <T v="headlineSm">What are you tracking?</T>
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          {MODES.map((m) => {
-            const on = m.key === mode;
-            return (
-              <Pressable
-                key={m.key}
-                onPress={() => pick(m.key === 'outdoor' ? lastOutdoor : m.key)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`${m.title}, ${m.subtitle}`}
-                style={[st.mode, { backgroundColor: on ? c.primaryContainer : c.surfaceContainer, borderColor: on ? c.primary : 'transparent' }]}
-              >
-                <Icon name={m.icon} size={28} color={on ? c.onPrimaryContainer : c.onSurfaceVariant} />
-                <T v="labelLg" style={{ color: on ? c.onPrimaryContainer : c.onSurface, textAlign: 'center' }}>
-                  {m.title}
-                </T>
-                <T v="labelSm" style={{ color: on ? c.onPrimaryContainer : c.onSurfaceVariant, textAlign: 'center' }}>
-                  {m.subtitle}
-                </T>
-              </Pressable>
-            );
-          })}
-        </View>
-        {mode === 'outdoor' ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-            {OUTDOOR_SPORTS.map((k) => (
-              <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={k === sport} onPress={() => pick(k)} />
-            ))}
-          </ScrollView>
-        ) : (
-          <T v="bodySm" tone="muted">
-            {mode === 'car' ? 'Saved as a car drive, with speed shown while you record.' : 'Saved as a two-wheeler ride, with speed shown while you record.'}
-          </T>
-        )}
-        <LineColorPicker value={settings.recordLineColor} onChange={(col) => void setSetting('recordLineColor', col)} />
-        <Button label={startLabel} icon="fiber-manual-record" onPress={start} loading={busy} />
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button label="Route history" kind="outline" icon="layers" style={{ flex: 1 }} onPress={() => router.push('/history')} />
-          <Button label="Timeline" kind="outline" icon="timeline" style={{ flex: 1 }} onPress={() => router.push('/timeline')} />
-        </View>
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button label="Saved routes" kind="outline" icon="bookmarks" style={{ flex: 1 }} onPress={() => router.push('/saved')} />
-          <Button label="Plan a route" kind="outline" icon="route" style={{ flex: 1 }} onPress={() => router.push('/plan')} />
-        </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <T v="titleLg" style={{ flex: 1 }}>
+                What are you tracking?
+              </T>
+              <IconButton icon="more-vert" label="More options" onPress={() => setMore(true)} />
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+              {TRACK_SPORTS.map((k) => (
+                <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={k === sport} onPress={() => pick(k)} />
+              ))}
+            </ScrollView>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <Pressable onPress={() => setMore(true)} accessibilityRole="button" accessibilityLabel="Change the line colour" hitSlop={8} style={[st.colorDot, { backgroundColor: settings.recordLineColor, borderColor: c.outlineVariant }]} />
+              <Button label={startLabel} icon="fiber-manual-record" onPress={start} loading={busy} style={{ flex: 1 }} />
+            </View>
           </>
         )}
       </View>
+      <MoreSheet open={more} onClose={() => setMore(false)} />
     </View>
   );
 }
@@ -238,9 +260,9 @@ function Recording() {
 
   const lines = useMemo(() => {
     const out = [];
-    if (s.route) out.push({ id: 'route', points: s.route.coordinates, color: c.primary, width: 6 });
+    if (s.route) out.push({ id: 'route', points: s.route.coordinates, color: c.primary, width: 6, arrows: true });
     rec?.segments.forEach((seg, i) => {
-      if (seg.length > 1) out.push({ id: `track-${i}`, points: seg, color: s.lineColor ?? c.secondary, width: 5 });
+      if (seg.length > 1) out.push({ id: `track-${i}`, points: seg, color: s.lineColor ?? c.secondary, width: 5, arrows: true });
     });
     return out;
   }, [s.route, rec?.segments, c, s.lineColor]);
@@ -364,7 +386,7 @@ function Recording() {
         <View style={[st.banner, { top: insets.top + 8, backgroundColor: c.surfaceContainerLowest }]}>
           <Icon name="fiber-manual-record" color={paused ? c.onSurfaceVariant : c.error} />
           <T v="titleMd" style={{ flex: 1 }}>
-            {paused ? 'Paused' : `Recording ${rec ? SPORT_INFO[rec.sport].label.toLowerCase() : ''}`}
+            {paused ? (s.autoPaused ? 'Auto-paused, starts again when you move' : 'Paused') : `Recording ${rec ? SPORT_INFO[rec.sport].label.toLowerCase() : ''}`}
           </T>
           {!s.lastFix ? <T tone="muted">Waiting for GPS…</T> : null}
         </View>
@@ -485,5 +507,10 @@ const st = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   handleArea: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: 0, marginBottom: -spacing.xs },
   grabber: { width: 40, height: 4, borderRadius: 2 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' },
+  moreSheet: { borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, borderWidth: StyleSheet.hairlineWidth, padding: spacing.md, paddingTop: spacing.sm, gap: spacing.md },
+  linkGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  linkTile: { width: '31.5%', alignItems: 'center', gap: 6, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, borderRadius: radii.lg },
+  colorDot: { width: 36, height: 36, borderRadius: 18, borderWidth: 2 },
   miniIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });

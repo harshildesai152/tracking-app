@@ -1,9 +1,11 @@
-import { colorForDistance, DISTANCE_BANDS, partColor, isVehicle, joinTracks, type LatLng, type TrackPoint } from '@tracking/core';
+import { applyFilter, colorForDistance, DEFAULT_FILTER, DISTANCE_BANDS, partColor, isVehicle, joinTracks, splitJoined, type LatLng, type ListFilter, type TrackPoint } from '@tracking/core';
 import type { Activity, Repositories } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { FilterBar } from '../components/FilterBar';
+import { ReplayBar, useReplay, type ReplayPart } from '../components/ReplayBar';
 import { Screen } from '../components/Screen';
 import { type MapLine, TrailMap, type TrailMapHandle } from '../components/TrailMap';
 import { Button, Chip, Empty, Icon, Segmented, T, ToggleRow } from '../components/ui';
@@ -15,10 +17,7 @@ import { session } from '../lib/session';
 import { SPORT_INFO } from '../lib/sports';
 import { useApp } from '../state/app';
 
-type Filter = 'all' | 'car' | 'two-wheeler' | 'outdoor';
-
-
-const matches = (a: Activity, f: Filter) => f === 'all' || (f === 'outdoor' ? !isVehicle(a.sport) : a.sport === f);
+const kindOf = (a: Activity) => (isVehicle(a.sport) ? a.sport : 'outdoor');
 
 /** Saves a recorded line as a route, or reuses the one saved from it before, then starts navigation. */
 async function navigateAlong(repos: Repositories, points: TrackPoint[], name: string, sport: Activity['sport'], joined?: { starts: number[]; names: string[] }, saved?: () => void) {
@@ -40,7 +39,7 @@ export default function HistoryScreen() {
   const f = useFormat();
   const map = useRef<TrailMapHandle>(null);
   const [activities, setActivities] = useState<Activity[] | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<ListFilter>(DEFAULT_FILTER);
   const [tracks, setTracks] = useState<Record<string, TrackPoint[][]>>({});
   const [joining, setJoining] = useState(false);
   const [order, setOrder] = useState<string[]>([]);
@@ -53,7 +52,10 @@ export default function HistoryScreen() {
 
   const byId = useMemo(() => new Map((activities ?? []).map((a) => [a.id, a])), [activities]);
   const shown = useMemo(() => settings.historyShown.filter((id) => byId.has(id)), [settings.historyShown, byId]);
-  const list = useMemo(() => (activities ?? []).filter((a) => matches(a, filter)), [activities, filter]);
+  const list = useMemo(
+    () => applyFilter(activities ?? [], filter, (a) => ({ name: a.name, sport: a.sport, distance: a.distance, gain: a.gain, at: a.startedAt }), kindOf),
+    [activities, filter],
+  );
   const colorOf = (a: Activity) => (settings.historyColorMode === 'distance' ? colorForDistance(a.distance) : activityColor(a));
 
   // Load the lines of every route that is switched on or picked for joining.
@@ -76,16 +78,24 @@ export default function HistoryScreen() {
     return joinTracks(order.map((id) => (tracks[id] ?? []).flat()), flip);
   }, [joining, order, tracks, flip]);
 
+  // The joined line split back into its parts, for playing the timeline.
+  const replayParts = useMemo<ReplayPart[]>(() => {
+    if (!joined) return [];
+    const names = order.filter((id) => (tracks[id] ?? []).flat().length).map((id) => byId.get(id)?.name ?? 'Route');
+    return splitJoined(joined.points, joined.starts).map((pts, i) => ({ points: thinLine(pts, 600), color: partColor(i), name: names[i] ?? `Part ${i + 1}` }));
+  }, [joined, order, tracks, byId]);
+  const replay = useReplay(replayParts);
+
   const lines = useMemo<MapLine[]>(() => {
     if (joining) {
       // Each picked route gets its own colour, in the order picked, so the parts are easy to tell apart.
-      const out: MapLine[] = order.flatMap((id, n) => (byId.get(id) ? (tracks[id] ?? []).map((s, i) => ({ id: `${id}:${i}`, points: thinLine(s, 800), color: partColor(n), width: 5 })) : []));
+      const out: MapLine[] = order.flatMap((id, n) => (byId.get(id) ? (tracks[id] ?? []).map((s, i) => ({ id: `${id}:${i}`, points: thinLine(s, 800), color: partColor(n), width: 5, arrows: true })) : []));
       joined?.connectors.forEach((k, i) => out.push({ id: `gap${i}`, points: [k.from, k.to], color: c.onSurface, width: 3, dashed: true }));
       return out;
     }
     return shown.flatMap((id) => {
       const a = byId.get(id);
-      return a ? (tracks[id] ?? []).map((s, i) => ({ id: `${id}:${i}`, points: thinLine(s, 800), color: colorOf(a), width: 4 })) : [];
+      return a ? (tracks[id] ?? []).map((s, i) => ({ id: `${id}:${i}`, points: thinLine(s, 800), color: colorOf(a), width: 4, arrows: true })) : [];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [joining, order, shown, tracks, byId, joined, settings.historyColorMode, c.onSurface]);
@@ -164,6 +174,7 @@ export default function HistoryScreen() {
               ? `${f.distance(joined.trackDistance)} recorded, plus ${f.distance(joined.gapDistance)} of straight links between the end of one route and the start of the next.`
               : 'The routes already meet end to start, so no links were added.'}
           </T>
+          <ReplayBar replay={replay} parts={replayParts} />
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <Button label="Save as route" kind="outline" icon="bookmark-add" style={{ flex: 1 }} onPress={saveJoined} loading={busy === 'join'} />
             <Button label="Navigate" icon="navigation" style={{ flex: 1 }} onPress={navigateJoined} loading={busy === 'join'} />
@@ -207,6 +218,7 @@ export default function HistoryScreen() {
               ? [
                   { id: 'a', at: joined.points[0]!, color: c.primary, label: 'Start' },
                   { id: 'b', at: joined.points[joined.points.length - 1]!, color: c.secondary, label: 'End' },
+                  ...(replay.here ? [{ id: 'replay', at: replay.here.at, color: replay.color, size: 20, label: 'Replay position' }] : []),
                 ]
               : []
           }
@@ -236,11 +248,24 @@ export default function HistoryScreen() {
           />
         )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-          <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
-          <Chip label="Car" icon="directions-car" selected={filter === 'car'} onPress={() => setFilter('car')} />
-          <Chip label="Two-wheeler" icon="two-wheeler" selected={filter === 'two-wheeler'} onPress={() => setFilter('two-wheeler')} />
-          <Chip label="On foot and bike" icon="hiking" selected={filter === 'outdoor'} onPress={() => setFilter('outdoor')} />
+          <Chip label="All" selected={filter.kind === 'all'} onPress={() => setFilter({ ...filter, kind: 'all' })} />
+          <Chip label="Car" icon="directions-car" selected={filter.kind === 'car'} onPress={() => setFilter({ ...filter, kind: 'car' })} />
+          <Chip label="Two-wheeler" icon="two-wheeler" selected={filter.kind === 'two-wheeler'} onPress={() => setFilter({ ...filter, kind: 'two-wheeler' })} />
+          <Chip label="On foot and bike" icon="hiking" selected={filter.kind === 'outdoor'} onPress={() => setFilter({ ...filter, kind: 'outdoor' })} />
         </ScrollView>
+        {activities?.length ? (
+          <FilterBar
+            value={filter}
+            onChange={setFilter}
+            shown={list.length}
+            total={activities.length}
+            kinds={[
+              { key: 'car', label: 'Car' },
+              { key: 'two-wheeler', label: 'Two-wheeler' },
+              { key: 'outdoor', label: 'On foot and bike' },
+            ]}
+          />
+        ) : null}
         {!joining && list.length ? (
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <Button label="Show all" kind="outline" icon="visibility" style={{ flex: 1 }} onPress={() => setShown([...shown, ...list.slice(0, 50).map((a) => a.id)])} />
@@ -250,6 +275,8 @@ export default function HistoryScreen() {
 
         {activities === null ? (
           <ActivityIndicator color={c.primary} />
+) : list.length === 0 && activities.length ? (
+          <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setFilter(DEFAULT_FILTER)} />} />
         ) : list.length === 0 ? (
           <Empty icon="route" title="No recorded routes yet" body="Routes you record from the Record tab are kept here, ready to show on the map or follow again." />
         ) : (

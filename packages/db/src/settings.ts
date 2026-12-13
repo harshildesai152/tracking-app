@@ -67,6 +67,14 @@ export interface AppSettings {
   navPanelCollapsed: boolean;
   /** The tip about turning on live updates (the timer next to the clock) was closed. */
   liveUpdateTipClosed: boolean;
+  /** After each recording, look up ground heights online (sends the track to Open-Meteo). Off until turned on. */
+  autoCorrectElevation: boolean;
+  /** After each car, two-wheeler or bike recording, match the line to roads online (sends the track to the route server). Off until turned on. */
+  autoMatchRoads: boolean;
+  /** Where the map was last centred on this phone, so the map opens there instead of a world view. Never leaves the phone. */
+  lastMapCenter: { lat: number; lon: number } | null;
+  /** Pause the timer by itself while standing still, and carry on when moving again. */
+  autoPause: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -114,6 +122,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   announceSplits: false,
   navPanelCollapsed: false,
   liveUpdateTipClosed: false,
+  autoCorrectElevation: false,
+  autoMatchRoads: false,
+  lastMapCenter: null,
+  autoPause: false,
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */
