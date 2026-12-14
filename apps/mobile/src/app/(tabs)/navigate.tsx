@@ -7,6 +7,7 @@ import { Alert, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet
 import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuSheet } from '../../components/ActionMenu';
+import { openMusic } from '../../lib/music/open';
 import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type MapLine, type TrailMapHandle } from '../../components/TrailMap';
@@ -82,6 +83,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     { key: 'analytics', label: 'Analytics', icon: 'insights', href: '/analytics' },
     { key: 'layers', label: 'Map layers', icon: 'map', href: '/layers' },
     { key: 'settings', label: 'Recording settings', icon: 'tune', href: '/settings/recording' },
+    { key: 'music', label: 'Music', icon: 'library-music', href: '/music' },
   ];
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
@@ -94,7 +96,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           {links.map((l) => (
             <Pressable
               key={l.key}
-              onPress={() => go(l.href)}
+              onPress={() => (l.key === 'music' ? (onClose(), openMusic(settings.musicMode)) : go(l.href))}
               accessibilityRole="button"
               accessibilityLabel={l.label}
               style={({ pressed }) => [st.linkTile, { backgroundColor: pressed ? c.surfaceContainerHigh : c.surfaceContainer }]}
@@ -528,6 +530,7 @@ function Recording() {
                   },
                 }
               : null,
+            { key: 'music', label: 'Music', hint: 'Play your songs or control your music app', icon: 'library-music', onPress: () => openMusic(settings.musicMode) },
             { key: 'voice', label: s.voice ? 'Mute voice' : 'Turn voice on', icon: s.voice ? 'volume-off' : 'volume-up', onPress: () => session.setVoice(!s.voice) },
             { key: 'discard', label: 'Discard this activity', icon: 'delete-outline', danger: true, onPress: discard },
           ]}

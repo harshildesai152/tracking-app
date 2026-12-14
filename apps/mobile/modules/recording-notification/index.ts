@@ -53,6 +53,31 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   /** Steps since startSteps, leaving out paused time; null when not counting. */
   stepCount?(): number | null;
   stopSteps?(): number | null;
+  /** Added in 0.2.27. Music playing in another app. */
+  musicAccess?(): boolean;
+  musicNowPlaying?(): ExternalNowPlaying;
+  musicCommand?(cmd: 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek', positionMs: number): boolean;
+  openMusicAccessSettings?(): boolean;
+  openAppSettings?(): boolean;
+  openMusicPlayer?(): boolean;
+}
+
+/** What another music app is playing. Without notification access only `anyPlaying` is known. */
+export interface ExternalNowPlaying {
+  access: boolean;
+  found: boolean;
+  anyPlaying: boolean;
+  app?: string;
+  packageName?: string;
+  title?: string | null;
+  artist?: string | null;
+  playing?: boolean;
+  positionMs?: number;
+  durationMs?: number;
+  canSeek?: boolean;
+  canNext?: boolean;
+  canPrevious?: boolean;
+  artwork?: string | null;
 }
 
 /** The app's own Android module; null on iOS and in builds made before it was added. */

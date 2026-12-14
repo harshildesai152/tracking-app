@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionMenu } from '../../components/ActionMenu';
+import { openMusic } from '../../lib/music/open';
 import { Timeline } from '../../components/Timeline';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Icon, IconButton, ListRow, T, type IconName } from '../../components/ui';
@@ -129,6 +130,7 @@ export default function ProfileScreen() {
               { key: 'share', label: 'Share my totals', icon: 'ios-share', onPress: shareSummary },
               { key: 'theme', label: dark ? 'Switch to light theme' : 'Switch to dark theme', icon: dark ? 'light-mode' : 'dark-mode', onPress: () => void setSetting('theme', dark ? 'light' : 'dark') },
               { key: 'body', label: 'Body, steps and calories', icon: 'directions-walk', onPress: () => router.push('/settings/body') },
+              { key: 'music', label: 'Music', icon: 'library-music', onPress: () => openMusic(settings.musicMode) },
             ]}
           />
         </View>

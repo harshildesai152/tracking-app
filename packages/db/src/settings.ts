@@ -85,6 +85,10 @@ export interface AppSettings {
   countSteps: boolean;
   /** Body weight in kg, for calories. Null until entered; calories then use an average weight. */
   weightKg: number | null;
+  /** Show the music bar at the bottom of every screen while music is playing or paused. */
+  musicMiniPlayer: boolean;
+  /** What the music bar controls: songs saved in the app, another music app, or ask each time. */
+  musicMode: 'ask' | 'internal' | 'external';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -141,6 +145,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   challenges: [],
   countSteps: true,
   weightKg: null,
+  musicMiniPlayer: true,
+  musicMode: 'ask',
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

@@ -144,6 +144,14 @@ class RecordingNotificationModule : Module() {
     }
 
     // Steps from the phone's step counter sensor during a recording (added in 0.2.25).
+    // Music playing in another app (added in 0.2.27).
+    Function("musicAccess") { MediaControl.hasAccess(context) }
+    Function("musicNowPlaying") { MediaControl.nowPlaying(context) }
+    Function("musicCommand") { cmd: String, positionMs: Double -> MediaControl.command(context, cmd, positionMs) }
+    Function("openMusicAccessSettings") { MediaControl.openAccessSettings(context) }
+    Function("openAppSettings") { MediaControl.openAppSettings(context) }
+    Function("openMusicPlayer") { MediaControl.openPlayer(context) }
+
     Function("stepSensorStatus") { StepCounter.status(context) }
     Function("startSteps") { StepCounter.start(context) }
     Function("setStepsPaused") { p: Boolean -> StepCounter.setPaused(p); Unit }

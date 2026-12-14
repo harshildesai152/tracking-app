@@ -296,6 +296,20 @@ CREATE INDEX idx_note_route ON route_note (route_id);
   `
 ALTER TABLE activity ADD COLUMN steps INTEGER;
 `,
+  // Songs saved inside the app for the music player. The audio files live in the app's own
+  // storage; this table keeps their names and play order. Not part of backups, like the files.
+  `
+CREATE TABLE music_track (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  artist TEXT NOT NULL DEFAULT '',
+  file_path TEXT NOT NULL,
+  duration_s REAL,
+  size_bytes INTEGER,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

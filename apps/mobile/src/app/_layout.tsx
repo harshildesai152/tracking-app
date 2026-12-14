@@ -11,6 +11,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Registers the background location task at startup.
 import '../lib/location';
+import { MusicAskSheet } from '../components/MusicAskSheet';
+import { MusicBar } from '../components/MusicBar';
+import { musicPlayer } from '../lib/music/player';
 import { refreshReminders } from '../lib/reminders';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
@@ -19,10 +22,17 @@ import { PlannerProvider } from '../state/planner';
 void SplashScreen.preventAutoHideAsync();
 
 function Inner() {
-  const { colors, dark, settings } = useApp();
+  const { colors, dark, settings, repos } = useApp();
   useEffect(() => {
     session.configure(settings);
   }, [settings]);
+  useEffect(() => {
+    musicPlayer.configure({ mode: settings.musicMode });
+  }, [settings.musicMode]);
+  useEffect(() => {
+    musicPlayer.setDurationSink((id, sec) => void repos.music.setDuration(id, sec).catch(() => {}));
+    return () => musicPlayer.setDurationSink(null);
+  }, [repos]);
   useEffect(() => {
     void session.restore();
     void SplashScreen.hideAsync();
@@ -32,12 +42,16 @@ function Inner() {
   return (
     <PlannerProvider>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface }, animation: 'slide_from_right' }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
-        <Stack.Screen name="layers" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="place/new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-      </Stack>
+      <View style={{ flex: 1, backgroundColor: colors.surface }}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface }, animation: 'slide_from_right' }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+          <Stack.Screen name="layers" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="place/new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        </Stack>
+        <MusicBar inTabs={false} />
+      </View>
+      <MusicAskSheet />
     </PlannerProvider>
   );
 }

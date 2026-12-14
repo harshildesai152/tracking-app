@@ -44,6 +44,7 @@ export default function SettingsScreen() {
       <SettingsGroup title="Sound and privacy">
         <LinkRow icon="notifications" title="Notifications and alerts" subtitle="Spoken directions, vibration, off-route" href="/settings/notifications" />
         <LinkRow icon="record-voice-over" title="Voice navigation" subtitle="Voice, volume and how often it speaks" href="/settings/voice" />
+        <LinkRow icon="library-music" title="Music player" subtitle={`${settings.musicMiniPlayer ? 'Music bar on' : 'Music bar off'} • ${settings.musicMode === 'ask' ? 'asks each time' : settings.musicMode === 'internal' ? 'songs in this app' : 'other music app'}`} href="/settings/music" />
         <LinkRow icon="lock" title="Visibility and privacy" subtitle={settings.allowOnlineServices ? 'Online services on' : 'Online services off'} href="/settings/privacy-center" />
         <LinkRow icon="privacy-tip" title="Privacy zone" subtitle={settings.privacyZone ? `${settings.privacyZone.radius} m around a set point` : 'Hide the start and end near your home'} href="/settings/privacy" />
       </SettingsGroup>

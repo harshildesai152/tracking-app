@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Music while you move',
+    items: [
+      'Save songs in the app from your phone or from a link to an audio file, and play them offline as a list',
+      'A music bar with play, pause, previous, next and a time line shows on every page while music is on, and the lock screen has the buttons too',
+      'Or control Spotify, YouTube Music or another player from the app. Turn on notification access to see the song and seek',
+      'Settings, Music player turns the bar on or off and sets whether to ask each time',
+    ],
+  },
+  {
     title: 'A simpler activity page',
     items: [
       'Overview, Height and Speed now each show only their own part, so numbers no longer repeat down the page',

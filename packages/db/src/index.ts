@@ -3,6 +3,7 @@ import type { SqlDriver } from './driver';
 import { GearRepository } from './gear';
 import { CollectionRepository, PlaceRepository } from './library';
 import { migrate } from './migrations';
+import { MusicRepository } from './music';
 import { CacheRepository, OfflineRepository } from './offline';
 import { RouteRepository } from './routes';
 import { SettingsRepository } from './settings';
@@ -15,6 +16,7 @@ export * from './gear';
 export * from './ids';
 export * from './library';
 export * from './migrations';
+export * from './music';
 export * from './offline';
 export * from './routes';
 export * from './settings';
@@ -31,6 +33,7 @@ export interface Repositories {
   offline: OfflineRepository;
   cache: CacheRepository;
   gear: GearRepository;
+  music: MusicRepository;
 }
 
 /** Migrates the database and returns every repository over it. */
@@ -47,5 +50,6 @@ export async function openRepositories(db: SqlDriver): Promise<Repositories> {
     offline: new OfflineRepository(db),
     cache: new CacheRepository(db),
     gear: new GearRepository(db),
+    music: new MusicRepository(db),
   };
 }

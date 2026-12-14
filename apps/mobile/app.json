@@ -81,6 +81,14 @@
       ],
       "@maplibre/maplibre-react-native",
       [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": true
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

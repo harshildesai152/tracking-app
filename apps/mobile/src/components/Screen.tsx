@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../state/app';
+import { useMusicBarPlace } from './MusicBar';
 import { IconButton, T } from './ui';
 
 /** A page with the design's top bar: back button, title and optional actions. */
@@ -28,6 +29,8 @@ export function Screen({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  // While the music bar sits below the page it already keeps clear of the phone's gesture bar.
+  const bottomInset = useMusicBarPlace() === 'page' ? 0 : insets.bottom;
   const body = scroll ? (
     <ScrollView contentContainerStyle={[s.content, contentStyle]} keyboardShouldPersistTaps="handled">
       {children}
@@ -57,7 +60,7 @@ export function Screen({
       )}
       {body}
       {footer ? (
-        <View style={[s.footer, { paddingBottom: insets.bottom + spacing.md, backgroundColor: c.surfaceContainerLowest, borderTopColor: c.outlineVariant }]}>{footer}</View>
+        <View style={[s.footer, { paddingBottom: bottomInset + spacing.md, backgroundColor: c.surfaceContainerLowest, borderTopColor: c.outlineVariant }]}>{footer}</View>
       ) : null}
     </View>
   );

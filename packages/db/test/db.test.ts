@@ -45,6 +45,25 @@ describe('database', () => {
     expect((await b.activities.get(id))?.steps).toBe(1234);
   });
 
+  it('keeps saved songs in order, moves and removes them, and leaves them out of backups', async () => {
+    const r = await memoryRepos();
+    const a = await r.music.add({ title: 'One', filePath: 'file:///music/a.mp3' }, 1);
+    const b = await r.music.add({ title: 'Two', artist: 'Band', filePath: 'file:///music/b.mp3', sizeBytes: 10 }, 2);
+    const c = await r.music.add({ title: 'Three', filePath: 'file:///music/c.mp3' }, 3);
+    expect((await r.music.list()).map((t) => t.title)).toEqual(['One', 'Two', 'Three']);
+    await r.music.move(c, -1);
+    await r.music.move(a, -1);
+    expect((await r.music.list()).map((t) => t.title)).toEqual(['One', 'Three', 'Two']);
+    await r.music.rename(b, 'Second', 'Other band');
+    await r.music.setDuration(b, 181.5);
+    expect(await r.music.get(b)).toMatchObject({ title: 'Second', artist: 'Other band', durationS: 181.5 });
+    await r.music.remove(a);
+    expect((await r.music.list()).map((t) => t.id)).toEqual([c, b]);
+    expect((await r.settings.getAll()).musicMode).toBe('ask');
+    const backup = await exportBackup(r.db);
+    expect(Object.keys(backup.tables)).not.toContain('music_track');
+  });
+
   it('keeps trail notes on a route, copies them with it and removes them with it', async () => {
     const r = await memoryRepos();
     const id = await r.routes.create(newRoute('Notes'), 1000);
