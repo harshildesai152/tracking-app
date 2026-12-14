@@ -4,7 +4,12 @@ import {
   AutoPauseDetector,
   fixFilterFor,
   movingThresholdFor,
+  NOTE_KIND_LABEL,
+  noteToAnnounce,
+  notesAhead,
+  placeNotes,
   RouteTracker,
+  type PlacedNote,
   type LatLng,
   type NavigableRoute,
   type NavigationState,
@@ -12,7 +17,7 @@ import {
   type Sport,
   type TrackPoint,
 } from '@tracking/core';
-import { FITNESS_SPEED_FACTOR, type AppSettings } from '@tracking/db';
+import { FITNESS_SPEED_FACTOR, type AppSettings, type RouteNote } from '@tracking/db';
 import { planRouteAny } from '@tracking/providers';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
@@ -46,6 +51,10 @@ export interface SessionState {
   stops: Array<{ id: string; lat: number; lon: number }>;
   /** The recording paused itself because you stopped moving (auto-pause is on). */
   autoPaused: boolean;
+  /** Trail notes of the route being followed, in order along it. */
+  notes: PlacedNote<RouteNote>[];
+  /** The next trail note ahead on the route and how far it is, while navigating. */
+  noteAhead: (PlacedNote<RouteNote> & { ahead: number }) | null;
 }
 
 type Listener = () => void;
@@ -69,7 +78,11 @@ class Session {
     lineColor: null,
     stops: [],
     autoPaused: false,
+    notes: [],
+    noteAhead: null,
   };
+  private routeNotes: RouteNote[] = [];
+  private announcedNotes = new Set<string>();
   /** Distance and timer time at the last spoken split, for the per-kilometre announcements. */
   private lastSplit = { distance: 0, elapsed: 0 };
   private recorder: ActivityRecorder | null = null;
@@ -145,7 +158,10 @@ class Session {
     this.recorder.start();
     this.autoPause = new AutoPauseDetector(movingThresholdFor(sport));
     this.lastSplit = { distance: 0, elapsed: 0 };
+    this.routeNotes = [];
+    this.announcedNotes = new Set();
     this.setRoute(route);
+    void this.reloadNotes();
     this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null, lineColor, stops: [] });
     this.startTicker();
     if (route) this.say(`Starting navigation to ${route.name}.`);
@@ -162,7 +178,34 @@ class Session {
       : null;
     this.offRouteSince = null;
     this.lastManeuverIndex = null;
-    this.set({ route, nav: null });
+    if (!route) this.routeNotes = [];
+    this.set({ route, nav: null, notes: route ? placeNotes(this.routeNotes, route.coordinates) : [], noteAhead: null });
+  }
+
+  /** Loads the trail notes of the saved route being followed, for example after one was added. */
+  async reloadNotes() {
+    const route = this.state.route;
+    if (!route?.id) {
+      this.routeNotes = [];
+      this.set({ notes: [], noteAhead: null });
+      return;
+    }
+    const repos = await getRepos();
+    this.routeNotes = await repos.routes.notes(route.id);
+    const current = this.state.route;
+    if (current?.id !== route.id) return;
+    const notes = placeNotes(this.routeNotes, current.coordinates);
+    const nav = this.state.nav;
+    this.set({ notes, noteAhead: nav ? (notesAhead(notes, nav.distanceAlong, { limit: 1 })[0] ?? null) : null });
+  }
+
+  /** Spoken distance to a note, rounded so it reads naturally. */
+  private spokenDistance(m: number) {
+    if (this.units === 'imperial') {
+      const ft = Math.max(50, Math.round((m * 3.28084) / 50) * 50);
+      return `${ft} feet`;
+    }
+    return `${Math.max(10, Math.round(m / 10) * 10)} metres`;
   }
 
   private startTicker() {
@@ -263,7 +306,7 @@ class Session {
     this.announcer = null;
     this.pending = [];
     this.lastSplit = { distance: 0, elapsed: 0 };
-    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [], autoPaused: false });
+    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [], autoPaused: false, notes: [], noteAhead: null });
   }
 
   /** Called by the background location task with new fixes. */
@@ -349,6 +392,16 @@ class Session {
     if (nav.nextManeuver && nav.distanceToNextManeuver !== null && nav.distanceToNextManeuver < 30 && this.lastManeuverIndex !== nav.nextManeuver.index) {
       this.lastManeuverIndex = nav.nextManeuver.index;
       if (this.settings?.hapticTurns) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    if (this.state.notes.length) {
+      const ahead = notesAhead(this.state.notes, nav.distanceAlong, { limit: 1 })[0] ?? null;
+      if (ahead?.note.id !== this.state.noteAhead?.note.id || Math.abs((ahead?.ahead ?? 0) - (this.state.noteAhead?.ahead ?? 0)) >= 5) this.set({ noteAhead: ahead });
+      const due = nav.offRoute ? null : noteToAnnounce(this.state.notes, nav.distanceAlong, this.announcedNotes, 200 * (this.settings?.announcementScale ?? 1));
+      if (due) {
+        this.announcedNotes.add(due.note.id);
+        const text = due.note.text ? `: ${due.note.text}` : '';
+        this.say(`${NOTE_KIND_LABEL[due.note.kind]} ${due.ahead < 15 ? 'here' : `in ${this.spokenDistance(due.ahead)}`}${text}.`);
+      }
     }
     if (nav.offRoute) {
       this.offRouteSince ??= Date.now();

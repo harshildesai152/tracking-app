@@ -19,3 +19,5 @@ export * from './autoPause';
 export * from './geoid';
 export * from './clean';
 export * from './insights';
+export * from './trailNotes';
+export * from './fitness';

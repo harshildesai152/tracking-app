@@ -1,16 +1,17 @@
-import { lineLength } from '@tracking/core';
-import type { SavedRoute } from '@tracking/db';
+import { lineLength, NOTE_KIND_LABEL, NOTE_MAX_OFFSET, placeNotes } from '@tracking/core';
+import type { RouteNote, SavedRoute } from '@tracking/db';
 import { spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { CollectionPicker } from '../../components/CollectionPicker';
 import { ElevationChart } from '../../components/ElevationChart';
 import { ReplayBar, useReplay } from '../../components/ReplayBar';
 import { Screen } from '../../components/Screen';
 import { SurfaceBar } from '../../components/SurfaceBar';
+import { NoteBadge, NoteEditor, type NoteDraft } from '../../components/TrailNotes';
 import { type MapLine, TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Card, Chip, Empty, Field, IconButton, Pill, SectionTitle, StatRow, T } from '../../components/ui';
+import { Button, Card, Chip, Empty, Field, IconButton, Notice, Pill, SectionTitle, StatRow, T } from '../../components/ui';
 import { WeatherCard } from '../../components/WeatherCard';
 import { DIFFICULTY_LABEL, relativeDay, useFormat } from '../../lib/format';
 import { joinedParts } from '../../lib/routeColor';
@@ -35,6 +36,13 @@ export default function RouteDetail() {
   const [desc, setDesc] = useState('');
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState<RouteNote[]>([]);
+  const [placing, setPlacing] = useState(false);
+  const [draft, setDraft] = useState<NoteDraft | null>(null);
+
+  useEffect(() => {
+    repos.routes.notes(id).then(setNotes);
+  }, [id, repos, dataVersion]);
 
   useEffect(() => {
     repos.routes.get(id).then((x) => {
@@ -66,6 +74,17 @@ export default function RouteDetail() {
   }, [r, parts, c.primary, c.onSurfaceVariant]);
 
   const replay = useReplay(parts ?? []);
+  const placed = useMemo(() => (r ? placeNotes(notes, r.coordinates) : []), [notes, r]);
+
+  const saveNote = async (d: NoteDraft) => {
+    if (d.id) await repos.routes.updateNote(d.id, { kind: d.kind, text: d.text });
+    else await repos.routes.addNote({ routeId: id, lat: d.at.lat, lon: d.at.lon, kind: d.kind, text: d.text });
+    setNotes(await repos.routes.notes(id));
+  };
+  const deleteNote = async (nid: string) => {
+    await repos.routes.deleteNote(nid);
+    setNotes(await repos.routes.notes(id));
+  };
 
   if (r === undefined) return <Screen title="Route">{null}</Screen>;
   if (r === null)
@@ -113,7 +132,10 @@ export default function RouteDetail() {
         description: r.description,
         tracks: [{ name: r.name, type: r.sport, segments: [r.coordinates] }],
         routes: [],
-        waypoints: r.waypoints.filter((w) => w.name).map((w) => ({ lat: w.lat, lon: w.lon, name: w.name })),
+        waypoints: [
+          ...r.waypoints.filter((w) => w.name).map((w) => ({ lat: w.lat, lon: w.lon, name: w.name })),
+          ...notes.map((n) => ({ lat: n.lat, lon: n.lon, name: n.text ? `${NOTE_KIND_LABEL[n.kind]}: ${n.text}` : NOTE_KIND_LABEL[n.kind] })),
+        ],
       },
       r.name,
     ).catch((e: Error) => Alert.alert('Export failed', e.message));
@@ -149,12 +171,29 @@ export default function RouteDetail() {
         </Card>
       ) : null}
 
-      <View style={{ height: 240, borderRadius: 16, overflow: 'hidden' }}>
+      {placing ? <Notice icon="touch-app">Tap the map where the note goes. Zoom in for a precise spot.</Notice> : null}
+      <View style={{ height: placing ? 340 : 240, borderRadius: 16, overflow: 'hidden' }}>
         <TrailMap
           ref={map}
           initialCenter={start ?? undefined}
           lines={mapLines}
+          onPress={
+            placing
+              ? (p) => {
+                  setPlacing(false);
+                  setDraft({ at: p, kind: 'water', text: '' });
+                }
+              : undefined
+          }
           pins={[
+            ...placed.map((p) => ({
+              id: `note-${p.note.id}`,
+              at: p.note,
+              color: '#000000',
+              label: `${NOTE_KIND_LABEL[p.note.kind]}${p.note.text ? `: ${p.note.text}` : ''}`,
+              children: <NoteBadge kind={p.note.kind} size={26} />,
+              onPress: () => setDraft({ id: p.note.id, at: p.note, kind: p.note.kind, text: p.note.text }),
+            })),
             ...(start ? [{ id: 'a', at: start, color: c.primary, size: 16 }] : []),
             ...(r.coordinates.length > 1 ? [{ id: 'b', at: r.coordinates[r.coordinates.length - 1]!, color: c.secondary, size: 16 }] : []),
             ...(replay.here ? [{ id: 'replay', at: replay.here.at, color: replay.color, size: 20, label: 'Replay position' }] : []),
@@ -197,6 +236,39 @@ export default function RouteDetail() {
         ]}
       />
       {r.description && !editing ? <T tone="muted">{r.description}</T> : null}
+
+      <SectionTitle>Trail notes</SectionTitle>
+      {placed.length ? (
+        placed.map((p) => (
+          <Pressable
+            key={p.note.id}
+            onPress={() => {
+              map.current?.centerOn(p.note, 16);
+              setDraft({ id: p.note.id, at: p.note, kind: p.note.kind, text: p.note.text });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`${NOTE_KIND_LABEL[p.note.kind]} at ${f.distance(p.along)}. ${p.note.text}`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 }}
+          >
+            <NoteBadge kind={p.note.kind} size={32} />
+            <View style={{ flex: 1 }}>
+              <T v="titleMd">{`${NOTE_KIND_LABEL[p.note.kind]} at ${f.distance(p.along)}`}</T>
+              {p.note.text ? (
+                <T v="bodySm" tone="muted" numberOfLines={2}>
+                  {p.note.text}
+                </T>
+              ) : null}
+              {p.offset > NOTE_MAX_OFFSET ? (
+                <T v="bodySm" style={{ color: c.error }}>{`${f.distance(p.offset)} from the route, so it won't be announced`}</T>
+              ) : null}
+            </View>
+          </Pressable>
+        ))
+      ) : (
+        <T tone="muted">Mark water, campsites, hazards and other spots. While you navigate this route, the next note shows on screen and is read out as you get close.</T>
+      )}
+      <Button label={placing ? 'Cancel adding' : 'Add a note on the map'} kind="outline" icon={placing ? 'close' : 'add-location-alt'} onPress={() => setPlacing((x) => !x)} />
+      <NoteEditor draft={draft} onClose={() => setDraft(null)} onSave={saveNote} onDelete={deleteNote} />
 
       <SectionTitle>Elevation</SectionTitle>
       <ElevationChart points={r.coordinates} />

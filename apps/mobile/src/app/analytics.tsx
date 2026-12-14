@@ -1,5 +1,10 @@
 import {
+  addDays,
   change,
+  fitnessSeries,
+  FORM_LABEL,
+  formState,
+  weekSummary,
   cumulativeDistance,
   dailyTotals,
   daysBetween,
@@ -114,6 +119,11 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   const cumBefore = nDays <= 400 ? cumulativeDistance(acts, prev, offset) : [];
   const cumNowShown = range.to === today ? cumNow.slice(0, daysBetween(range.from, today) + 1) : cumNow;
   const distTime = sum(now, 'time');
+  const fitFrom = nDays > 365 ? addDays(range.to, -364) : range.from;
+  const fit = fitnessSeries(acts, offset, fitFrom, range.to);
+  const fitLast = fit[fit.length - 1];
+  const form = fitLast ? formState(fitLast) : 'resting';
+  const week = weekSummary(acts, offset, today);
   const periodWords = 'preset' in choice ? choiceLabel(choice).toLowerCase() : choiceLabel(choice);
 
   return (
@@ -194,6 +204,81 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
           );
         })}
       </View>
+
+      <SectionTitle>This week</SectionTitle>
+      <Card style={{ gap: spacing.sm }}>
+        <View style={{ flexDirection: 'row' }}>
+          <T v="labelMd" tone="muted" style={{ flex: 1.3 }}>{`From Monday ${shortDay(week.thisWeek.start)}`}</T>
+          <T v="labelMd" tone="muted" style={{ flex: 1, textAlign: 'right' }}>This week</T>
+          <T v="labelMd" tone="muted" style={{ flex: 1, textAlign: 'right' }}>Last week</T>
+        </View>
+        {[
+          { label: 'Activities', now: week.thisWeek.count, before: week.lastWeek.count, text: (v: number) => String(v) },
+          { label: 'Active days', now: week.thisWeek.activeDays, before: week.lastWeek.activeDays, text: (v: number) => String(v) },
+          { label: 'Distance', now: week.thisWeek.distance, before: week.lastWeek.distance, text: (v: number) => f.distance(v) },
+          { label: 'Moving time', now: week.thisWeek.time, before: week.lastWeek.time, text: (v: number) => f.duration(v) },
+          { label: 'Climbing', now: week.thisWeek.gain, before: week.lastWeek.gain, text: (v: number) => f.elevation(v) },
+          { label: 'Effort points', now: week.thisWeek.effort, before: week.lastWeek.effort, text: (v: number) => String(Math.round(v)) },
+        ].map((row) => (
+          <View key={row.label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 2 }}>
+            <T v="bodyMd" style={{ flex: 1.3 }}>
+              {row.label}
+            </T>
+            <T v="titleMd" style={{ flex: 1, textAlign: 'right', color: row.now > row.before ? c.primary : c.onSurface }}>
+              {row.text(row.now)}
+            </T>
+            <T v="bodyMd" tone="muted" style={{ flex: 1, textAlign: 'right' }}>
+              {row.text(row.before)}
+            </T>
+          </View>
+        ))}
+        <T v="bodySm" tone="muted">
+          {week.thisWeek.effort >= week.lastWeek.effort && week.lastWeek.effort > 0
+            ? 'You have already matched last week.'
+            : week.lastWeek.effort > 0
+              ? `${Math.round(week.lastWeek.effort - week.thisWeek.effort)} effort points to go to match last week.`
+              : 'Nothing recorded last week to compare with.'}
+        </T>
+      </Card>
+
+      <Card style={{ gap: spacing.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+          <T v="titleMd" style={{ flex: 1 }}>
+            Fitness and fatigue
+          </T>
+          <View style={[st.pill, { backgroundColor: form === 'tired' ? c.errorContainer : c.primaryContainer }]}>
+            <T v="labelMd" style={{ color: form === 'tired' ? c.onErrorContainer : c.onPrimaryContainer }}>
+              {FORM_LABEL[form].title}
+            </T>
+          </View>
+        </View>
+        <T v="bodySm" tone="muted">
+          {FORM_LABEL[form].detail}
+        </T>
+        {fit.length > 1 ? (
+          <CompareChart
+            now={fit.map((d) => d.fitness)}
+            before={fit.map((d) => d.fatigue)}
+            labels={fit.map((d) => shortDay(d.day))}
+            format={(v) => `${v.toFixed(1)} a day`}
+            nowLabel="Fitness"
+            beforeLabel="Fatigue"
+            color={palette[0]}
+            beforeColor={palette[1]}
+            beforeDashed={false}
+          />
+        ) : null}
+        {fitLast ? (
+          <View style={st.grid}>
+            <Mini icon="trending-up" label="Fitness" value={fitLast.fitness.toFixed(1)} />
+            <Mini icon="local-fire-department" label="Fatigue" value={fitLast.fatigue.toFixed(1)} />
+            <Mini icon="battery-charging-full" label="Form" value={`${fitLast.form >= 0 ? '+' : ''}${fitLast.form.toFixed(1)}`} />
+          </View>
+        ) : null}
+        <T v="bodySm" tone="muted">
+          {`Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike). Fitness is your average daily effort over about 6 weeks, fatigue over about 1 week, and form is fitness minus fatigue.${sport === 'all' ? '' : ` Only ${SPORT_INFO[sport].label.toLowerCase()} counts while that sport is chosen in Filter.`}`}
+        </T>
+      </Card>
 
       <Card style={{ gap: spacing.sm }}>
         <T v="titleMd">{`${meta.label} per ${UNIT_WORD[unit]}`}</T>

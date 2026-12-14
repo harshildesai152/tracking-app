@@ -6,7 +6,7 @@ import { useApp } from '../state/app';
 import { Button, T } from './ui';
 
 /** A bottom sheet with a title, its options, and a Done button. */
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, children, doneLabel = 'Done' }: { open: boolean; onClose: () => void; title: string; children: ReactNode; doneLabel?: string }) {
   const { colors: c } = useApp();
   const insets = useSafeAreaInsets();
   return (
@@ -16,7 +16,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         <ScrollView contentContainerStyle={{ gap: spacing.md }}>
           <T v="titleLg">{title}</T>
           {children}
-          <Button label="Done" onPress={onClose} />
+          <Button label={doneLabel} kind={doneLabel === 'Done' ? 'primary' : 'outline'} onPress={onClose} />
         </ScrollView>
       </View>
     </Modal>

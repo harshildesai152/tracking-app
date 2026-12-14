@@ -278,6 +278,20 @@ ALTER TABLE activity ADD COLUMN matched_line TEXT;
 ALTER TABLE activity ADD COLUMN matched_distance REAL;
 ALTER TABLE activity ADD COLUMN show_matched INTEGER NOT NULL DEFAULT 0;
 `,
+  // Trail notes: water, campsites, hazards and the like, marked by the user along a saved route.
+  `
+CREATE TABLE route_note (
+  id TEXT PRIMARY KEY,
+  route_id TEXT NOT NULL REFERENCES saved_route (id) ON DELETE CASCADE,
+  lat REAL NOT NULL,
+  lon REAL NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'other',
+  text TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_note_route ON route_note (route_id);
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

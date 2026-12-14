@@ -34,6 +34,29 @@ describe('database', () => {
     expect((await migrate(r.db)).from).toBe(SCHEMA_VERSION);
   });
 
+  it('keeps trail notes on a route, copies them with it and removes them with it', async () => {
+    const r = await memoryRepos();
+    const id = await r.routes.create(newRoute('Notes'), 1000);
+    const n = await r.routes.addNote({ routeId: id, lat: 46.505, lon: 7.9, kind: 'water', text: ' Spring ' }, 2000);
+    await r.routes.addNote({ routeId: id, lat: 46.51, lon: 7.9, kind: 'campsite' }, 3000);
+    await r.routes.updateNote(n, { kind: 'hazard', text: 'Dry in August' }, 4000);
+    const notes = await r.routes.notes(id);
+    expect(notes.map((x) => [x.kind, x.text])).toEqual([
+      ['hazard', 'Dry in August'],
+      ['campsite', ''],
+    ]);
+    expect(await r.routes.noteCounts()).toEqual({ [id]: 2 });
+    const copy = await r.routes.duplicate(id, 5000);
+    expect((await r.routes.notes(copy)).length).toBe(2);
+    const backup = await exportBackup(r.db);
+    expect(backup.tables.route_note).toHaveLength(4);
+    await r.routes.deleteNote(n);
+    await r.routes.delete(id);
+    expect(await r.routes.notes(id)).toEqual([]);
+    await importBackup(r.db, backup);
+    expect((await r.routes.notes(id)).length).toBe(2);
+  });
+
   it('saves, lists, searches, updates and deletes routes', async () => {
     const { routes } = await memoryRepos();
     const id = await routes.create(newRoute('Lake 100%_loop'), 1000);

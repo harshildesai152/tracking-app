@@ -1,4 +1,4 @@
-import { formatClock, isVehicle, maneuverAction, type Sport } from '@tracking/core';
+import { formatClock, isVehicle, maneuverAction, NOTE_KIND_LABEL, type Sport } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type MapLine, type TrailMapHandle } from '../../components/TrailMap';
+import { NoteBadge, NoteEditor, type NoteDraft } from '../../components/TrailNotes';
 import { Button, Chip, Icon, IconButton, type IconName, Notice, StatRow, T } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { currentPosition, lastKnownPosition } from '../../lib/location';
@@ -217,7 +218,7 @@ function Idle() {
 
 function Recording() {
   const s = useSession();
-  const { colors: c, settings, setSetting } = useApp();
+  const { colors: c, settings, setSetting, repos } = useApp();
   const f = useFormat();
   const insets = useSafeAreaInsets();
   const map = useRef<TrailMapHandle>(null);
@@ -270,6 +271,7 @@ function Recording() {
 
   const pins = [
     ...(s.route ? [{ id: 'dest', at: s.route.destination, color: c.secondary, size: 18 }] : []),
+    ...s.notes.map((p) => ({ id: `note-${p.note.id}`, at: p.note, color: c.primary, label: `${NOTE_KIND_LABEL[p.note.kind]}${p.note.text ? `: ${p.note.text}` : ''}`, children: <NoteBadge kind={p.note.kind} size={24} /> })),
     ...s.stops.map((p, i) => ({ id: `stop-${p.id}`, at: p, color: c.tertiary, children: <Letter letter={String(i + 1)} color={c.tertiary} />, onPress: () => router.push(`/stop/${p.id}`) })),
   ];
   const stats = rec?.stats;
@@ -287,6 +289,13 @@ function Recording() {
     }, 4000);
     return () => clearTimeout(t);
   }, [settings.liveUpdateTipClosed]);
+  const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null);
+  const saveNote = async (d: NoteDraft) => {
+    const routeId = s.route?.id;
+    if (!routeId) return;
+    await repos.routes.addNote({ routeId, lat: d.at.lat, lon: d.at.lon, kind: d.kind, text: d.text });
+    await session.reloadNotes();
+  };
   const addStop = async () => {
     setAdding(true);
     try {
@@ -410,6 +419,19 @@ function Recording() {
         onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}
       >
         <SheetHandle collapsed={collapsed} onToggle={setCollapsed} label="recording details" />
+        {s.noteAhead && !nav?.arrived ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.xs }} accessibilityLiveRegion="polite">
+            <NoteBadge kind={s.noteAhead.note.kind} size={30} />
+            <View style={{ flex: 1 }}>
+              <T v="titleMd">{`${NOTE_KIND_LABEL[s.noteAhead.note.kind]} ${s.noteAhead.ahead < 15 ? 'here' : `in ${f.distance(s.noteAhead.ahead)}`}`}</T>
+              {s.noteAhead.note.text ? (
+                <T v="bodySm" tone="muted" numberOfLines={1}>
+                  {s.noteAhead.note.text}
+                </T>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
         {collapsed ? (
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: spacing.md }}>
             <T v="headlineSm">{formatClock(rec?.elapsed ?? 0)}</T>
@@ -459,10 +481,28 @@ function Recording() {
         )}
         <View style={st.controls}>
           <Button label="Add stop" icon="add-location-alt" kind="outline" compact style={{ flex: 1 }} onPress={addStop} loading={adding} accessibilityLabel="Add a stop here, with photos" />
+          {s.route?.id ? (
+            <Button
+              label="Trail note"
+              icon="add-comment"
+              kind="outline"
+              compact
+              style={{ flex: 1 }}
+              accessibilityLabel="Add a trail note here, saved on this route"
+              onPress={() => {
+                if (!s.lastFix) {
+                  Alert.alert('Waiting for GPS', 'A note can be added once your position is known.');
+                  return;
+                }
+                setNoteDraft({ at: { lat: s.lastFix.lat, lon: s.lastFix.lon }, kind: 'water', text: '' });
+              }}
+            />
+          ) : null}
           {s.stops.length ? (
             <Chip label={`${s.stops.length} ${s.stops.length === 1 ? 'stop' : 'stops'}`} icon="place" onPress={() => router.push(`/stop/${s.stops[s.stops.length - 1]!.id}`)} />
           ) : null}
         </View>
+        <NoteEditor draft={noteDraft} onClose={() => setNoteDraft(null)} onSave={saveNote} hint={s.route ? `Saved at your position on ${s.route.name}, for next time too.` : undefined} />
         <View style={st.controls}>
           <IconButton icon={s.voice ? 'volume-up' : 'volume-off'} label={s.voice ? 'Mute voice' : 'Turn voice on'} onPress={() => session.setVoice(!s.voice)} />
           <IconButton icon="delete-outline" label="Discard activity" onPress={discard} />

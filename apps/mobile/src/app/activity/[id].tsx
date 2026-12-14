@@ -1,4 +1,4 @@
-import { ELEVATION_RULES, haversine, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type TrackPoint } from '@tracking/core';
+import { effortScore, ELEVATION_RULES, haversine, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
@@ -371,8 +371,9 @@ export default function ActivityDetail() {
             <StatLine label="Highest point" value={a.maxEle != null ? f.elevation(a.maxEle) : '–'} />
             <StatLine label="Lowest point" value={a.minEle != null ? f.elevation(a.minEle) : '–'} />
             {stops.length ? <StatLine label="Stops" value={String(stops.length)} /> : null}
+            {!isVehicle(a.sport) ? <StatLine label="Effort points" value={String(Math.round(effortScore(a)))} /> : null}
             <T v="bodySm" tone="muted">
-              {`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}, so waiting at lights or resting is stopped time.${a.elevationSource === 'gps' ? " Heights come from GPS and can be several metres off; correct them with map data for heights that match maps." : ''}`}
+              {`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}, so waiting at lights or resting is stopped time.${!isVehicle(a.sport) ? ' Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike); they feed the fitness trend in Analytics.' : ''}${a.elevationSource === 'gps' ? " Heights come from GPS and can be several metres off; correct them with map data for heights that match maps." : ''}`}
             </T>
           </View>
           {canMatch && (matched || settings.allowOnlineServices) && segments.flat().length > 1 ? (

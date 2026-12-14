@@ -9,6 +9,7 @@ export const BACKUP_TABLES = [
   'saved_route',
   'route_waypoint',
   'route_segment',
+  'route_note',
   'activity',
   'gps_point',
   'activity_stop',

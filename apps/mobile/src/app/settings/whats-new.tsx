@@ -5,6 +5,16 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Trail notes and a fitness trend',
+    items: [
+      'Trail notes on saved routes: mark water, campsites, shelters, hazards, viewpoints and food on the map',
+      'While you navigate, the next note shows on screen and is read out about 200 m before you reach it',
+      'Add a trail note at your position while navigating a saved route, and notes go with Export GPX',
+      'Analytics: fitness, fatigue and form from your effort, with a plain-words read on how rested you are',
+      'Analytics: this week against last week, and effort points on each activity',
+    ],
+  },
+  {
     title: 'Reminder calendar, richer Analytics and a date filter',
     items: [
       'Daily plan: a month calendar where you tap a day to add or skip a reminder for just that day',

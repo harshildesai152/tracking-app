@@ -303,6 +303,8 @@ export function CompareChart({
   nowLabel,
   beforeLabel,
   color,
+  beforeColor,
+  beforeDashed = true,
   height = 150,
 }: {
   now: number[];
@@ -312,6 +314,9 @@ export function CompareChart({
   nowLabel: string;
   beforeLabel: string;
   color?: string;
+  /** Colour of the second line; grey when left out. */
+  beforeColor?: string;
+  beforeDashed?: boolean;
   height?: number;
 }) {
   const { colors: c } = useApp();
@@ -321,6 +326,7 @@ export function CompareChart({
   const max = Math.max(1, ...now, ...before);
   const chosen = Math.min(sel ?? now.length - 1, n - 1);
   const stroke = color ?? c.primary;
+  const stroke2 = beforeColor ?? c.outline;
   const pad = 6;
   const x = (i: number) => (n <= 1 ? w / 2 : pad + (i / (n - 1)) * (w - pad * 2));
   const y = (v: number) => pad + (1 - v / max) * (height - pad * 2);
@@ -329,7 +335,7 @@ export function CompareChart({
     <View style={{ gap: spacing.xs }}>
       <View style={{ flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' }}>
         <Legend color={stroke} label={`${nowLabel}: ${format(now[Math.min(chosen, now.length - 1)] ?? 0)}`} />
-        <Legend color={c.outline} dashed label={`${beforeLabel}: ${format(before[chosen] ?? 0)}`} />
+        <Legend color={stroke2} dashed={beforeDashed} label={`${beforeLabel}: ${format(before[chosen] ?? 0)}`} />
       </View>
       <T v="bodySm" tone="muted">
         {labels[chosen] ?? ''}
@@ -342,7 +348,7 @@ export function CompareChart({
             ))}
             <Line x1={0} x2={w} y1={height - pad} y2={height - pad} stroke={c.outlineVariant} strokeWidth={1} />
             <Line x1={x(chosen)} x2={x(chosen)} y1={pad} y2={height - pad} stroke={c.outlineVariant} strokeWidth={1} />
-            <Path d={path(before)} stroke={c.outline} strokeWidth={2} strokeDasharray="5 4" fill="none" strokeLinejoin="round" />
+            <Path d={path(before)} stroke={stroke2} strokeWidth={2} strokeDasharray={beforeDashed ? '5 4' : undefined} fill="none" strokeLinejoin="round" />
             <Path d={path(now)} stroke={stroke} strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
             {now.length ? <Circle cx={x(Math.min(chosen, now.length - 1))} cy={y(now[Math.min(chosen, now.length - 1)] ?? 0)} r={5} fill={stroke} stroke={c.surfaceContainerLowest} strokeWidth={2} /> : null}
           </Svg>

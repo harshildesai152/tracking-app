@@ -1,9 +1,11 @@
 import {
+  NOTE_KINDS,
   decodePolyline,
   encodePolyline,
   type Difficulty,
   type LatLng,
   type Maneuver,
+  type NoteKind,
   type Sport,
   type TrackPoint,
 } from '@tracking/core';
@@ -49,6 +51,20 @@ export interface SavedRoute {
   createdAt: number;
   updatedAt: number;
 }
+
+/** A note the user put along a saved route, such as water or a campsite. */
+export interface RouteNote extends LatLng {
+  id: string;
+  routeId: string;
+  kind: NoteKind;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface NoteRow { id: string; route_id: string; lat: number; lon: number; kind: string; text: string; created_at: number; updated_at: number }
+const noteKind = (k: string): NoteKind => ((NOTE_KINDS as string[]).includes(k) ? (k as NoteKind) : 'other');
+const noteFromRow = (r: NoteRow): RouteNote => ({ id: r.id, routeId: r.route_id, lat: r.lat, lon: r.lon, kind: noteKind(r.kind), text: r.text, createdAt: r.created_at, updatedAt: r.updated_at });
 
 export type RouteSummary = Omit<SavedRoute, 'coordinates' | 'maneuvers' | 'waypoints' | 'segments'> & {
   /** Encoded polyline (precision 6) for drawing a thumbnail without loading the route. */
@@ -221,7 +237,52 @@ export class RouteRepository {
     const route = await this.get(id);
     if (!route) throw new Error(`Route ${id} not found`);
     const { id: _id, createdAt: _c, updatedAt: _u, completedAt: _d, ...rest } = route;
-    return this.create({ ...rest, name: `${route.name} (copy)` }, now);
+    const nid = await this.create({ ...rest, name: `${route.name} (copy)` }, now);
+    for (const n of await this.notes(id)) await this.addNote({ routeId: nid, lat: n.lat, lon: n.lon, kind: n.kind, text: n.text }, now);
+    return nid;
+  }
+
+  /** Trail notes of one route, oldest first. */
+  async notes(routeId: string): Promise<RouteNote[]> {
+    const rows = await this.db.all<NoteRow>('SELECT * FROM route_note WHERE route_id = ? ORDER BY created_at', [routeId]);
+    return rows.map(noteFromRow);
+  }
+
+  /** Number of trail notes per route, for lists. */
+  async noteCounts(): Promise<Record<string, number>> {
+    const rows = await this.db.all<{ route_id: string; n: number }>('SELECT route_id, COUNT(*) AS n FROM route_note GROUP BY route_id');
+    return Object.fromEntries(rows.map((r) => [r.route_id, r.n]));
+  }
+
+  async addNote(input: { routeId: string; lat: number; lon: number; kind: NoteKind; text?: string }, now = Date.now()): Promise<string> {
+    const id = newId();
+    await this.db.run('INSERT INTO route_note (id, route_id, lat, lon, kind, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+      id,
+      input.routeId,
+      input.lat,
+      input.lon,
+      noteKind(input.kind),
+      (input.text ?? '').trim(),
+      now,
+      now,
+    ]);
+    return id;
+  }
+
+  async updateNote(id: string, patch: { kind?: NoteKind; text?: string; lat?: number; lon?: number }, now = Date.now()) {
+    const sets: string[] = [];
+    const params: (string | number)[] = [];
+    if (patch.kind !== undefined) (sets.push('kind = ?'), params.push(noteKind(patch.kind)));
+    if (patch.text !== undefined) (sets.push('text = ?'), params.push(patch.text.trim()));
+    if (patch.lat !== undefined && patch.lon !== undefined) (sets.push('lat = ?', 'lon = ?'), params.push(patch.lat, patch.lon));
+    if (!sets.length) return;
+    sets.push('updated_at = ?');
+    params.push(now, id);
+    await this.db.run(`UPDATE route_note SET ${sets.join(', ')} WHERE id = ?`, params);
+  }
+
+  async deleteNote(id: string) {
+    await this.db.run('DELETE FROM route_note WHERE id = ?', [id]);
   }
 
   async delete(id: string) {
