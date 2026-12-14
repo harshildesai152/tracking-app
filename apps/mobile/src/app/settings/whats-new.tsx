@@ -5,6 +5,16 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'A cleaner top of Analytics',
+    items: [
+      'The headline card now fills its space, and its text fits on small phones',
+      'Tiles show a trend line only when there is enough to draw, and no repeated notes',
+      'The This week note now reads right when last week was all driving or motorbike rides',
+      'Fitness and fatigue says Getting started until you have a few weeks of activities, and its three numbers sit in one row',
+      'Bar chart labels no longer get cut off',
+    ],
+  },
+  {
     title: 'Trail notes and a fitness trend',
     items: [
       'Trail notes on saved routes: mark water, campsites, shelters, hazards, viewpoints and food on the map',

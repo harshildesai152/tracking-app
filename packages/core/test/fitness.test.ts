@@ -29,6 +29,10 @@ describe('fitnessSeries', () => {
     expect(s[0]!.form).toBeGreaterThan(0);
     expect(formState(s[0]!)).toBe('fresh');
   });
+  it('says getting started with only a little history', () => {
+    const s = fitnessSeries([act('2026-02-01', 2000)], 0, '2026-02-01', '2026-02-01');
+    expect(formState(s[0]!)).toBe('starting');
+  });
   it('says resting with no activities', () => {
     const s = fitnessSeries([], 0, '2026-02-01', '2026-02-02');
     expect(formState(s[1]!)).toBe('resting');

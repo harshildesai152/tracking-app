@@ -86,12 +86,20 @@ export function BarChart({
           ))}
         </View>
       </View>
-      <View style={{ flexDirection: 'row' }}>
-        {labels.map((l, i) => (
-          <T key={i} v="labelSm" tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>
-            {i % labelEvery === 0 || i === n - 1 ? l : ''}
-          </T>
-        ))}
+      <View style={{ height: 16 }}>
+        {w > 0
+          ? labels.map((l, i) => {
+              // Counted from the last bar, so the newest bar always has its label and none overlap.
+              if ((n - 1 - i) % labelEvery !== 0 || !l) return null;
+              const lw = Math.max(slot * labelEvery, 36);
+              const left = Math.min(Math.max(0, i * slot + slot / 2 - lw / 2), Math.max(0, w - lw));
+              return (
+                <T key={i} v="labelSm" tone="muted" numberOfLines={1} style={{ position: 'absolute', left, width: lw, textAlign: 'center' }}>
+                  {l}
+                </T>
+              );
+            })
+          : null}
       </View>
       {average && avg > 0 ? (
         <T v="bodySm" tone="muted">{`Dashed line: average ${format(avg)}`}</T>
@@ -397,17 +405,30 @@ export function HBars({ rows, color }: { rows: Array<{ key: string; label: strin
   );
 }
 
-/** A soft diagonal wash behind a card's content, in one colour. */
+/**
+ * A soft diagonal wash behind a card's content, in one colour. It measures the card first and
+ * draws at that exact size, so it always fills the card however tall the content grows.
+ */
 export function GradientBackdrop({ color, radius = 16 }: { color: string; radius?: number }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   return (
-    <Svg style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} width="100%" height="100%">
-      <Defs>
-        <LinearGradient id="wash" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={color} stopOpacity={1} />
-          <Stop offset="1" stopColor={color} stopOpacity={0.78} />
-        </LinearGradient>
-      </Defs>
-      <Rect x={0} y={0} width="100%" height="100%" rx={radius} ry={radius} fill="url(#wash)" />
-    </Svg>
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: radius, backgroundColor: color, overflow: 'hidden' }}
+      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+    >
+      {size ? (
+        <Svg width={size.w} height={size.h}>
+          <Defs>
+            <LinearGradient id="wash" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.12} />
+              <Stop offset="1" stopColor="#000000" stopOpacity={0.12} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={size.w} height={size.h} fill="url(#wash)" />
+          <Circle cx={size.w - 30} cy={-10} r={size.h * 0.55} fill="#FFFFFF" opacity={0.06} />
+        </Svg>
+      ) : null}
+    </View>
   );
 }

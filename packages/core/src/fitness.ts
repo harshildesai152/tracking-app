@@ -65,11 +65,13 @@ export function fitnessSeries(
   return out;
 }
 
-export type FormState = 'fresh' | 'steady' | 'building' | 'tired' | 'resting';
+export type FormState = 'fresh' | 'steady' | 'building' | 'tired' | 'resting' | 'starting';
 
 /** Plain words for where form stands, relative to fitness so it suits any level. */
 export function formState(d: Pick<FitnessDay, 'fitness' | 'fatigue' | 'form'>): FormState {
-  if (d.fitness < 0.5 && d.fatigue < 0.5) return 'resting';
+  if (d.fitness < 0.05 && d.fatigue < 0.05) return 'resting';
+  // Under about 7 effort points a week over six weeks there is too little history to judge form.
+  if (d.fitness < 1) return 'starting';
   const r = d.form / Math.max(1, d.fitness);
   if (r > 0.25) return 'fresh';
   if (r > -0.1) return 'steady';
@@ -82,6 +84,7 @@ export const FORM_LABEL: Record<FormState, { title: string; detail: string }> = 
   steady: { title: 'Steady', detail: 'Your recent effort matches what you are used to.' },
   building: { title: 'Building', detail: 'You have done more than usual lately. This is how fitness grows; keep some easy days.' },
   tired: { title: 'Tired', detail: 'Much more than usual lately. An easy day or a rest would help you recover.' },
+  starting: { title: 'Getting started', detail: 'Only a little activity so far. The trend becomes useful after a few weeks of regular activities.' },
   resting: { title: 'Resting', detail: 'No recent activities. Your trend starts as soon as you record one.' },
 };
 

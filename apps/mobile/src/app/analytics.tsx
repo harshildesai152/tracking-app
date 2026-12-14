@@ -10,6 +10,7 @@ import {
   daysBetween,
   dayKey,
   distanceHistogram,
+  effortScore,
   inRange,
   lastDays,
   previousRange,
@@ -119,8 +120,18 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   const cumBefore = nDays <= 400 ? cumulativeDistance(acts, prev, offset) : [];
   const cumNowShown = range.to === today ? cumNow.slice(0, daysBetween(range.from, today) + 1) : cumNow;
   const distTime = sum(now, 'time');
-  const fitFrom = nDays > 365 ? addDays(range.to, -364) : range.from;
+  // The trend starts a week before the first activity in the period, so a short history isn't a long flat line.
+  const firstLoad = now.filter((a) => effortScore(a) > 0).reduce<string | null>((m, a) => {
+    const k = dayKey(a.startedAt, offset);
+    return !m || k < m ? k : m;
+  }, null);
+  let fitFrom = nDays > 365 ? addDays(range.to, -364) : range.from;
+  if (firstLoad && addDays(firstLoad, -7) > fitFrom) fitFrom = addDays(firstLoad, -7);
+  if (daysBetween(fitFrom, range.to) < 13) fitFrom = addDays(range.to, -13);
   const fit = fitnessSeries(acts, offset, fitFrom, range.to);
+  const perWeek = (v: number) => (v * 7 >= 10 ? String(Math.round(v * 7)) : (v * 7).toFixed(1));
+  // A trend line only says something with at least three buckets that have activities in them.
+  const trend = (vals: number[]) => (vals.filter((v) => v > 0).length >= 3 ? vals : null);
   const fitLast = fit[fit.length - 1];
   const form = fitLast ? formState(fitLast) : 'resting';
   const week = weekSummary(acts, offset, today);
@@ -151,24 +162,30 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
         <GradientBackdrop color={c.primary} radius={radii.xl} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Icon name={meta.icon} size={18} color={c.onPrimary} />
-          <T v="labelLg" style={{ color: c.onPrimary }}>{`${meta.label}, ${periodWords}`}</T>
+          <T v="labelLg" style={{ color: c.onPrimary, flex: 1 }} numberOfLines={1}>{`${meta.label}, ${periodWords}`}</T>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.md }}>
           <T v="displayLg" style={{ color: c.onPrimary, flexShrink: 1 }} numberOfLines={1}>
             {fmt(metric)(total)}
           </T>
-          <Sparkline values={buckets.map((b) => pick(b, metric))} color={c.onPrimary} width={96} height={34} />
+          {trend(buckets.map((b) => pick(b, metric))) ? <Sparkline values={buckets.map((b) => pick(b, metric))} color={c.onPrimary} width={96} height={34} /> : null}
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-          <View style={[st.pill, { backgroundColor: c.surfaceContainerLowest }]}>
-            <T v="labelMd" style={{ color: ch == null ? c.onSurfaceVariant : ch >= 0 ? c.primary : c.error }}>
-              {ch == null ? 'New' : `${ch >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(ch * 100))}%`}
+        {ch == null ? (
+          <T v="bodySm" style={{ color: c.onPrimary, opacity: 0.9 }}>
+            {`Nothing in the ${nDays} ${nDays === 1 ? 'day' : 'days'} before to compare with.`}
+          </T>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <View style={[st.pill, { backgroundColor: c.surfaceContainerLowest }]}>
+              <T v="labelMd" style={{ color: ch >= 0 ? c.primary : c.error }}>
+                {`${ch >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(ch * 100))}%`}
+              </T>
+            </View>
+            <T v="bodySm" style={{ color: c.onPrimary, flex: 1 }} numberOfLines={2}>
+              {`against ${fmt(metric)(sum(before, metric))} from ${prevLabel}`}
             </T>
           </View>
-          <T v="bodySm" style={{ color: c.onPrimary, flex: 1 }} numberOfLines={2}>
-            {ch == null ? `Nothing between ${prevLabel} to compare with` : `against ${fmt(metric)(sum(before, metric))} from ${prevLabel}`}
-          </T>
-        </View>
+        )}
       </View>
 
       <View style={st.grid}>
@@ -195,11 +212,13 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
                 <T v="headlineSm" style={{ color: on ? c.onPrimaryContainer : c.onSurface, flexShrink: 1 }} numberOfLines={1}>
                   {fmt(k.key)(v)}
                 </T>
-                <Sparkline values={buckets.map((b) => pick(b, k.key))} color={on ? c.onPrimaryContainer : c.primary} width={52} height={22} />
+                {trend(buckets.map((b) => pick(b, k.key))) ? <Sparkline values={buckets.map((b) => pick(b, k.key))} color={on ? c.onPrimaryContainer : c.primary} width={52} height={22} /> : null}
               </View>
-              <T v="labelSm" style={{ color: kc == null ? c.onSurfaceVariant : kc >= 0 ? c.primary : c.error }}>
-                {kc == null ? 'Nothing before to compare' : `${kc >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(kc * 100))}% vs before`}
-              </T>
+              {kc != null ? (
+                <T v="labelSm" style={{ color: on ? c.onPrimaryContainer : kc >= 0 ? c.primary : c.error }}>
+                  {`${kc >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(kc * 100))}% vs before`}
+                </T>
+              ) : null}
             </Pressable>
           );
         })}
@@ -233,11 +252,13 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
           </View>
         ))}
         <T v="bodySm" tone="muted">
-          {week.thisWeek.effort >= week.lastWeek.effort && week.lastWeek.effort > 0
-            ? 'You have already matched last week.'
-            : week.lastWeek.effort > 0
-              ? `${Math.round(week.lastWeek.effort - week.thisWeek.effort)} effort points to go to match last week.`
-              : 'Nothing recorded last week to compare with.'}
+          {week.lastWeek.count === 0
+            ? 'Nothing recorded last week to compare with.'
+            : week.lastWeek.effort === 0
+              ? 'Last week was all driving or riding a motorbike, which adds no effort points.'
+              : week.thisWeek.effort >= week.lastWeek.effort
+                ? 'You have already matched last week’s effort.'
+                : `${Math.max(1, Math.round(week.lastWeek.effort - week.thisWeek.effort))} effort points to go to match last week.`}
         </T>
       </Card>
 
@@ -255,12 +276,13 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
         <T v="bodySm" tone="muted">
           {FORM_LABEL[form].detail}
         </T>
-        {fit.length > 1 ? (
+        {fit.filter((d) => d.load > 0).length >= 3 ? (
           <CompareChart
             now={fit.map((d) => d.fitness)}
             before={fit.map((d) => d.fatigue)}
             labels={fit.map((d) => shortDay(d.day))}
-            format={(v) => `${v.toFixed(1)} a day`}
+            format={perWeek}
+            height={120}
             nowLabel="Fitness"
             beforeLabel="Fatigue"
             color={palette[0]}
@@ -269,14 +291,26 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
           />
         ) : null}
         {fitLast ? (
-          <View style={st.grid}>
-            <Mini icon="trending-up" label="Fitness" value={fitLast.fitness.toFixed(1)} />
-            <Mini icon="local-fire-department" label="Fatigue" value={fitLast.fatigue.toFixed(1)} />
-            <Mini icon="battery-charging-full" label="Form" value={`${fitLast.form >= 0 ? '+' : ''}${fitLast.form.toFixed(1)}`} />
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            {[
+              { label: 'Fitness', value: perWeek(fitLast.fitness), color: palette[0] },
+              { label: 'Fatigue', value: perWeek(fitLast.fatigue), color: palette[1] },
+              { label: 'Form', value: `${fitLast.form >= 0 ? '+' : '−'}${perWeek(Math.abs(fitLast.form))}`, color: c.onSurfaceVariant },
+            ].map((x) => (
+              <View key={x.label} style={[st.small, { backgroundColor: c.surfaceContainerLow, borderColor: c.outlineVariant }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: x.color }} />
+                  <T v="labelMd" tone="muted">
+                    {x.label}
+                  </T>
+                </View>
+                <T v="titleLg">{x.value}</T>
+              </View>
+            ))}
           </View>
         ) : null}
         <T v="bodySm" tone="muted">
-          {`Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike). Fitness is your average daily effort over about 6 weeks, fatigue over about 1 week, and form is fitness minus fatigue.${sport === 'all' ? '' : ` Only ${SPORT_INFO[sport].label.toLowerCase()} counts while that sport is chosen in Filter.`}`}
+          {`Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike). Fitness is your usual weekly effort over about 6 weeks, fatigue is roughly your effort in the last week, and form is fitness minus fatigue.${sport === 'all' ? '' : ` Only ${SPORT_INFO[sport].label.toLowerCase()} counts while that sport is chosen in Filter.`}`}
         </T>
       </Card>
 
@@ -403,4 +437,5 @@ const st = StyleSheet.create({
   tile: { width: '48.5%', flexGrow: 1, gap: 4, padding: spacing.md, borderRadius: radii.lg, borderWidth: 1 },
   hero: { padding: spacing.lg, gap: spacing.sm, overflow: 'hidden' },
   pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  small: { flex: 1, gap: 2, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.md, borderWidth: 1 },
 });
