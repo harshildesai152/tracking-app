@@ -43,6 +43,17 @@ class ReminderOptions : Record {
   @Field val text: String = ""
   /** 1 = Sunday to 7 = Saturday; empty means every day. */
   @Field val days: List<Int> = emptyList()
+  @Field val extraDates: List<String> = emptyList()
+  @Field val skipDates: List<String> = emptyList()
+}
+
+class CalendarEventOptions : Record {
+  @Field val title: String = ""
+  @Field val description: String = ""
+  @Field val begin: Double = 0.0
+  @Field val end: Double = 0.0
+  /** An iCalendar repeat rule, such as FREQ=WEEKLY;BYDAY=TU,WE; empty for a single event. */
+  @Field val rrule: String = ""
 }
 
 /**
@@ -75,7 +86,10 @@ class RecordingNotificationModule : Module() {
     }
 
     Function("setReminder") { o: ReminderOptions ->
-      DailyReminders.set(context, DailyReminders.Reminder(o.id, o.hour.coerceIn(0, 23), o.minute.coerceIn(0, 59), o.title, o.text, o.days.filter { it in 1..7 }))
+      DailyReminders.set(context, DailyReminders.Reminder(
+          o.id, o.hour.coerceIn(0, 23), o.minute.coerceIn(0, 59), o.title, o.text, o.days.filter { it in 1..7 },
+          o.extraDates.filter { it.length == 10 }, o.skipDates.filter { it.length == 10 },
+        ))
       Unit
     }
 
@@ -104,6 +118,20 @@ class RecordingNotificationModule : Module() {
     Function("testReminder") { title: String, text: String ->
       DailyReminders.test(context, title, text)
       Unit
+    }
+
+    // Opens the phone's calendar app with the event filled in; the person saves it there.
+    Function("openCalendarEvent") { o: CalendarEventOptions ->
+      val intent = Intent(Intent.ACTION_INSERT)
+        .setData(android.provider.CalendarContract.Events.CONTENT_URI)
+        .putExtra(android.provider.CalendarContract.Events.TITLE, o.title)
+        .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, o.description)
+        .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, o.begin.toLong())
+        .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, o.end.toLong())
+        .putExtra(android.provider.CalendarContract.Events.HAS_ALARM, 1)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      if (o.rrule.isNotEmpty()) intent.putExtra(android.provider.CalendarContract.Events.RRULE, o.rrule)
+      runCatching { context.startActivity(intent) }.isSuccess
     }
 
     Function("openExactAlarmSettings") {

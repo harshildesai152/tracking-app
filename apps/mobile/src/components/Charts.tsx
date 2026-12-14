@@ -1,7 +1,7 @@
 import { spacing } from '@tracking/ui-tokens';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import Svg, { Circle, G, Line, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useApp } from '../state/app';
 import { T } from './ui';
 
@@ -34,6 +34,7 @@ export function BarChart({
   color,
   height = 150,
   labelEvery = 1,
+  average = false,
 }: {
   values: number[];
   labels: string[];
@@ -41,6 +42,8 @@ export function BarChart({
   color?: string;
   height?: number;
   labelEvery?: number;
+  /** Draws a dashed line at the average of the bars, named under the chart. */
+  average?: boolean;
 }) {
   const { colors: c } = useApp();
   const [w, setW] = useState(0);
@@ -52,6 +55,8 @@ export function BarChart({
   const plotH = height - 4;
   const slot = n ? w / n : 0;
   const bw = Math.max(3, Math.min(28, slot * 0.62));
+  const avg = n ? values.reduce((a, b) => a + b, 0) / n : 0;
+  const avgY = plotH - (avg / max) * (plotH - 6);
   return (
     <View style={{ gap: spacing.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
@@ -63,12 +68,16 @@ export function BarChart({
       <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {w > 0 ? (
           <Svg width={w} height={height}>
+            {[0.25, 0.5, 0.75].map((g) => (
+              <Line key={g} x1={0} x2={w} y1={plotH - g * (plotH - 6)} y2={plotH - g * (plotH - 6)} stroke={c.outlineVariant} strokeWidth={0.5} opacity={0.6} />
+            ))}
             <Line x1={0} x2={w} y1={plotH + 0.5} y2={plotH + 0.5} stroke={c.outlineVariant} strokeWidth={1} />
             {values.map((v, i) => {
               const h = (v / max) * (plotH - 6);
               const x = i * slot + (slot - bw) / 2;
-              return <Path key={i} d={barPath(x, plotH - h, bw, h, 4)} fill={fill} opacity={i === chosen ? 1 : 0.55} />;
+              return <Path key={i} d={barPath(x, plotH - h, bw, h, 4)} fill={fill} opacity={i === chosen ? 1 : 0.5} />;
             })}
+            {average && avg > 0 ? <Line x1={0} x2={w} y1={avgY} y2={avgY} stroke={c.onSurfaceVariant} strokeWidth={1.5} strokeDasharray="5 4" /> : null}
           </Svg>
         ) : null}
         <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row' }}>
@@ -84,6 +93,9 @@ export function BarChart({
           </T>
         ))}
       </View>
+      {average && avg > 0 ? (
+        <T v="bodySm" tone="muted">{`Dashed line: average ${format(avg)}`}</T>
+      ) : null}
     </View>
   );
 }
@@ -112,8 +124,18 @@ export function LineChart({ values, labels, format, color, height = 130 }: { val
       <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {w > 0 && n ? (
           <Svg width={w} height={height}>
+            <Defs>
+              <LinearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={stroke} stopOpacity={0.28} />
+                <Stop offset="1" stopColor={stroke} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            {[0.25, 0.5, 0.75].map((g) => (
+              <Line key={g} x1={0} x2={w} y1={pad + g * (height - pad * 2)} y2={pad + g * (height - pad * 2)} stroke={c.outlineVariant} strokeWidth={0.5} opacity={0.6} />
+            ))}
             <Line x1={0} x2={w} y1={height - pad} y2={height - pad} stroke={c.outlineVariant} strokeWidth={1} />
             <Line x1={x(chosen)} x2={x(chosen)} y1={pad} y2={height - pad} stroke={c.outlineVariant} strokeWidth={1} />
+            {n > 1 ? <Path d={`${d}L${x(n - 1).toFixed(1)},${height - pad}L${x(0).toFixed(1)},${height - pad}Z`} fill="url(#area)" /> : null}
             <Path d={d} stroke={stroke} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
             <Circle cx={x(chosen)} cy={y(values[chosen] ?? 0)} r={5} fill={stroke} stroke={c.surfaceContainerLowest} strokeWidth={2} />
           </Svg>
@@ -252,3 +274,134 @@ export function ProgressBar({ fraction, color }: { fraction: number; color?: str
   );
 }
 
+
+/** A tiny line with no axes, for a tile. */
+export function Sparkline({ values, color, width = 72, height = 26 }: { values: number[]; color: string; width?: number; height?: number }) {
+  const n = values.length;
+  if (n < 2) return <View style={{ width, height }} />;
+  const max = Math.max(1, ...values);
+  const x = (i: number) => (i / (n - 1)) * (width - 4) + 2;
+  const y = (v: number) => 2 + (1 - v / max) * (height - 4);
+  const d = values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  return (
+    <Svg width={width} height={height}>
+      <Path d={d} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+      <Circle cx={x(n - 1)} cy={y(values[n - 1] ?? 0)} r={2.5} fill={color} />
+    </Svg>
+  );
+}
+
+/**
+ * Two running totals on one scale: this period as a solid line and the period before as a
+ * dashed grey line, with a legend. Tap to read any day.
+ */
+export function CompareChart({
+  now,
+  before,
+  labels,
+  format,
+  nowLabel,
+  beforeLabel,
+  color,
+  height = 150,
+}: {
+  now: number[];
+  before: number[];
+  labels: string[];
+  format: (v: number) => string;
+  nowLabel: string;
+  beforeLabel: string;
+  color?: string;
+  height?: number;
+}) {
+  const { colors: c } = useApp();
+  const [w, setW] = useState(0);
+  const [sel, setSel] = useState<number | null>(null);
+  const n = Math.max(now.length, before.length);
+  const max = Math.max(1, ...now, ...before);
+  const chosen = Math.min(sel ?? now.length - 1, n - 1);
+  const stroke = color ?? c.primary;
+  const pad = 6;
+  const x = (i: number) => (n <= 1 ? w / 2 : pad + (i / (n - 1)) * (w - pad * 2));
+  const y = (v: number) => pad + (1 - v / max) * (height - pad * 2);
+  const path = (vals: number[]) => vals.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  return (
+    <View style={{ gap: spacing.xs }}>
+      <View style={{ flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' }}>
+        <Legend color={stroke} label={`${nowLabel}: ${format(now[Math.min(chosen, now.length - 1)] ?? 0)}`} />
+        <Legend color={c.outline} dashed label={`${beforeLabel}: ${format(before[chosen] ?? 0)}`} />
+      </View>
+      <T v="bodySm" tone="muted">
+        {labels[chosen] ?? ''}
+      </T>
+      <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        {w > 0 && n ? (
+          <Svg width={w} height={height}>
+            {[0.25, 0.5, 0.75].map((g) => (
+              <Line key={g} x1={0} x2={w} y1={pad + g * (height - pad * 2)} y2={pad + g * (height - pad * 2)} stroke={c.outlineVariant} strokeWidth={0.5} opacity={0.6} />
+            ))}
+            <Line x1={0} x2={w} y1={height - pad} y2={height - pad} stroke={c.outlineVariant} strokeWidth={1} />
+            <Line x1={x(chosen)} x2={x(chosen)} y1={pad} y2={height - pad} stroke={c.outlineVariant} strokeWidth={1} />
+            <Path d={path(before)} stroke={c.outline} strokeWidth={2} strokeDasharray="5 4" fill="none" strokeLinejoin="round" />
+            <Path d={path(now)} stroke={stroke} strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+            {now.length ? <Circle cx={x(Math.min(chosen, now.length - 1))} cy={y(now[Math.min(chosen, now.length - 1)] ?? 0)} r={5} fill={stroke} stroke={c.surfaceContainerLowest} strokeWidth={2} /> : null}
+          </Svg>
+        ) : null}
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row' }}>
+          {Array.from({ length: n }, (_, i) => (
+            <Pressable key={i} style={{ flex: 1 }} onPress={() => setSel(i)} accessibilityLabel={`${labels[i] ?? ''}: ${format(now[i] ?? 0)}, before ${format(before[i] ?? 0)}`} />
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function Legend({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Svg width={18} height={8}>
+        <Line x1={1} x2={17} y1={4} y2={4} stroke={color} strokeWidth={dashed ? 2 : 3} strokeDasharray={dashed ? '4 3' : undefined} strokeLinecap="round" />
+      </Svg>
+      <T v="labelMd">{label}</T>
+    </View>
+  );
+}
+
+/** Horizontal bars with a name and a value on each row, longest first if `sort` is set. */
+export function HBars({ rows, color }: { rows: Array<{ key: string; label: string; value: number; text: string }>; color?: string }) {
+  const { colors: c } = useApp();
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {rows.map((r) => (
+        <View key={r.key} style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T v="bodySm">{r.label}</T>
+            <T v="labelMd" tone="muted">
+              {r.text}
+            </T>
+          </View>
+          <View style={{ height: 10, borderRadius: 5, backgroundColor: c.surfaceContainerHighest, overflow: 'hidden' }}>
+            <View style={{ width: `${(r.value / max) * 100}%`, height: 10, borderRadius: 5, backgroundColor: color ?? c.primary }} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A soft diagonal wash behind a card's content, in one colour. */
+export function GradientBackdrop({ color, radius = 16 }: { color: string; radius?: number }) {
+  return (
+    <Svg style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} width="100%" height="100%">
+      <Defs>
+        <LinearGradient id="wash" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={color} stopOpacity={1} />
+          <Stop offset="1" stopColor={color} stopOpacity={0.78} />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width="100%" height="100%" rx={radius} ry={radius} fill="url(#wash)" />
+    </Svg>
+  );
+}

@@ -1,3 +1,4 @@
+import { dayKey, pruneReminderDates } from '@tracking/core';
 import type { AppSettings } from '@tracking/db';
 import { Platform } from 'react-native';
 import { RecordingNotification } from '../../modules/recording-notification';
@@ -33,8 +34,40 @@ export async function applyDailyReminder(settings: AppSettings, distance: (m: nu
     title: 'Time for your daily plan',
     text: `Today's plan: ${goalLabel(settings.dailyGoal, distance)}. Getting it done keeps your streak going.`,
     days: r.days,
+    ...pruneReminderDates(r, dayKey(Date.now(), -new Date().getTimezoneOffset())),
   });
   return true;
+}
+
+/** Whether this build can open the phone's calendar app with the reminder filled in. */
+export function calendarSupported(): boolean {
+  return Platform.OS === 'android' && typeof RecordingNotification?.openCalendarEvent === 'function';
+}
+
+const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+/**
+ * Opens the phone's calendar app with a repeating event for the daily plan at the reminder's
+ * time and days, with the calendar's own alert. The person checks it and saves it there.
+ */
+export function addReminderToCalendar(settings: AppSettings, distance: (m: number) => string): boolean {
+  if (!calendarSupported()) return false;
+  const r = settings.dailyReminder;
+  const goal = settings.dailyGoal;
+  const start = new Date();
+  start.setHours(r.hour, r.minute, 0, 0);
+  if (start.getTime() < Date.now()) start.setDate(start.getDate() + 1);
+  // Start on the first chosen weekday, so the first event is a real one.
+  for (let i = 0; i < 7 && r.days.length && !r.days.includes(start.getDay() + 1); i++) start.setDate(start.getDate() + 1);
+  const minutes = goal?.kind === 'time' ? Math.max(10, Math.round(goal.value / 60_000)) : 30;
+  const rrule = r.days.length && r.days.length < 7 ? `FREQ=WEEKLY;BYDAY=${[...r.days].sort().map((d) => BYDAY[d - 1]).join(',')}` : 'FREQ=DAILY';
+  return RecordingNotification!.openCalendarEvent!({
+    title: 'Daily plan',
+    description: goal ? `Today's plan: ${goalLabel(goal, distance)}. From Tracking App.` : 'Daily activity, from Tracking App.',
+    begin: start.getTime(),
+    end: start.getTime() + minutes * 60_000,
+    rrule,
+  });
 }
 
 export interface ReminderHealth {

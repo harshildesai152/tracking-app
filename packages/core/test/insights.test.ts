@@ -1,5 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, CHALLENGES, challengeProgress, dailyTotals, dayKey, goalDays, hourHistogram, monthlyBuckets, sportShares, streaks, weeklyBuckets, type ActivityFact } from '../src/insights';
+import {
+  addDays,
+  CHALLENGES,
+  challengeProgress,
+  cumulativeDistance,
+  dailyTotals,
+  dayKey,
+  distanceHistogram,
+  goalDays,
+  hourHistogram,
+  inRange,
+  monthGrid,
+  monthlyBuckets,
+  presetRange,
+  previousRange,
+  pruneReminderDates,
+  rangeBuckets,
+  recordsOf,
+  reminderOn,
+  sportShares,
+  streaks,
+  timeOfDaySplit,
+  toggleReminderDay,
+  unitFor,
+  weeklyBuckets,
+  type ActivityFact,
+} from '../src/insights';
 
 const IST = 330;
 const at = (day: string, hour: number) => Date.parse(`${day}T${String(hour).padStart(2, '0')}:00:00+05:30`);
@@ -63,5 +89,69 @@ describe('analytics', () => {
     const acts = [walk('2026-12-07', 10, 7), walk('2026-12-08', 50, 7), { ...walk('2026-12-08', 90, 18), sport: 'road-cycling' as const }];
     expect(hourHistogram(acts, IST)[7]).toBe(2);
     expect(sportShares(acts).map((s) => s.sport)).toEqual(['road-cycling', 'walking']);
+  });
+});
+
+describe('date ranges', () => {
+  const day = (k: string, h = 8) => Date.parse(`${k}T${String(h).padStart(2, '0')}:00:00Z`);
+  const act = (k: string, distance: number, extra: Partial<ActivityFact> = {}): ActivityFact => ({ startedAt: day(k), sport: 'walking', distance, movingTime: distance * 600, gain: 10, ...extra });
+
+  it('makes presets ending today', () => {
+    expect(presetRange('week', '2026-12-16')).toEqual({ from: '2026-12-14', to: '2026-12-16' });
+    expect(presetRange('month', '2026-12-16')).toEqual({ from: '2026-12-01', to: '2026-12-16' });
+    expect(presetRange('last30', '2026-12-16').from).toBe('2026-11-17');
+    expect(presetRange('lastYear', '2026-12-16')).toEqual({ from: '2025-01-01', to: '2025-12-31' });
+    expect(presetRange('all', '2026-12-16', '2024-03-02').from).toBe('2024-03-02');
+  });
+
+  it('filters, compares and buckets by range', () => {
+    const acts = [act('2026-12-01', 1000), act('2026-12-03', 2000), act('2026-11-20', 500)];
+    const r = { from: '2026-12-01', to: '2026-12-07' };
+    expect(inRange(acts, r, 0)).toHaveLength(2);
+    expect(previousRange(r)).toEqual({ from: '2026-11-24', to: '2026-11-30' });
+    expect(unitFor(r)).toBe('day');
+    const b = rangeBuckets(acts, r, 0);
+    expect(b).toHaveLength(7);
+    expect(b[2]!.distance).toBe(2000);
+    const w = rangeBuckets(acts, { from: '2026-11-01', to: '2026-12-07' }, 0, 'week');
+    expect(w[0]!.start).toBe('2026-10-26');
+    expect(w.reduce((s, x) => s + x.distance, 0)).toBe(3500);
+    const m = rangeBuckets(acts, { from: '2026-01-01', to: '2026-12-31' }, 0, 'month');
+    expect(m).toHaveLength(12);
+    expect(m[11]!.count).toBe(2);
+    expect(cumulativeDistance(acts, r, 0)).toEqual([1000, 1000, 3000, 3000, 3000, 3000, 3000]);
+  });
+
+  it('splits by time of day and length, and finds bests', () => {
+    const acts = [act('2026-12-01', 1000), { ...act('2026-12-02', 6000, { averageSpeed: 3 }), startedAt: day('2026-12-02', 18) }, act('2026-12-03', 300, { averageSpeed: 9 })];
+    expect(timeOfDaySplit(acts, 0)).toEqual([2, 0, 1, 0]);
+    expect(distanceHistogram(acts, [1000, 5000])).toEqual([1, 1, 1]);
+    const r = recordsOf(acts);
+    expect(r.longest?.distance).toBe(6000);
+    expect(r.fastest?.distance).toBe(6000);
+  });
+});
+
+describe('reminder calendar', () => {
+  it('turns single days on and off', () => {
+    // 2026-12-14 is a Monday (2); Monday off.
+    const base = { days: [1, 3, 4, 5, 6, 7] };
+    expect(reminderOn('2026-12-14', base)).toBe(false);
+    const added = toggleReminderDay('2026-12-14', base);
+    expect(added).toEqual({ extraDates: ['2026-12-14'], skipDates: [] });
+    expect(reminderOn('2026-12-14', { ...base, ...added })).toBe(true);
+    const back = toggleReminderDay('2026-12-14', { ...base, ...added });
+    expect(back).toEqual({ extraDates: [], skipDates: [] });
+    const skipped = toggleReminderDay('2026-12-15', base);
+    expect(skipped.skipDates).toEqual(['2026-12-15']);
+    expect(reminderOn('2026-12-15', { ...base, ...skipped })).toBe(false);
+    expect(pruneReminderDates({ days: [], extraDates: ['2026-12-01', '2026-12-20'], skipDates: ['2026-12-10'] }, '2026-12-14')).toEqual({ extraDates: ['2026-12-20'], skipDates: [] });
+  });
+
+  it('lays out a month Monday first', () => {
+    const g = monthGrid('2026-12-01');
+    expect(g[0]).toEqual([null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+    expect(g.flat().filter(Boolean)).toHaveLength(31);
+    expect(g.every((w) => w.length === 7)).toBe(true);
   });
 });

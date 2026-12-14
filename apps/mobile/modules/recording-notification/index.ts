@@ -21,6 +21,10 @@ export interface ReminderOptions {
   text: string;
   /** 1 = Sunday to 7 = Saturday; empty means every day. */
   days: number[];
+  /** Single days (YYYY-MM-DD) with a reminder even when their weekday is off. */
+  extraDates?: string[];
+  /** Single days (YYYY-MM-DD) skipped even when their weekday is on. */
+  skipDates?: string[];
 }
 
 type Events = { onAction: (e: { action: 'pause' | 'resume' }) => void };
@@ -40,6 +44,8 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   reminderStatus?(id: string): { nextAt: number | null; exact: boolean; notifications: boolean };
   testReminder?(title: string, text: string): void;
   openExactAlarmSettings?(): boolean;
+  /** Added in 0.2.21. Opens the phone's calendar app with a filled-in event. */
+  openCalendarEvent?(options: { title: string; description: string; begin: number; end: number; rrule: string }): boolean;
 }
 
 /** The app's own Android module; null on iOS and in builds made before it was added. */

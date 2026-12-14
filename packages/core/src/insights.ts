@@ -276,3 +276,207 @@ export function sportShares(acts: readonly ActivityFact[]): SportShare[] {
 export function change(before: number, now: number): number | null {
   return before > 0 ? (now - before) / before : null;
 }
+
+// ---------------------------------------------------------------------------
+// Date ranges, for the Statistics and Analytics filters.
+
+export interface DayRange {
+  /** First day, YYYY-MM-DD, included. */
+  from: string;
+  /** Last day, YYYY-MM-DD, included. */
+  to: string;
+}
+
+export type RangePreset = 'week' | 'month' | 'last30' | 'last90' | 'year' | 'lastYear' | 'all';
+
+export const RANGE_PRESET_LABEL: Record<RangePreset, string> = {
+  week: 'This week',
+  month: 'This month',
+  last30: 'Last 30 days',
+  last90: 'Last 90 days',
+  year: 'This year',
+  lastYear: 'Last year',
+  all: 'All time',
+};
+
+/** The days a preset covers, ending today (Monday starts the week). `first` is the oldest activity's day. */
+export function presetRange(p: RangePreset, today: string, first?: string): DayRange {
+  const y = Number(today.slice(0, 4));
+  switch (p) {
+    case 'week':
+      return { from: addDays(today, -((weekdayOf(today) + 6) % 7)), to: today };
+    case 'month':
+      return { from: `${today.slice(0, 7)}-01`, to: today };
+    case 'last30':
+      return { from: addDays(today, -29), to: today };
+    case 'last90':
+      return { from: addDays(today, -89), to: today };
+    case 'year':
+      return { from: `${y}-01-01`, to: today };
+    case 'lastYear':
+      return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+    case 'all':
+      return { from: first && first < today ? first : today, to: today };
+  }
+}
+
+/** Activities that started on a day inside the range. */
+export function inRange<T extends ActivityFact>(acts: readonly T[], r: DayRange, offsetMinutes: number): T[] {
+  return acts.filter((a) => {
+    const k = dayKey(a.startedAt, offsetMinutes);
+    return k >= r.from && k <= r.to;
+  });
+}
+
+/** The same number of days just before a range, to compare against. */
+export function previousRange(r: DayRange): DayRange {
+  const n = daysBetween(r.from, r.to) + 1;
+  return { from: addDays(r.from, -n), to: addDays(r.from, -1) };
+}
+
+export type BucketUnit = 'day' | 'week' | 'month' | 'year';
+
+/** A bar size that keeps a chart readable: days up to a month, weeks up to half a year, then months, then years. */
+export function unitFor(r: DayRange): BucketUnit {
+  const n = daysBetween(r.from, r.to) + 1;
+  return n <= 31 ? 'day' : n <= 183 ? 'week' : n <= 3 * 366 ? 'month' : 'year';
+}
+
+function bucketStart(day: string, unit: BucketUnit): string {
+  if (unit === 'day') return day;
+  if (unit === 'week') return addDays(day, -((weekdayOf(day) + 6) % 7));
+  if (unit === 'month') return `${day.slice(0, 7)}-01`;
+  return `${day.slice(0, 4)}-01-01`;
+}
+
+function nextStart(start: string, unit: BucketUnit): string {
+  if (unit === 'day') return addDays(start, 1);
+  if (unit === 'week') return addDays(start, 7);
+  const y = Number(start.slice(0, 4));
+  const m = Number(start.slice(5, 7));
+  if (unit === 'month') return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  return `${y + 1}-01-01`;
+}
+
+/** Totals for each day, week, month or year in the range, oldest first, empty ones included. */
+export function rangeBuckets(acts: readonly ActivityFact[], r: DayRange, offsetMinutes: number, unit: BucketUnit = unitFor(r)): PeriodBucket[] {
+  const out: PeriodBucket[] = [];
+  const index = new Map<string, PeriodBucket>();
+  for (let s = bucketStart(r.from, unit); s <= r.to && out.length < 400; s = nextStart(s, unit)) {
+    const b = { start: s, distance: 0, time: 0, count: 0, gain: 0 };
+    out.push(b);
+    index.set(s, b);
+  }
+  for (const a of inRange(acts, r, offsetMinutes)) {
+    const b = index.get(bucketStart(dayKey(a.startedAt, offsetMinutes), unit));
+    if (!b) continue;
+    b.distance += a.distance;
+    b.time += a.movingTime;
+    b.count += 1;
+    b.gain += a.gain;
+  }
+  return out;
+}
+
+/** Running total of distance for each day of the range, for a "this period against the last" line. */
+export function cumulativeDistance(acts: readonly ActivityFact[], r: DayRange, offsetMinutes: number): number[] {
+  const n = daysBetween(r.from, r.to) + 1;
+  const daily = new Array<number>(Math.max(0, n)).fill(0);
+  for (const a of inRange(acts, r, offsetMinutes)) {
+    const i = daysBetween(r.from, dayKey(a.startedAt, offsetMinutes));
+    if (i >= 0 && i < n) daily[i]! += a.distance;
+  }
+  let sum = 0;
+  return daily.map((d) => (sum += d));
+}
+
+/** Activities started in the morning (5 to 12), afternoon (12 to 17), evening (17 to 21) and night. */
+export function timeOfDaySplit(acts: readonly ActivityFact[], offsetMinutes: number): [number, number, number, number] {
+  const out: [number, number, number, number] = [0, 0, 0, 0];
+  for (const a of acts) {
+    const h = new Date(a.startedAt + offsetMinutes * 60_000).getUTCHours();
+    out[h >= 5 && h < 12 ? 0 : h >= 12 && h < 17 ? 1 : h >= 17 && h < 21 ? 2 : 3] += 1;
+  }
+  return out;
+}
+
+/** How many activities fall in each distance band; `edges` are band limits in metres, ascending. */
+export function distanceHistogram(acts: readonly ActivityFact[], edges: readonly number[]): number[] {
+  const out = new Array<number>(edges.length + 1).fill(0);
+  for (const a of acts) {
+    let i = 0;
+    while (i < edges.length && a.distance >= edges[i]!) i++;
+    out[i]! += 1;
+  }
+  return out;
+}
+
+export interface RangeRecords<T> {
+  longest?: T;
+  mostClimb?: T;
+  longestTime?: T;
+  fastest?: T;
+}
+
+/** Bests among some activities. Fastest average only counts activities over 500 m. */
+export function recordsOf<T extends ActivityFact>(acts: readonly T[]): RangeRecords<T> {
+  const best = (list: readonly T[], v: (a: T) => number) => list.reduce<T | undefined>((m, a) => (v(a) > 0 && (!m || v(a) > v(m)) ? a : m), undefined);
+  return {
+    longest: best(acts, (a) => a.distance),
+    mostClimb: best(acts, (a) => a.gain),
+    longestTime: best(acts, (a) => a.movingTime),
+    fastest: best(acts.filter((a) => a.distance > 500), (a) => a.averageSpeed ?? 0),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Reminder calendar.
+
+export interface ReminderDays {
+  /** 1 = Sunday to 7 = Saturday; empty means every day. */
+  days: readonly number[];
+  /** Extra single days (YYYY-MM-DD) with a reminder, even when their weekday is off. */
+  extraDates?: readonly string[];
+  /** Single days (YYYY-MM-DD) skipped, even when their weekday is on. */
+  skipDates?: readonly string[];
+}
+
+/** Whether the reminder comes on a day. A skipped day wins over an extra day. */
+export function reminderOn(day: string, r: ReminderDays): boolean {
+  if (r.skipDates?.includes(day)) return false;
+  if (r.extraDates?.includes(day)) return true;
+  return r.days.length === 0 || r.days.includes(weekdayOf(day) + 1);
+}
+
+/** Flips one day in the calendar: a day that would remind is skipped, and one that wouldn't gets an extra reminder. */
+export function toggleReminderDay(day: string, r: ReminderDays): { extraDates: string[]; skipDates: string[] } {
+  const extra = (r.extraDates ?? []).filter((d) => d !== day);
+  const skip = (r.skipDates ?? []).filter((d) => d !== day);
+  const weekdayOn = r.days.length === 0 || r.days.includes(weekdayOf(day) + 1);
+  if (reminderOn(day, r)) {
+    if (weekdayOn) skip.push(day);
+  } else if (!weekdayOn) extra.push(day);
+  return { extraDates: extra.sort(), skipDates: skip.sort() };
+}
+
+/** Drops calendar days that have passed, so the lists stay short. */
+export function pruneReminderDates(r: ReminderDays, today: string): { extraDates: string[]; skipDates: string[] } {
+  return { extraDates: (r.extraDates ?? []).filter((d) => d >= today), skipDates: (r.skipDates ?? []).filter((d) => d >= today) };
+}
+
+/** The weeks of a month for a calendar grid, Monday first; days outside the month are null. */
+export function monthGrid(month: string): Array<Array<string | null>> {
+  const first = `${month.slice(0, 7)}-01`;
+  const lead = (weekdayOf(first) + 6) % 7;
+  const weeks: Array<Array<string | null>> = [];
+  let week: Array<string | null> = new Array<string | null>(lead).fill(null);
+  for (let d = first; d.slice(0, 7) === first.slice(0, 7); d = addDays(d, 1)) {
+    week.push(d);
+    if (week.length === 7) {
+      weeks.push(week);
+      week = [];
+    }
+  }
+  if (week.length) weeks.push([...week, ...new Array<string | null>(7 - week.length).fill(null)]);
+  return weeks;
+}

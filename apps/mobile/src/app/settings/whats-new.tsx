@@ -5,6 +5,16 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Reminder calendar, richer Analytics and a date filter',
+    items: [
+      'Daily plan: a month calendar where you tap a day to add or skip a reminder for just that day',
+      "Add the reminder to your phone's calendar app as a repeating event with an alert",
+      'Analytics: a headline card, small trend lines on each tile, average lines, this period against the one before, time of day and distance bands',
+      'Statistics: filter by This week, This month, Last 30 or 90 days, This year, Last year, All time, or pick your own dates on a calendar',
+      'Statistics now lists the activities in the chosen period with their records',
+    ],
+  },
+  {
     title: 'Simpler Progress pages and a dependable reminder',
     items: [
       'Daily plan: plan and reminder options moved behind one button, challenges in their own list',

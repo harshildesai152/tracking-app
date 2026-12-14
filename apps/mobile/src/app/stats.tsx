@@ -1,90 +1,133 @@
-import type { Sport } from '@tracking/core';
-import type { PeriodTotals, PersonalRecords, Totals } from '@tracking/db';
+import { daysBetween, dayKey, inRange, rangeBuckets, recordsOf, unitFor, type PeriodBucket, type Sport } from '@tracking/core';
+import type { Activity } from '@tracking/db';
 import { spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { BarChart } from '../components/Charts';
+import { RangeFilter } from '../components/RangeFilter';
 import { Screen } from '../components/Screen';
-import { Card, Chip, Empty, ListRow, SectionTitle, Segmented, StatRow, T } from '../components/ui';
+import { Button, Card, Chip, Empty, ListRow, SectionTitle, Segmented, StatRow, T } from '../components/ui';
 import { useFormat } from '../lib/format';
+import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
 import { SPORT_INFO, SPORT_ORDER } from '../lib/sports';
 import { useApp } from '../state/app';
 
-type Metric = 'distance' | 'gain' | 'movingTime';
+type Metric = 'distance' | 'gain' | 'time';
+const LIST_STEP = 20;
 
 export default function StatsScreen() {
-  const { repos, colors: c, dataVersion } = useApp();
+  const { repos, dataVersion } = useApp();
   const f = useFormat();
-  const [kind, setKind] = useState<'month' | 'year'>('month');
+  const [all, setAll] = useState<Activity[]>([]);
+  const [choice, setChoice] = useState<RangeChoice>({ preset: 'all' });
+  const [sport, setSport] = useState<Sport | 'all'>('all');
   const [metric, setMetric] = useState<Metric>('distance');
-  const [sport, setSport] = useState<Sport | undefined>(undefined);
-  const [periods, setPeriods] = useState<PeriodTotals[]>([]);
-  const [totals, setTotals] = useState<Totals | null>(null);
-  const [records, setRecords] = useState<PersonalRecords | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [shown, setShown] = useState(LIST_STEP);
+  const offset = -new Date().getTimezoneOffset();
+  const today = dayKey(Date.now(), offset);
 
   useEffect(() => {
-    const offset = -new Date().getTimezoneOffset();
-    repos.stats.byPeriod(kind, offset, sport).then((p) => setPeriods(p.slice(-12)));
-    repos.stats.totals(sport).then(setTotals);
-    repos.stats.records(sport).then(setRecords);
-  }, [repos, kind, sport, dataVersion]);
+    repos.activities.list({ limit: 10_000 }).then((list) => setAll(list.filter((a) => a.status === 'finished')));
+  }, [repos, dataVersion]);
+  useEffect(() => setShown(LIST_STEP), [choice, sport]);
 
+  const first = useMemo(
+    () => all.reduce<string | undefined>((m, a) => {
+      const k = dayKey(a.startedAt, offset);
+      return !m || k < m ? k : m;
+    }, undefined),
+    [all, offset],
+  );
+  const range = resolveRange(choice, today, first);
+  const unit = unitFor(range);
+  const acts = useMemo(() => (sport === 'all' ? all : all.filter((a) => a.sport === sport)), [all, sport]);
+  const list = useMemo(() => inRange(acts, range, offset).sort((a, b) => b.startedAt - a.startedAt), [acts, range.from, range.to, offset]);
+  const buckets = useMemo(() => rangeBuckets(acts, range, offset, unit), [acts, range.from, range.to, offset, unit]);
+  const rec = recordsOf(list);
+  const tot = list.reduce((s, a) => ({ distance: s.distance + a.distance, gain: s.gain + a.gain, time: s.time + a.movingTime }), { distance: 0, gain: 0, time: 0 });
+  const filtered = !('preset' in choice) || choice.preset !== 'all' || sport !== 'all';
   const fmt = (v: number) => (metric === 'distance' ? f.distance(v) : metric === 'gain' ? f.elevation(v) : f.duration(v));
-  const max = Math.max(1, ...periods.map((p) => p[metric]));
-  const label = (p: string) => (kind === 'year' ? p : new Date(`${p}-01T00:00:00`).toLocaleDateString([], { month: 'short' }));
+  const pick = (b: PeriodBucket) => (metric === 'distance' ? b.distance : metric === 'gain' ? b.gain : b.time);
+  const nDays = daysBetween(range.from, range.to) + 1;
+  const busiest = buckets.reduce<PeriodBucket | null>((m, b) => (!m || pick(b) > pick(m) ? b : m), null);
 
   return (
     <Screen title="Statistics" subtitle="From activities saved on this phone">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-        <Chip label="All sports" selected={!sport} onPress={() => setSport(undefined)} />
-        {SPORT_ORDER.map((k) => (
-          <Chip key={k} label={SPORT_INFO[k].short} icon={SPORT_INFO[k].icon} selected={sport === k} onPress={() => setSport(k)} />
-        ))}
-      </ScrollView>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Chip label={filtered ? 'Filter (on)' : 'Filter'} icon="filter-list" selected={filtered} onPress={() => setFilterOpen(true)} />
+        <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>
+          {`${choiceLabel(choice)} • ${sport === 'all' ? 'All sports' : SPORT_INFO[sport].label}`}
+        </T>
+      </View>
+      <RangeFilter
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        choice={choice}
+        onChoice={setChoice}
+        sport={sport}
+        onSport={setSport}
+        sports={SPORT_ORDER.filter((s) => all.some((a) => a.sport === s))}
+        today={today}
+        first={first}
+      />
+      <T v="bodySm" tone="muted">{`${shortDay(range.from)} to ${shortDay(range.to)}, ${nDays} ${nDays === 1 ? 'day' : 'days'}`}</T>
+
       <Card style={{ gap: spacing.md }}>
         <StatRow
           items={[
-            { label: 'Activities', value: String(totals?.activities ?? 0) },
-            { label: 'Distance', value: f.distance(totals?.distance ?? 0) },
-            { label: 'Climb', value: f.elevation(totals?.gain ?? 0) },
-            { label: 'Time', value: f.duration(totals?.movingTime ?? 0) },
+            { label: 'Activities', value: String(list.length) },
+            { label: 'Distance', value: f.distance(tot.distance) },
+            { label: 'Climb', value: f.elevation(tot.gain) },
+            { label: 'Time', value: f.duration(tot.time) },
           ]}
         />
       </Card>
-      <Segmented options={[{ key: 'month', label: 'By month' }, { key: 'year', label: 'By year' }]} value={kind} onChange={setKind} />
-      <Segmented options={[{ key: 'distance', label: 'Distance' }, { key: 'gain', label: 'Climb' }, { key: 'movingTime', label: 'Time' }]} value={metric} onChange={setMetric} />
-      {periods.length === 0 ? (
+
+      {!all.length ? (
         <Empty icon="bar-chart" title="Nothing to show yet" body="Finish an activity to see your totals here." />
-      ) : (
+      ) : !list.length ? (
         <Card style={{ gap: spacing.sm }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 160, gap: 6 }}>
-            {periods.map((p) => (
-              <View key={p.period} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
-                <View style={{ width: '100%', height: `${Math.max(2, (p[metric] / max) * 100)}%`, backgroundColor: c.primary, borderTopLeftRadius: 4, borderTopRightRadius: 4 }} />
-              </View>
-            ))}
-          </View>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            {periods.map((p) => (
-              <T key={p.period} v="labelSm" tone="muted" style={{ flex: 1, textAlign: 'center' }} numberOfLines={1}>
-                {label(p.period)}
-              </T>
-            ))}
-          </View>
-          {periods.slice(-3).reverse().map((p) => (
-            <View key={p.period} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <T>{kind === 'year' ? p.period : new Date(`${p.period}-01T00:00:00`).toLocaleDateString([], { month: 'long', year: 'numeric' })}</T>
-              <T tone="muted">{`${fmt(p[metric])} • ${p.activities} ${p.activities === 1 ? 'activity' : 'activities'}`}</T>
-            </View>
-          ))}
+          <T tone="muted">No activities match this filter.</T>
+          <Button label="Show all time, all sports" kind="tonal" onPress={() => { setChoice({ preset: 'all' }); setSport('all'); }} />
         </Card>
+      ) : (
+        <>
+          <Segmented options={[{ key: 'distance', label: 'Distance' }, { key: 'gain', label: 'Climb' }, { key: 'time', label: 'Time' }]} value={metric} onChange={setMetric} />
+          <Card style={{ gap: spacing.sm }}>
+            <T v="titleMd">{`Per ${UNIT_WORD[unit]}`}</T>
+            <BarChart
+              values={buckets.map(pick)}
+              labels={buckets.map((b) => bucketLabel(b.start, unit))}
+              format={fmt}
+              labelEvery={Math.max(1, Math.ceil(buckets.length / 6))}
+              average
+            />
+            {busiest && pick(busiest) > 0 ? (
+              <T v="bodySm" tone="muted">{`Biggest ${UNIT_WORD[unit]}: ${bucketLabel(busiest.start, unit)}, ${fmt(pick(busiest))}.`}</T>
+            ) : null}
+          </Card>
+
+          <SectionTitle>Records in this period</SectionTitle>
+          {rec.longest ? <ListRow icon="straighten" title="Longest distance" subtitle={`${f.distance(rec.longest.distance)} • ${rec.longest.name}`} onPress={() => router.push(`/activity/${rec.longest!.id}`)} /> : null}
+          {rec.mostClimb ? <ListRow icon="trending-up" title="Most climbing" subtitle={`${f.elevation(rec.mostClimb.gain)} • ${rec.mostClimb.name}`} onPress={() => router.push(`/activity/${rec.mostClimb!.id}`)} /> : null}
+          {rec.longestTime ? <ListRow icon="timer" title="Longest time moving" subtitle={`${f.duration(rec.longestTime.movingTime)} • ${rec.longestTime.name}`} onPress={() => router.push(`/activity/${rec.longestTime!.id}`)} /> : null}
+          {rec.fastest ? <ListRow icon="speed" title="Fastest average" subtitle={`${f.speed(rec.fastest.averageSpeed)} • ${rec.fastest.name}`} onPress={() => router.push(`/activity/${rec.fastest!.id}`)} /> : null}
+
+          <SectionTitle>{`Activities (${list.length})`}</SectionTitle>
+          {list.slice(0, shown).map((a) => (
+            <ListRow
+              key={a.id}
+              icon={SPORT_INFO[a.sport].icon}
+              title={a.name}
+              subtitle={`${shortDay(dayKey(a.startedAt, offset))} • ${f.distance(a.distance)} • ${f.duration(a.movingTime)}`}
+              onPress={() => router.push(`/activity/${a.id}`)}
+            />
+          ))}
+          {list.length > shown ? <Button label={`Show ${Math.min(LIST_STEP, list.length - shown)} more`} kind="outline" onPress={() => setShown((n) => n + LIST_STEP)} /> : null}
+        </>
       )}
-      <SectionTitle>Personal records</SectionTitle>
-      {records?.longestDistance ? <ListRow icon="straighten" title="Longest distance" subtitle={f.distance(records.longestDistance.value)} onPress={() => router.push(`/activity/${records.longestDistance!.activityId}`)} /> : null}
-      {records?.mostClimbing ? <ListRow icon="trending-up" title="Most climbing" subtitle={f.elevation(records.mostClimbing.value)} onPress={() => router.push(`/activity/${records.mostClimbing!.activityId}`)} /> : null}
-      {records?.longestDuration ? <ListRow icon="timer" title="Longest time moving" subtitle={f.duration(records.longestDuration.value)} onPress={() => router.push(`/activity/${records.longestDuration!.activityId}`)} /> : null}
-      {records?.fastestAverage ? <ListRow icon="speed" title="Fastest average" subtitle={f.speed(records.fastestAverage.value)} onPress={() => router.push(`/activity/${records.fastestAverage!.activityId}`)} /> : null}
-      {!records?.longestDistance ? <T tone="muted">No records yet.</T> : null}
     </Screen>
   );
 }

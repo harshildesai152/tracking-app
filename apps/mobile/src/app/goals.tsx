@@ -8,7 +8,10 @@ import {
   goalDays,
   goalProgress,
   lastDays,
+  pruneReminderDates,
+  reminderOn,
   streaks,
+  toggleReminderDay,
   weekdayOf,
   type ActivityFact,
   type ChallengeDef,
@@ -20,13 +23,14 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
-import { Heatmap, ProgressBar, Ring } from '../components/Charts';
+import { ProgressBar, Ring } from '../components/Charts';
 import { Screen } from '../components/Screen';
+import { CalendarKey, MonthCalendar } from '../components/MonthCalendar';
 import { Sheet, SheetRow } from '../components/Sheet';
 import { Button, Card, Chip, Icon, IconButton, ListRow, Notice, SectionTitle, Segmented, T, ToggleRow } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { ensureNotificationPermission } from '../lib/recordingNotification';
-import { applyDailyReminder, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, testDailyReminder, type ReminderHealth } from '../lib/reminders';
+import { addReminderToCalendar, applyDailyReminder, calendarSupported, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, testDailyReminder, type ReminderHealth } from '../lib/reminders';
 import { session } from '../lib/session';
 import { useApp } from '../state/app';
 import { useSession } from '../state/useSession';
@@ -63,7 +67,6 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
   const todayTotal = totals.get(today);
   const progress = goalProgress(todayTotal, g);
   const week = lastDays(today, 7);
-  const cal = lastDays(today, 7 * 16);
 
   const amount = (kind: GoalKind, v: number) => (kind === 'time' ? f.duration(v) : kind === 'distance' ? f.distance(v) : `${v} ${v === 1 ? 'activity' : 'activities'}`);
   const done = g.kind === 'time' ? todayTotal?.time ?? 0 : g.kind === 'distance' ? todayTotal?.distance ?? 0 : todayTotal?.count ?? 0;
@@ -85,6 +88,20 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
   };
   const clock = new Date(2000, 0, 1, reminder.hour, reminder.minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [calMonth, setCalMonth] = useState(today);
+
+  // A tap on a calendar day flips its reminder: skips a usual day, or adds a single extra one.
+  const toggleDay = async (d: string) => {
+    if (!reminder.on) {
+      setSettingsOpen(true);
+      return;
+    }
+    const flipped = toggleReminderDay(d, reminder);
+    await setReminder(pruneReminderDates({ ...reminder, ...flipped }, today));
+  };
+  const addToCalendar = () => {
+    if (!addReminderToCalendar(settings, f.distance)) Alert.alert('No calendar app found', 'Install or turn on a calendar app on this phone, then try again.');
+  };
   const [challengesOpen, setChallengesOpen] = useState(false);
 
   // What the phone reports about the reminder; read again when you come back to the app,
@@ -95,14 +112,14 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
     const sub = AppState.addEventListener('change', (st2) => st2 === 'active' && setHealth(reminderHealth()));
     return () => sub.remove();
   }, [reminder, goal]);
-  const todayOn = reminder.days.length === 0 || reminder.days.includes(new Date().getDay() + 1);
+  const todayOn = reminderOn(today, reminder);
   const nextLabel = health?.nextAt
     ? new Date(health.nextAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })
     : null;
   const reminderLine = !reminder.on
     ? null
     : !todayOn
-      ? `No reminder today, because ${DAY_NAMES[new Date().getDay()]} is turned off.${nextLabel ? ` Next one: ${nextLabel}.` : ''}`
+      ? `No reminder today${reminder.skipDates?.includes(today) ? ', you skipped it on the calendar' : `, because ${DAY_NAMES[new Date().getDay()]} is turned off`}.${nextLabel ? ` Next one: ${nextLabel}.` : ''}`
       : nextLabel
         ? `Next reminder: ${nextLabel}.`
         : null;
@@ -228,13 +245,38 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         </Card>
       ) : null}
 
-      <SectionTitle>Last 16 weeks</SectionTitle>
-      <Card>
-        <Heatmap
-          days={cal}
-          values={cal.map((d) => Math.min(1, goalProgress(totals.get(d), g)))}
-          format={(d, v) => `${new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}: ${v >= 1 ? 'plan done' : `${Math.round(v * 100)}% of the plan`}`}
+      <SectionTitle>Calendar</SectionTitle>
+      <Card style={{ gap: spacing.sm }}>
+        <MonthCalendar
+          month={calMonth}
+          onMonth={setCalMonth}
+          look={(d) => {
+            const remind = reminder.on && d >= today && reminderOn(d, reminder);
+            const did = met.has(d);
+            return {
+              fill: did ? c.primary : remind ? c.secondaryContainer : undefined,
+              text: did ? c.onPrimary : remind ? c.onSecondaryContainer : undefined,
+              ring: d === today ? c.onSurface : undefined,
+              dot: !did && (totals.get(d)?.count ?? 0) > 0 ? c.tertiary : undefined,
+              label: [did ? 'plan done' : '', remind ? `reminder at ${clock}` : ''].filter(Boolean).join(', '),
+            };
+          }}
+          onPress={(d) => void toggleDay(d)}
+          min={today}
         />
+        <CalendarKey
+          items={[
+            { color: c.primary, label: 'Plan done' },
+            { color: c.secondaryContainer, label: 'Reminder' },
+            { color: c.tertiary, label: 'Some activity' },
+          ]}
+        />
+        <T v="bodySm" tone="muted">
+          {reminder.on ? 'Tap a day from today on to add or skip its reminder.' : 'Turn on the daily reminder, then tap days here to add or skip them.'}
+        </T>
+        {reminder.on && calendarSupported() ? (
+          <Button label="Add to my phone's calendar" icon="event" kind="outline" onPress={() => addToCalendar()} />
+        ) : null}
       </Card>
 
       <SectionTitle>Challenges</SectionTitle>

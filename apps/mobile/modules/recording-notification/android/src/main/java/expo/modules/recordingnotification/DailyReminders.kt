@@ -25,7 +25,25 @@ object DailyReminders {
   const val CHANNEL_ID = "daily_reminders_v2"
   const val ACTION_FIRE = "expo.modules.recordingnotification.REMINDER_FIRE"
 
-  data class Reminder(val id: String, val hour: Int, val minute: Int, val title: String, val text: String, val days: List<Int>)
+  data class Reminder(
+    val id: String,
+    val hour: Int,
+    val minute: Int,
+    val title: String,
+    val text: String,
+    val days: List<Int>,
+    /** Single days (yyyy-MM-dd) with a reminder even when their weekday is off. */
+    val extraDates: List<String> = emptyList(),
+    /** Single days (yyyy-MM-dd) skipped even when their weekday is on. */
+    val skipDates: List<String> = emptyList(),
+  ) {
+    fun onDay(cal: Calendar): Boolean {
+      val key = String.format(java.util.Locale.US, "%04d-%02d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+      if (skipDates.contains(key)) return false
+      if (extraDates.contains(key)) return true
+      return days.isEmpty() || days.contains(cal.get(Calendar.DAY_OF_WEEK))
+    }
+  }
 
   private fun load(ctx: Context): MutableList<Reminder> {
     val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
@@ -34,7 +52,16 @@ object DailyReminders {
     for (i in 0 until arr.length()) {
       val o = arr.optJSONObject(i) ?: continue
       val d = o.optJSONArray("days") ?: JSONArray()
-      out.add(Reminder(o.optString("id"), o.optInt("hour"), o.optInt("minute"), o.optString("title"), o.optString("text"), (0 until d.length()).map { d.optInt(it) }))
+      val ex = o.optJSONArray("extraDates") ?: JSONArray()
+      val sk = o.optJSONArray("skipDates") ?: JSONArray()
+      out.add(
+        Reminder(
+          o.optString("id"), o.optInt("hour"), o.optInt("minute"), o.optString("title"), o.optString("text"),
+          (0 until d.length()).map { d.optInt(it) },
+          (0 until ex.length()).map { ex.optString(it) },
+          (0 until sk.length()).map { sk.optString(it) },
+        )
+      )
     }
     return out
   }
@@ -42,7 +69,10 @@ object DailyReminders {
   private fun save(ctx: Context, list: List<Reminder>) {
     val arr = JSONArray()
     list.forEach { r ->
-      arr.put(JSONObject().put("id", r.id).put("hour", r.hour).put("minute", r.minute).put("title", r.title).put("text", r.text).put("days", JSONArray(r.days)))
+      arr.put(
+        JSONObject().put("id", r.id).put("hour", r.hour).put("minute", r.minute).put("title", r.title).put("text", r.text)
+          .put("days", JSONArray(r.days)).put("extraDates", JSONArray(r.extraDates)).put("skipDates", JSONArray(r.skipDates))
+      )
     }
     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
   }
@@ -69,8 +99,7 @@ object DailyReminders {
   fun fire(ctx: Context, id: String) {
     val r = load(ctx).firstOrNull { it.id == id } ?: return
     // Only on the chosen days (1 = Sunday to 7 = Saturday, as in Calendar); empty means every day.
-    val today = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-    if (r.days.isEmpty() || r.days.contains(today)) notify(ctx, r)
+    if (r.onDay(Calendar.getInstance())) notify(ctx, r)
     schedule(ctx, r)
   }
 
@@ -112,15 +141,21 @@ object DailyReminders {
       set(Calendar.SECOND, 0)
       set(Calendar.MILLISECOND, 0)
     }
-    for (i in 0..7) {
-      if (cal.timeInMillis > now + 1000 && (r.days.isEmpty() || r.days.contains(cal.get(Calendar.DAY_OF_WEEK)))) return cal.timeInMillis
+    // Up to a year ahead, since single calendar days can be far apart.
+    for (i in 0..366) {
+      if (cal.timeInMillis > now + 1000 && r.onDay(cal)) return cal.timeInMillis
       cal.add(Calendar.DAY_OF_YEAR, 1)
     }
-    return cal.timeInMillis
+    return -1L
   }
 
   private fun schedule(ctx: Context, r: Reminder) {
     val at = nextTime(r)
+    if (at <= 0L) {
+      alarms(ctx).cancel(pending(ctx, r.id))
+      ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("next_${r.id}").apply()
+      return
+    }
     val pi = pending(ctx, r.id)
     val am = alarms(ctx)
     // On time when Android allows exact alarms; otherwise within a ten-minute window, which

@@ -78,7 +78,7 @@ export interface AppSettings {
   /** The daily plan: what counts as a done day for the streak. Null until set. */
   dailyGoal: { kind: 'time' | 'distance' | 'activities'; value: number; sports: Sport[] } | null;
   /** A daily reminder for the plan, at this local time, on these days (1 = Sunday to 7 = Saturday; empty = every day). */
-  dailyReminder: { on: boolean; hour: number; minute: number; days: number[] };
+  dailyReminder: { on: boolean; hour: number; minute: number; days: number[]; extraDates?: string[]; skipDates?: string[] };
   /** Challenges the person joined, with the local day they joined (YYYY-MM-DD). */
   challenges: Array<{ id: string; joined: string }>;
 }

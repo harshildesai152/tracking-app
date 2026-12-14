@@ -1,15 +1,21 @@
 import {
-  addDays,
   change,
+  cumulativeDistance,
   dailyTotals,
+  daysBetween,
   dayKey,
-  hourHistogram,
+  distanceHistogram,
+  inRange,
   lastDays,
-  monthlyBuckets,
+  previousRange,
+  rangeBuckets,
+  recordsOf,
   sportShares,
+  timeOfDaySplit,
+  unitFor,
   weekdayDistance,
-  weeklyBuckets,
   type ActivityFact,
+  type PeriodBucket,
   type Sport,
 } from '@tracking/core';
 import type { Activity } from '@tracking/db';
@@ -17,20 +23,28 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { BarChart, Donut, Heatmap, LineChart, useChartColors } from '../components/Charts';
+import { BarChart, CompareChart, Donut, GradientBackdrop, HBars, Heatmap, LineChart, Sparkline, useChartColors } from '../components/Charts';
+import { RangeFilter } from '../components/RangeFilter';
 import { Screen } from '../components/Screen';
-import { Sheet, SheetRow } from '../components/Sheet';
-import { Card, Chip, Empty, Icon, ListRow, SectionTitle, T } from '../components/ui';
+import { Card, Chip, Empty, Icon, ListRow, SectionTitle, T, type IconName } from '../components/ui';
 import { clockLabel } from '../lib/activityAnalysis';
 import { useFormat } from '../lib/format';
+import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
 import { SPORT_INFO, SPORT_ORDER } from '../lib/sports';
 import { useApp } from '../state/app';
 
-type Range = '4w' | '12w' | '12m';
 type Metric = 'distance' | 'time' | 'count' | 'gain';
 
-const RANGE_DAYS: Record<Range, number> = { '4w': 28, '12w': 84, '12m': 365 };
-const RANGE_LABEL: Record<Range, string> = { '4w': 'Last 4 weeks', '12w': 'Last 12 weeks', '12m': 'Last 12 months' };
+const METRICS: Array<{ key: Metric; label: string; icon: IconName }> = [
+  { key: 'distance', label: 'Distance', icon: 'straighten' },
+  { key: 'time', label: 'Moving time', icon: 'schedule' },
+  { key: 'count', label: 'Activities', icon: 'tag' },
+  { key: 'gain', label: 'Climbing', icon: 'terrain' },
+];
+const DEFAULT: RangeChoice = { preset: 'last90' };
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const PARTS_OF_DAY = ['Morning, 5 to 12', 'Afternoon, 12 to 5', 'Evening, 5 to 9', 'Night'];
+const BAND_EDGES = [5_000, 10_000, 20_000, 40_000];
 
 export default function AnalyticsScreen() {
   return <AnalyticsView />;
@@ -42,7 +56,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   const f = useFormat();
   const palette = useChartColors();
   const [all, setAll] = useState<Activity[]>([]);
-  const [range, setRange] = useState<Range>('12w');
+  const [choice, setChoice] = useState<RangeChoice>(DEFAULT);
   const [metric, setMetric] = useState<Metric>('distance');
   const [sport, setSport] = useState<Sport | 'all'>('all');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -53,106 +67,128 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
     repos.activities.list({ limit: 10_000 }).then((list) => setAll(list.filter((a) => a.status === 'finished')));
   }, [repos, dataVersion]);
 
-  const acts = useMemo<Activity[]>(() => (sport === 'all' ? all : all.filter((a) => a.sport === sport)), [all, sport]);
-  const days = RANGE_DAYS[range];
-  const from = addDays(today, -days + 1);
-  const prevFrom = addDays(from, -days);
-  const inRange = acts.filter((a) => dayKey(a.startedAt, offset) >= from);
-  const inPrev = acts.filter((a) => {
+  const first = useMemo(() => all.reduce<string | undefined>((m, a) => {
     const k = dayKey(a.startedAt, offset);
-    return k >= prevFrom && k < from;
-  });
-  const sum = (list: ActivityFact[], m: Metric) => list.reduce((s, a) => s + (m === 'distance' ? a.distance : m === 'time' ? a.movingTime : m === 'gain' ? a.gain : 1), 0);
+    return !m || k < m ? k : m;
+  }, undefined), [all, offset]);
+  const acts = useMemo<Activity[]>(() => (sport === 'all' ? all : all.filter((a) => a.sport === sport)), [all, sport]);
+  const range = resolveRange(choice, today, first);
+  const prev = previousRange(range);
+  const unit = unitFor(range);
+  const nDays = daysBetween(range.from, range.to) + 1;
+  const now = useMemo(() => inRange(acts, range, offset), [acts, range.from, range.to, offset]);
+  const before = useMemo(() => inRange(acts, prev, offset), [acts, prev.from, prev.to, offset]);
+  const buckets = useMemo(() => rangeBuckets(acts, range, offset, unit), [acts, range.from, range.to, offset, unit]);
+
+  const sum = (list: readonly ActivityFact[], m: Metric) => list.reduce((s, a) => s + (m === 'distance' ? a.distance : m === 'time' ? a.movingTime : m === 'gain' ? a.gain : 1), 0);
   const fmt = (m: Metric) => (v: number) => (m === 'distance' ? f.distance(v) : m === 'time' ? f.duration(v) : m === 'gain' ? f.elevation(v) : `${Math.round(v)}`);
-
-  const buckets = useMemo(
-    () => (range === '12m' ? monthlyBuckets(acts, offset, today, 12) : weeklyBuckets(acts, offset, today, range === '4w' ? 4 : 12)),
-    [acts, offset, today, range],
-  );
-  const bucketValue = (b: (typeof buckets)[number]) => (metric === 'distance' ? b.distance : metric === 'time' ? b.time : metric === 'gain' ? b.gain : b.count);
-  const bucketLabel = (start: string) =>
-    range === '12m' ? new Date(`${start}T12:00:00`).toLocaleDateString([], { month: 'short' }) : new Date(`${start}T12:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
-
-  const shares = sportShares(inRange);
+  const pick = (b: PeriodBucket, m: Metric) => (m === 'distance' ? b.distance : m === 'time' ? b.time : m === 'gain' ? b.gain : b.count);
+  const filtered = !('preset' in choice) || choice.preset !== 'last90' || sport !== 'all';
+  const prevLabel = `${shortDay(prev.from)} to ${shortDay(prev.to)}`;
   // Each sport keeps its own colour wherever it shows, in the app's fixed sport order.
   const sportColor = (s: Sport) => palette[SPORT_ORDER.indexOf(s)] ?? c.outline;
-  const hours = hourHistogram(inRange, offset);
-  const weekdays = weekdayDistance(inRange, offset);
-  const daily = dailyTotals(acts, offset);
-  const cal = lastDays(today, 7 * 20);
-  const activeDays = new Set(inRange.map((a) => dayKey(a.startedAt, offset))).size;
-
-  // Average speed of each activity in the range, oldest first, for a trend.
-  const speedTrend = [...inRange].sort((a, b) => a.startedAt - b.startedAt).slice(-30);
-  const longest = inRange.reduce<Activity | null>((m, a) => (!m || a.distance > m.distance ? a : m), null);
-  const fastest = inRange.filter((a) => a.distance > 500).reduce<Activity | null>((m, a) => (!m || a.averageSpeed > m.averageSpeed ? a : m), null);
-  const highest = inRange.reduce<Activity | null>((m, a) => (a.maxEle != null && (!m || (m.maxEle ?? -Infinity) < a.maxEle) ? a : m), null);
-  const busiestHour = hours.indexOf(Math.max(...hours));
-  const busiestDay = weekdays.indexOf(Math.max(...weekdays));
-  const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
   if (!all.length)
     return (
       <Screen title="Analytics" back={back}>
-      {top}
+        {top}
         <Empty icon="insights" title="Nothing to show yet" body="Record or import an activity and your charts start here." />
       </Screen>
     );
 
-  const kpis: Array<{ key: Metric; label: string; icon: 'straighten' | 'schedule' | 'terrain' | 'tag' }> = [
-    { key: 'distance', label: 'Distance', icon: 'straighten' },
-    { key: 'time', label: 'Moving time', icon: 'schedule' },
-    { key: 'count', label: 'Activities', icon: 'tag' },
-    { key: 'gain', label: 'Climbing', icon: 'terrain' },
-  ];
+  const total = sum(now, metric);
+  const ch = change(sum(before, metric), total);
+  const meta = METRICS.find((m) => m.key === metric)!;
+  const activeDays = new Set(now.map((a) => dayKey(a.startedAt, offset))).size;
+  const shares = sportShares(now);
+  const parts = timeOfDaySplit(now, offset);
+  const weekdays = weekdayDistance(now, offset);
+  const bands = distanceHistogram(now, BAND_EDGES);
+  const rec = recordsOf(now);
+  const speedTrend = [...now].filter((a) => a.distance > 500).sort((a, b) => a.startedAt - b.startedAt).slice(-30);
+  const busiestDay = weekdays.indexOf(Math.max(...weekdays));
+  const busiestPart = parts.indexOf(Math.max(...parts));
+  const daily = dailyTotals(acts, offset);
+  const heat = lastDays(today, 7 * 20);
+  const cumNow = nDays <= 400 ? cumulativeDistance(acts, range, offset) : [];
+  const cumBefore = nDays <= 400 ? cumulativeDistance(acts, prev, offset) : [];
+  const cumNowShown = range.to === today ? cumNow.slice(0, daysBetween(range.from, today) + 1) : cumNow;
+  const distTime = sum(now, 'time');
+  const periodWords = 'preset' in choice ? choiceLabel(choice).toLowerCase() : choiceLabel(choice);
 
   return (
     <Screen title="Analytics" subtitle="From activities saved on this phone" back={back}>
       {top}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <Chip label={sport === 'all' && range === '12w' ? 'Filter' : 'Filter (on)'} icon="filter-list" selected={sport !== 'all' || range !== '12w'} onPress={() => setFilterOpen(true)} />
+        <Chip label={filtered ? 'Filter (on)' : 'Filter'} icon="filter-list" selected={filtered} onPress={() => setFilterOpen(true)} />
         <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>
-          {`${RANGE_LABEL[range]} • ${sport === 'all' ? 'All sports' : SPORT_INFO[sport].label}`}
+          {`${choiceLabel(choice)} • ${sport === 'all' ? 'All sports' : SPORT_INFO[sport].label}`}
         </T>
       </View>
-      <Sheet open={filterOpen} onClose={() => setFilterOpen(false)} title="Filter">
-        <SheetRow title="Period">
-          {(Object.keys(RANGE_LABEL) as Range[]).map((k) => (
-            <Chip key={k} label={RANGE_LABEL[k]} selected={range === k} onPress={() => setRange(k)} />
-          ))}
-        </SheetRow>
-        <SheetRow title="Sport">
-          <Chip label="All sports" selected={sport === 'all'} onPress={() => setSport('all')} />
-          {SPORT_ORDER.filter((s) => all.some((a) => a.sport === s)).map((s) => (
-            <Chip key={s} label={SPORT_INFO[s].label} icon={SPORT_INFO[s].icon} selected={sport === s} onPress={() => setSport(s)} />
-          ))}
-        </SheetRow>
-      </Sheet>
+      <RangeFilter
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        choice={choice}
+        onChoice={setChoice}
+        sport={sport}
+        onSport={setSport}
+        sports={SPORT_ORDER.filter((s) => all.some((a) => a.sport === s))}
+        today={today}
+        first={first}
+      />
+
+      <View style={[st.hero, { borderRadius: radii.xl }]}>
+        <GradientBackdrop color={c.primary} radius={radii.xl} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name={meta.icon} size={18} color={c.onPrimary} />
+          <T v="labelLg" style={{ color: c.onPrimary }}>{`${meta.label}, ${periodWords}`}</T>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.md }}>
+          <T v="displayLg" style={{ color: c.onPrimary, flexShrink: 1 }} numberOfLines={1}>
+            {fmt(metric)(total)}
+          </T>
+          <Sparkline values={buckets.map((b) => pick(b, metric))} color={c.onPrimary} width={96} height={34} />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+          <View style={[st.pill, { backgroundColor: c.surfaceContainerLowest }]}>
+            <T v="labelMd" style={{ color: ch == null ? c.onSurfaceVariant : ch >= 0 ? c.primary : c.error }}>
+              {ch == null ? 'New' : `${ch >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(ch * 100))}%`}
+            </T>
+          </View>
+          <T v="bodySm" style={{ color: c.onPrimary, flex: 1 }} numberOfLines={2}>
+            {ch == null ? `Nothing between ${prevLabel} to compare with` : `against ${fmt(metric)(sum(before, metric))} from ${prevLabel}`}
+          </T>
+        </View>
+      </View>
 
       <View style={st.grid}>
-        {kpis.map((k) => {
-          const now = sum(inRange, k.key);
-          const ch = change(sum(inPrev, k.key), now);
+        {METRICS.map((k) => {
+          const v = sum(now, k.key);
+          const kc = change(sum(before, k.key), v);
           const on = metric === k.key;
           return (
             <Pressable
               key={k.key}
               onPress={() => setMetric(k.key)}
               accessibilityRole="button"
-              accessibilityLabel={`Show ${k.label} in the chart`}
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`Show ${k.label} in the charts`}
               style={[st.tile, { backgroundColor: on ? c.primaryContainer : c.surfaceContainerLow, borderColor: on ? c.primary : c.outlineVariant }]}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Icon name={k.icon} size={16} color={on ? c.onPrimaryContainer : c.onSurfaceVariant} />
-                <T v="labelMd" style={{ color: on ? c.onPrimaryContainer : c.onSurfaceVariant }}>
+                <T v="labelMd" style={{ color: on ? c.onPrimaryContainer : c.onSurfaceVariant, flex: 1 }} numberOfLines={1}>
                   {k.label}
                 </T>
               </View>
-              <T v="headlineSm" style={{ color: on ? c.onPrimaryContainer : c.onSurface }}>
-                {fmt(k.key)(now)}
-              </T>
-              <T v="labelSm" style={{ color: ch == null ? c.onSurfaceVariant : ch >= 0 ? c.primary : c.error }}>
-                {ch == null ? 'Nothing in the period before' : `${ch >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(ch * 100))}% vs the period before`}
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+                <T v="headlineSm" style={{ color: on ? c.onPrimaryContainer : c.onSurface, flexShrink: 1 }} numberOfLines={1}>
+                  {fmt(k.key)(v)}
+                </T>
+                <Sparkline values={buckets.map((b) => pick(b, k.key))} color={on ? c.onPrimaryContainer : c.primary} width={52} height={22} />
+              </View>
+              <T v="labelSm" style={{ color: kc == null ? c.onSurfaceVariant : kc >= 0 ? c.primary : c.error }}>
+                {kc == null ? 'Nothing before to compare' : `${kc >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(kc * 100))}% vs before`}
               </T>
             </Pressable>
           );
@@ -160,15 +196,36 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
       </View>
 
       <Card style={{ gap: spacing.sm }}>
-        <T v="titleMd">{`${kpis.find((k) => k.key === metric)!.label} per ${range === '12m' ? 'month' : 'week'}`}</T>
-        <BarChart values={buckets.map(bucketValue)} labels={buckets.map((b) => bucketLabel(b.start))} format={fmt(metric)} labelEvery={range === '4w' ? 1 : 3} />
+        <T v="titleMd">{`${meta.label} per ${UNIT_WORD[unit]}`}</T>
+        <BarChart
+          values={buckets.map((b) => pick(b, metric))}
+          labels={buckets.map((b) => bucketLabel(b.start, unit))}
+          format={fmt(metric)}
+          labelEvery={Math.max(1, Math.ceil(buckets.length / 6))}
+          average
+        />
       </Card>
 
+      {cumNow.length > 1 ? (
+        <Card style={{ gap: spacing.sm }}>
+          <T v="titleMd">Distance building up, against the period before</T>
+          <CompareChart
+            now={cumNowShown}
+            before={cumBefore}
+            labels={cumNow.map((_, i) => `Day ${i + 1} of ${cumNow.length}`)}
+            format={(v) => f.distance(v)}
+            nowLabel="This period"
+            beforeLabel="Before"
+          />
+        </Card>
+      ) : null}
+
+      <SectionTitle>Consistency</SectionTitle>
       <View style={st.grid}>
-        <Mini label="Active days" value={`${activeDays} of ${days}`} />
-        <Mini label="Per activity" value={inRange.length ? f.distance(sum(inRange, 'distance') / inRange.length) : '–'} />
-        <Mini label="Average speed" value={sum(inRange, 'time') > 0 ? f.speed(sum(inRange, 'distance') / (sum(inRange, 'time') / 1000)) : '–'} />
-        <Mini label="Time per activity" value={inRange.length ? clockLabel(sum(inRange, 'time') / inRange.length) : '–'} />
+        <Mini icon="event-available" label="Active days" value={`${activeDays} of ${nDays}`} />
+        <Mini icon="straighten" label="Per activity" value={now.length ? f.distance(sum(now, 'distance') / now.length) : '–'} />
+        <Mini icon="speed" label="Average speed" value={distTime > 0 ? f.speed(sum(now, 'distance') / (distTime / 1000)) : '–'} />
+        <Mini icon="timer" label="Time per activity" value={now.length ? clockLabel(distTime / now.length) : '–'} />
       </View>
 
       {shares.length ? (
@@ -183,52 +240,74 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
           <T v="titleMd">Average speed, activity by activity</T>
           <LineChart
             values={speedTrend.map((a) => a.averageSpeed)}
-            labels={speedTrend.map((a) => `${a.name}, ${new Date(a.startedAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}`)}
+            labels={speedTrend.map((a) => `${a.name}, ${shortDay(dayKey(a.startedAt, offset))}`)}
             format={(v) => f.speed(v)}
           />
         </Card>
       ) : null}
 
-      {inRange.length ? (
+      {now.length ? (
         <>
           <Card style={{ gap: spacing.sm }}>
-            <T v="titleMd">When you start</T>
-            <T v="bodySm" tone="muted">{`Most often around ${new Date(2000, 0, 1, busiestHour).toLocaleTimeString([], { hour: 'numeric' })}.`}</T>
-            <BarChart values={hours} labels={hours.map((_, h) => (h % 6 === 0 ? new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' }) : ''))} format={(v) => `${v} ${v === 1 ? 'activity' : 'activities'}`} height={100} />
+            <T v="titleMd">When you go out</T>
+            <T v="bodySm" tone="muted">{`Mostly in the ${PARTS_OF_DAY[busiestPart]!.split(',')[0]!.toLowerCase()}.`}</T>
+            <HBars
+              rows={parts.map((n, i) => ({ key: String(i), label: PARTS_OF_DAY[i]!, value: n, text: `${n} ${n === 1 ? 'activity' : 'activities'}` }))}
+            />
           </Card>
           <Card style={{ gap: spacing.sm }}>
             <T v="titleMd">Distance by weekday</T>
             <T v="bodySm" tone="muted">{`${WEEKDAYS[busiestDay]} is your biggest day.`}</T>
-            <BarChart values={weekdays} labels={['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']} format={(v) => f.distance(v)} height={100} />
+            <BarChart values={weekdays} labels={['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']} format={(v) => f.distance(v)} height={110} average />
+          </Card>
+          <Card style={{ gap: spacing.sm }}>
+            <T v="titleMd">How far you usually go</T>
+            <HBars
+              color={c.tertiary}
+              rows={bands.map((n, i) => ({
+                key: String(i),
+                label: i === 0 ? `Under ${f.distance(BAND_EDGES[0]!)}` : i === BAND_EDGES.length ? `${f.distance(BAND_EDGES[i - 1]!)} or more` : `${f.distance(BAND_EDGES[i - 1]!)} to ${f.distance(BAND_EDGES[i]!)}`,
+                value: n,
+                text: `${n} ${n === 1 ? 'activity' : 'activities'}`,
+              }))}
+            />
           </Card>
         </>
-      ) : null}
+      ) : (
+        <Card>
+          <T tone="muted">{`No activities in ${periodWords}. Try a longer period in Filter.`}</T>
+        </Card>
+      )}
 
       <Card style={{ gap: spacing.sm }}>
         <T v="titleMd">Last 20 weeks</T>
         <Heatmap
-          days={cal}
-          values={cal.map((d) => daily.get(d)?.distance ?? 0)}
+          days={heat}
+          values={heat.map((d) => daily.get(d)?.distance ?? 0)}
           format={(d, v) => `${new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}: ${v ? f.distance(v) : 'no activity'}`}
         />
       </Card>
 
-      <SectionTitle>Highlights in this period</SectionTitle>
-      {longest ? <ListRow icon="straighten" title={`Longest: ${f.distance(longest.distance)}`} subtitle={longest.name} onPress={() => router.push(`/activity/${longest.id}`)} /> : null}
-      {fastest ? <ListRow icon="speed" title={`Fastest average: ${f.speed(fastest.averageSpeed)}`} subtitle={fastest.name} onPress={() => router.push(`/activity/${fastest.id}`)} /> : null}
-      {highest && highest.maxEle != null ? <ListRow icon="landscape" title={`Highest point: ${f.elevation(highest.maxEle)}`} subtitle={highest.name} onPress={() => router.push(`/activity/${highest.id}`)} /> : null}
-      <ListRow icon="emoji-events" title="Personal records and totals" subtitle="All-time bests and monthly totals" onPress={() => router.push('/stats')} />
+      <SectionTitle>Bests in this period</SectionTitle>
+      {rec.longest ? <ListRow icon="straighten" title={`Longest: ${f.distance(rec.longest.distance)}`} subtitle={rec.longest.name} onPress={() => router.push(`/activity/${rec.longest!.id}`)} /> : null}
+      {rec.fastest ? <ListRow icon="speed" title={`Fastest average: ${f.speed(rec.fastest.averageSpeed)}`} subtitle={rec.fastest.name} onPress={() => router.push(`/activity/${rec.fastest!.id}`)} /> : null}
+      {rec.mostClimb ? <ListRow icon="terrain" title={`Most climbing: ${f.elevation(rec.mostClimb.gain)}`} subtitle={rec.mostClimb.name} onPress={() => router.push(`/activity/${rec.mostClimb!.id}`)} /> : null}
+      {rec.longestTime ? <ListRow icon="timer" title={`Longest time moving: ${f.duration(rec.longestTime.movingTime)}`} subtitle={rec.longestTime.name} onPress={() => router.push(`/activity/${rec.longestTime!.id}`)} /> : null}
+      <ListRow icon="emoji-events" title="Statistics and all-time records" subtitle="Totals for any dates you pick" onPress={() => router.push('/stats')} />
     </Screen>
   );
 }
 
-function Mini({ label, value }: { label: string; value: string }) {
+function Mini({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   const { colors: c } = useApp();
   return (
     <View style={[st.tile, { backgroundColor: c.surfaceContainerLow, borderColor: c.outlineVariant }]}>
-      <T v="labelMd" tone="muted">
-        {label}
-      </T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Icon name={icon} size={16} color={c.onSurfaceVariant} />
+        <T v="labelMd" tone="muted">
+          {label}
+        </T>
+      </View>
       <T v="titleLg">{value}</T>
     </View>
   );
@@ -237,4 +316,6 @@ function Mini({ label, value }: { label: string; value: string }) {
 const st = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   tile: { width: '48.5%', flexGrow: 1, gap: 4, padding: spacing.md, borderRadius: radii.lg, borderWidth: 1 },
+  hero: { padding: spacing.lg, gap: spacing.sm, overflow: 'hidden' },
+  pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
 });
