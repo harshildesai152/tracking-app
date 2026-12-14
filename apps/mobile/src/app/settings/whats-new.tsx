@@ -5,6 +5,16 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Rounds of a loop, tidier stats and one Filter button',
+    items: [
+      'Walk the same loop again and again, and the activity shows how many rounds you did and about how long each one was',
+      'The replay map shows which round you are on as it plays',
+      'All stats on an activity are grouped into distance and time, pace, height and more, with short notes where they help',
+      'When uphill shows 0 m, a note explains that small height changes are within GPS error',
+      'Route history and Saved: sport, type and order now sit inside one Filter and sort button',
+    ],
+  },
+  {
     title: 'A cleaner top of Analytics',
     items: [
       'The headline card now fills its space, and its text fits on small phones',

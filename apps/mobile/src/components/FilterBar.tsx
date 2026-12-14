@@ -17,7 +17,7 @@ const WHENS: Array<{ key: WhenBand; label: string }> = [
 ];
 
 /**
- * A filter button with the shown count, and a sheet to pick sport, kind, length, date and order.
+ * One button with the shown count that opens a sheet to pick sport, kind, length, date and order.
  * `kinds` adds an extra row, such as where a route came from.
  */
 export function FilterBar({
@@ -53,10 +53,9 @@ export function FilterBar({
   return (
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <Chip label={n ? `Filters (${n})` : 'Filter'} icon="filter-list" selected={n > 0} onPress={() => setOpen(true)} />
-        <Chip label={SORT_LABEL[value.sort]} icon="sort" onPress={() => setOpen(true)} />
-        <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }}>
-          {shown === total ? `${total}` : `${shown} of ${total}`}
+        <Chip label={n ? `Filter and sort (${n})` : 'Filter and sort'} icon="filter-list" selected={n > 0} onPress={() => setOpen(true)} />
+        <T v="bodySm" tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+          {`${shown === total ? total : `${shown} of ${total}`}${value.sort !== DEFAULT_FILTER.sort ? ` • ${SORT_LABEL[value.sort]}` : ''}`}
         </T>
       </View>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>

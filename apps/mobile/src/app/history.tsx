@@ -8,7 +8,7 @@ import { FilterBar } from '../components/FilterBar';
 import { ReplayBar, useReplay, type ReplayPart } from '../components/ReplayBar';
 import { Screen } from '../components/Screen';
 import { type MapLine, TrailMap, type TrailMapHandle } from '../components/TrailMap';
-import { Button, Chip, Empty, Icon, Segmented, T, ToggleRow } from '../components/ui';
+import { Button, Empty, Icon, Segmented, T, ToggleRow } from '../components/ui';
 import { relativeDay, useFormat } from '../lib/format';
 import { routeFromLine, thinLine } from '../lib/importLine';
 import { activityColor } from '../lib/routeColor';
@@ -247,12 +247,6 @@ export default function HistoryScreen() {
             onChange={(k) => setSetting('historyColorMode', k)}
           />
         )}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-          <Chip label="All" selected={filter.kind === 'all'} onPress={() => setFilter({ ...filter, kind: 'all' })} />
-          <Chip label="Car" icon="directions-car" selected={filter.kind === 'car'} onPress={() => setFilter({ ...filter, kind: 'car' })} />
-          <Chip label="Two-wheeler" icon="two-wheeler" selected={filter.kind === 'two-wheeler'} onPress={() => setFilter({ ...filter, kind: 'two-wheeler' })} />
-          <Chip label="On foot and bike" icon="hiking" selected={filter.kind === 'outdoor'} onPress={() => setFilter({ ...filter, kind: 'outdoor' })} />
-        </ScrollView>
         {activities?.length ? (
           <FilterBar
             value={filter}

@@ -1,9 +1,9 @@
-import { effortScore, ELEVATION_RULES, haversine, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type TrackPoint } from '@tracking/core';
+import { countRounds, effortScore, ELEVATION_RULES, haversine, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { CollectionPicker } from '../../components/CollectionPicker';
 import { PhotoViewer } from '../../components/PhotoViewer';
@@ -80,6 +80,11 @@ export default function ActivityDetail() {
 
   const all = useMemo(() => segments.flat(), [segments]);
   const an = useActivityAnalysis(a, segments, f.units);
+  // Laps of the same loop, shown once there are at least two.
+  const rounds = useMemo(() => {
+    const r = an ? countRounds(an.series) : null;
+    return r && r.count >= 2 ? r : null;
+  }, [an]);
   const stopPlaces = useStopPlaces(stops);
   // Distance along the track where each stop was reached, from the nearest recorded time.
   const stopDistance = useMemo(() => {
@@ -307,6 +312,12 @@ export default function ActivityDetail() {
               <Icon name={info.icon} size={16} color={c.onSurface} />
               <T v="labelMd">{info.label}</T>
             </View>
+            {rounds ? (
+              <View style={[st.chip, { backgroundColor: c.surfaceContainer }]}>
+                <Icon name="loop" size={16} color={c.primary} />
+                <T v="labelMd">{`${rounds.count} rounds`}</T>
+              </View>
+            ) : null}
             {placeLine ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
                 <Icon name="place" size={16} color={c.onSurfaceVariant} />
@@ -356,25 +367,47 @@ export default function ActivityDetail() {
               <PlaceRow letter="B" color={c.secondary} text={a.endPlace || 'Finish'} time={clock(end)} />
             </View>
           ) : null}
-          <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
+          <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLowest }]}>
             <T v="titleMd">All stats</T>
-            <StatLine label="Distance" value={f.distance(a.distance)} />
-            {a.matchedDistance != null ? <StatLine label="Distance on roads" value={f.distance(a.matchedDistance)} /> : null}
-            <StatLine label="Moving time" value={clockLabel(a.movingTime)} />
-            <StatLine label="Stopped time" value={clockLabel(stopped)} />
-            <StatLine label="Total time" value={clockLabel(a.elapsed)} />
-            <StatLine label={speedSport ? 'Average speed (moving)' : 'Average pace (moving)'} value={avg} />
-            <StatLine label={speedSport ? 'Average speed (with stops)' : 'Average pace (with stops)'} value={a.elapsed > 0 ? speedOrPace(a.distance / (a.elapsed / 1000)) : '–'} />
-            <StatLine label="Max speed" value={f.speed(a.maxSpeed)} />
-            <StatLine label="Uphill" value={f.elevation(a.gain)} />
-            <StatLine label="Downhill" value={f.elevation(a.loss)} />
-            <StatLine label="Highest point" value={a.maxEle != null ? f.elevation(a.maxEle) : '–'} />
-            <StatLine label="Lowest point" value={a.minEle != null ? f.elevation(a.minEle) : '–'} />
-            {stops.length ? <StatLine label="Stops" value={String(stops.length)} /> : null}
-            {!isVehicle(a.sport) ? <StatLine label="Effort points" value={String(Math.round(effortScore(a)))} /> : null}
-            <T v="bodySm" tone="muted">
-              {`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}, so waiting at lights or resting is stopped time.${!isVehicle(a.sport) ? ' Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike); they feed the fitness trend in Analytics.' : ''}${a.elevationSource === 'gps' ? " Heights come from GPS and can be several metres off; correct them with map data for heights that match maps." : ''}`}
-            </T>
+            <StatGroup title="Distance and time" note={`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}, so waiting or resting is stopped time.`}>
+              <StatLine label="Distance" value={f.distance(a.distance)} />
+              {a.matchedDistance != null ? <StatLine label="Distance on roads" value={f.distance(a.matchedDistance)} /> : null}
+              {rounds ? <StatLine label="Rounds of the loop" value={String(rounds.count)} hint={`About ${f.distance(rounds.roundLength)} each`} /> : null}
+              <StatLine label="Moving time" value={clockLabel(a.movingTime)} />
+              <StatLine label="Stopped time" value={clockLabel(stopped)} />
+              <StatLine label="Total time" value={clockLabel(a.elapsed)} />
+            </StatGroup>
+            <StatGroup title={speedSport ? 'Speed' : 'Pace and speed'}>
+              <StatLine label={speedSport ? 'Average speed' : 'Average pace'} hint="While moving" value={avg} />
+              <StatLine
+                label={speedSport ? 'Average speed' : 'Average pace'}
+                hint="Including stops"
+                value={a.elapsed > 0 ? speedOrPace(a.distance / (a.elapsed / 1000)) : '–'}
+              />
+              <StatLine label="Max speed" value={f.speed(a.maxSpeed)} />
+            </StatGroup>
+            <StatGroup
+              title="Height"
+              note={
+                a.gain === 0 && a.maxEle != null && a.minEle != null && a.maxEle - a.minEle > 0
+                  ? `Height changed by only ${f.elevation(a.maxEle - a.minEle)}. Changes under ${ELEVATION_RULES[a.elevationSource].threshold} m are within ${a.elevationSource === 'gps' ? 'GPS' : 'measuring'} error, so they add no uphill.`
+                  : undefined
+              }
+            >
+              <StatLine label="Uphill" value={f.elevation(a.gain)} />
+              <StatLine label="Downhill" value={f.elevation(a.loss)} />
+              <StatLine label="Highest point" value={a.maxEle != null ? f.elevation(a.maxEle) : '–'} />
+              <StatLine label="Lowest point" value={a.minEle != null ? f.elevation(a.minEle) : '–'} />
+            </StatGroup>
+            {stops.length || !isVehicle(a.sport) ? (
+              <StatGroup
+                title="More"
+                note={!isVehicle(a.sport) ? 'Effort points are kilometres plus 1 for every 100 m of climbing, a quarter per kilometre on a bike. They feed the fitness trend in Analytics.' : undefined}
+              >
+                {stops.length ? <StatLine label="Stops" value={String(stops.length)} /> : null}
+                {!isVehicle(a.sport) ? <StatLine label="Effort points" value={String(Math.round(effortScore(a)))} /> : null}
+              </StatGroup>
+            ) : null}
           </View>
           {canMatch && (matched || settings.allowOnlineServices) && segments.flat().length > 1 ? (
             <Card>
@@ -733,13 +766,35 @@ export default function ActivityDetail() {
   );
 }
 
-function StatLine({ label, value }: { label: string; value: string }) {
+function StatLine({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const { colors: c } = useApp();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }}>
-      <T v="bodyMd" tone="muted" style={{ flex: 1 }}>
-        {label}
-      </T>
+    <View style={[st.line, { borderTopColor: c.outlineVariant }]}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T v="bodyMd">{label}</T>
+        {hint ? (
+          <T v="bodySm" tone="muted">
+            {hint}
+          </T>
+        ) : null}
+      </View>
       <T v="titleMd">{value}</T>
+    </View>
+  );
+}
+
+function StatGroup({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <View style={st.group}>
+      <T v="labelMd" tone="muted">
+        {title}
+      </T>
+      <View>{children}</View>
+      {note ? (
+        <T v="bodySm" tone="muted">
+          {note}
+        </T>
+      ) : null}
     </View>
   );
 }
@@ -786,6 +841,8 @@ const st = StyleSheet.create({
   section: { gap: spacing.md },
   effortRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 4 },
   table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },
+  group: { gap: spacing.xs, paddingTop: spacing.sm },
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth },
   tr: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   colKm: { width: 40 },
   colPace: { width: 78 },

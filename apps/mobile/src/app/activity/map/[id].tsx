@@ -1,4 +1,4 @@
-import { STATS_VERSION, type LatLng, type TrackPoint } from '@tracking/core';
+import { countRounds, roundAt, STATS_VERSION, type LatLng, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityStop } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -54,6 +54,11 @@ export default function ActivityMap() {
 
   const an = useActivityAnalysis(a, segments, f.units);
   const all = useMemo(() => segments.flat(), [segments]);
+  // Laps of the same loop, shown once there are at least two.
+  const rounds = useMemo(() => {
+    const r = an ? countRounds(an.series) : null;
+    return r && r.count >= 2 ? r : null;
+  }, [an]);
   useEffect(() => {
     if (all.length) setTimeout(() => map.current?.fitTo(all, 60), 350);
   }, [all]);
@@ -133,8 +138,9 @@ export default function ActivityMap() {
                 : f.pace(a.averageSpeed),
           },
         ];
+  const round = rounds && cursor != null ? roundAt(rounds, cursor) : null;
   const footer = s
-    ? [s.ele !== undefined ? `Height ${f.elevation(s.ele)}` : '', s.time ? new Date(s.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''].filter(Boolean).join(' • ')
+    ? [round ? `Round ${round} of ${rounds!.count}` : '', s.ele !== undefined ? `Height ${f.elevation(s.ele)}` : '', s.time ? new Date(s.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''].filter(Boolean).join(' • ')
     : 'Drag along the chart to move the marker.';
 
   return (
@@ -177,7 +183,7 @@ export default function ActivityMap() {
             {a.name}
           </T>
           <T v="bodySm" tone="muted" numberOfLines={1}>
-            {`${SPORT_INFO[a.sport].label} • ${f.distance(a.distance)} • ${clockLabel(a.movingTime)}`}
+            {`${SPORT_INFO[a.sport].label} • ${f.distance(a.distance)} • ${clockLabel(a.movingTime)}${rounds ? ` • ${rounds.count} rounds` : ''}`}
           </T>
         </View>
         <IconButton icon="fit-screen" label="Show the whole track" filled onPress={() => map.current?.fitTo(all, 60)} />
