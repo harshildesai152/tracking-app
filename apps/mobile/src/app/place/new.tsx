@@ -4,8 +4,10 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Image, View } from 'react-native';
+import { ActionMenu, MenuSheet } from '../../components/ActionMenu';
 import { CollectionPicker } from '../../components/CollectionPicker';
 import { Screen } from '../../components/Screen';
+import { Sheet } from '../../components/Sheet';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Field, T } from '../../components/ui';
 import { currentPosition } from '../../lib/location';
@@ -27,6 +29,7 @@ export default function PlaceEditor() {
   const [notes, setNotes] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -69,9 +72,46 @@ export default function PlaceEditor() {
     }
   };
 
+  const askDelete = () =>
+    place &&
+    Alert.alert(`Delete ${place.name}?`, 'It is removed from this phone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          if (place.photoPath) await deletePhotoFile(place.photoPath);
+          await repos.places.delete(place.id);
+          dataChanged();
+          router.back();
+        },
+      },
+    ]);
+
   return (
     <Screen
       title={place ? place.name : 'Save a place'}
+      right={
+        place ? (
+          <ActionMenu
+            title={place.name}
+            label="Place options"
+            actions={[
+              {
+                key: 'plan',
+                label: 'Plan a route here',
+                icon: 'route',
+                onPress: () => {
+                  planner.setEndpoint('end', place, place.name);
+                  router.push('/plan');
+                },
+              },
+              { key: 'collection', label: 'Add to a collection', icon: 'folder-open', onPress: () => setPicking(true) },
+              { key: 'delete', label: 'Delete place', icon: 'delete-outline', danger: true, onPress: () => void askDelete() },
+            ]}
+          />
+        ) : undefined
+      }
       footer={<Button label={place ? 'Save changes' : 'Save place'} onPress={save} disabled={!at || !name.trim()} />}
     >
       <View style={{ height: 220, borderRadius: radii.lg, overflow: 'hidden' }}>
@@ -86,46 +126,21 @@ export default function PlaceEditor() {
       </View>
       <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="What makes it worth a visit?" />
       {photo ? <Image source={{ uri: photo }} style={{ width: '100%', height: 200, borderRadius: radii.md }} /> : null}
-      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <Button label="Take photo" icon="photo-camera" kind="outline" style={{ flex: 1 }} onPress={() => addPhoto('camera')} />
-        <Button label="From gallery" icon="add-a-photo" kind="outline" style={{ flex: 1 }} onPress={() => addPhoto('library')} />
-      </View>
+      <Button label={photo ? 'Change photo' : 'Add a photo'} icon="add-a-photo" kind="outline" onPress={() => setPhotoMenu(true)} />
       {place ? (
-        <>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            <Chip
-              label="Plan a route here"
-              icon="route"
-              onPress={() => {
-                planner.setEndpoint('end', place, place.name);
-                router.push('/plan');
-              }}
-            />
-            <Chip label="Add to collection" icon="folder-open" onPress={() => setPicking((p) => !p)} />
-          </View>
-          {picking ? <CollectionPicker type="place" itemId={place.id} onDone={() => setPicking(false)} /> : null}
-          <Button
-            label="Delete place"
-            kind="ghost"
-            icon="delete-outline"
-            onPress={() =>
-              Alert.alert(`Delete ${place.name}?`, 'It is removed from this phone.', [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete',
-                  style: 'destructive',
-                  onPress: async () => {
-                    if (place.photoPath) await deletePhotoFile(place.photoPath);
-                    await repos.places.delete(place.id);
-                    dataChanged();
-                    router.back();
-                  },
-                },
-              ])
-            }
-          />
-        </>
+        <Sheet open={picking} onClose={() => setPicking(false)} title="Add to a collection">
+          <CollectionPicker type="place" itemId={place.id} onDone={() => setPicking(false)} />
+        </Sheet>
       ) : null}
+      <MenuSheet
+        open={photoMenu}
+        onClose={() => setPhotoMenu(false)}
+        title={photo ? 'Change the photo' : 'Add a photo'}
+        actions={[
+          { key: 'camera', label: 'Take a photo', icon: 'photo-camera', onPress: () => void addPhoto('camera') },
+          { key: 'library', label: 'Choose from the gallery', icon: 'photo-library', onPress: () => void addPhoto('library') },
+        ]}
+      />
     </Screen>
   );
 }

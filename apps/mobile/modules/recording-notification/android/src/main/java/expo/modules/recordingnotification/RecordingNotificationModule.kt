@@ -143,6 +143,13 @@ class RecordingNotificationModule : Module() {
       runCatching { context.startActivity(intent) }.isSuccess
     }
 
+    // Steps from the phone's step counter sensor during a recording (added in 0.2.25).
+    Function("stepSensorStatus") { StepCounter.status(context) }
+    Function("startSteps") { StepCounter.start(context) }
+    Function("setStepsPaused") { p: Boolean -> StepCounter.setPaused(p); Unit }
+    Function("stepCount") { StepCounter.count() }
+    Function("stopSteps") { StepCounter.stop() }
+
     Function("show") { options: ShowOptions ->
       last = options
       post(options, withActions = true)

@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Steps, calories and calmer pages',
+    items: [
+      "Walks, hikes, treks and runs count your steps with the phone's own step sensor, and show them live and on the activity",
+      'Calories burned are worked out from your speed, climbing and weight. Add your weight in Settings, Body, steps and calories, for your own number',
+      'Pages show only the buttons you use most. Everything else is in the menu at the top right, or in the ⋯ button while recording',
+      'Route, plan, saved, history, timeline, daily plan, stops, places, gear, collections and profile pages are tidier',
+    ],
+  },
+  {
     title: 'Rounds of a loop, tidier stats and one Filter button',
     items: [
       'Walk the same loop again and again, and the activity shows how many rounds you did and about how long each one was',

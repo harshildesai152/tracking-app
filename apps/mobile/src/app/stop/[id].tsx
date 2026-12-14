@@ -3,11 +3,12 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActionMenu, MenuSheet } from '../../components/ActionMenu';
 import { PhotoViewer } from '../../components/PhotoViewer';
 import { Screen } from '../../components/Screen';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap } from '../../components/TrailMap';
-import { Button, Card, Empty, Field, Icon, Notice, T } from '../../components/ui';
+import { Button, Card, Chip, Empty, Field, Icon, Notice, T } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
 import { stopTitle, useStopPlaces } from '../../lib/places';
@@ -29,6 +30,7 @@ export default function StopScreen() {
   const [note, setNote] = useState('');
   const [viewing, setViewing] = useState<number | null>(null);
   const [adding, setAdding] = useState<'camera' | 'library' | null>(null);
+  const [photoMenu, setPhotoMenu] = useState(false);
   const saved = useRef({ name: '', note: '' });
   const latest = useRef({ name: '', note: '' });
   latest.current = { name, note };
@@ -146,6 +148,7 @@ export default function StopScreen() {
     <Screen
       title={isNew ? 'Stop added' : title}
       subtitle={activity?.name}
+      right={<ActionMenu title="Stop" label="Stop options" actions={[{ key: 'delete', label: 'Delete stop', icon: 'delete-outline', danger: true, onPress: remove }]} />}
       footer={
         <Button
           label={recording ? 'Back to recording' : 'Done'}
@@ -184,6 +187,7 @@ export default function StopScreen() {
           <T v="titleMd" style={{ flex: 1 }}>
             {photos.length ? `Photos (${photos.length})` : 'Photos'}
           </T>
+          <Chip label={adding ? 'Adding…' : 'Add'} icon="add-a-photo" onPress={() => setPhotoMenu(true)} />
         </View>
         {photos.length ? (
           <ScrollView horizontal contentContainerStyle={{ gap: spacing.sm }}>
@@ -196,15 +200,19 @@ export default function StopScreen() {
         ) : (
           <T tone="muted">No photos at this stop yet.</T>
         )}
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button label="Take photo" icon="photo-camera" style={{ flex: 1 }} onPress={() => add('camera')} loading={adding === 'camera'} />
-          <Button label="Gallery" icon="photo-library" kind="tonal" style={{ flex: 1 }} onPress={() => add('library')} loading={adding === 'library'} />
-        </View>
       </Card>
+      <MenuSheet
+        open={photoMenu}
+        onClose={() => setPhotoMenu(false)}
+        title="Add a photo"
+        actions={[
+          { key: 'camera', label: 'Take a photo', icon: 'photo-camera', onPress: () => void add('camera') },
+          { key: 'library', label: 'Choose from the gallery', icon: 'photo-library', onPress: () => void add('library') },
+        ]}
+      />
 
       <Field label="Name" value={name} onChangeText={setName} placeholder={place || `Stop ${index + 1}`} />
       <Field label="Note" value={note} onChangeText={setNote} multiline placeholder="What is here?" />
-      <Button label="Delete stop" icon="delete-outline" kind="ghost" onPress={remove} />
 
       <PhotoViewer photos={photos} start={viewing} onClose={() => setViewing(null)} onDelete={removePhoto} />
     </Screen>

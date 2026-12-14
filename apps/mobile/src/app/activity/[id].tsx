@@ -1,17 +1,19 @@
-import { countRounds, effortScore, ELEVATION_RULES, haversine, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type TrackPoint } from '@tracking/core';
+import { cadence, caloriesBurned, countRounds, effortScore, ELEVATION_RULES, haversine, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { ActionMenu } from '../../components/ActionMenu';
 import { CollectionPicker } from '../../components/CollectionPicker';
+import { Sheet } from '../../components/Sheet';
 import { PhotoViewer } from '../../components/PhotoViewer';
 import { ProfileChart } from '../../components/ProfileChart';
 import { Screen } from '../../components/Screen';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Card, Chip, Empty, Field, Icon, IconButton, Notice, SectionTitle, Segmented, StatRow, T } from '../../components/ui';
+import { Button, Card, Chip, Empty, Field, Icon, IconButton, SectionTitle, Segmented, StatRow, T } from '../../components/ui';
 import { trackLines } from '../../lib/trackLines';
 import { ACTIVITY_VERB, axisDistance, clockLabel, EFFORT_NAMES, paceLabel, useActivityAnalysis } from '../../lib/activityAnalysis';
 import { useFormat } from '../../lib/format';
@@ -275,9 +277,58 @@ export default function ActivityDetail() {
   const placeLine = a.startPlace || a.endPlace ? (a.startPlace && a.endPlace && a.startPlace !== a.endPlace ? `${a.startPlace} to ${a.endPlace}` : a.startPlace || a.endPlace) : null;
   const openMap = (view: 'elevation' | 'pace') => router.push(`/activity/map/${a.id}?view=${view}`);
   const unitLen = f.units === 'imperial' ? 1609.344 : 1000;
+  const kcal = caloriesBurned(a, settings.weightKg);
+  const perMinute = cadence(a.steps, a.movingTime);
+
+  const shareFile = () =>
+    shareGpx({ name: a.name, time: a.startedAt, tracks: [{ name: a.name, type: a.sport, segments: shared.filter((s) => s.length > 1) }], routes: [], waypoints: gpxStops }, a.name).catch((e: Error) =>
+      Alert.alert('Export failed', e.message),
+    );
+  const saveAsRoute = async () => {
+    if (all.length < 2) return;
+    setBusy('route');
+    try {
+      const r = await routeFromLine(all, { name: a.name, sport: a.sport, source: 'recorded', lookUpElevation: false, speedFactor: FITNESS_SPEED_FACTOR[settings.fitnessLevel] });
+      const rid = await repos.routes.create(r);
+      dataChanged();
+      router.push(`/route/${rid}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const askDelete = () =>
+    Alert.alert(`Delete ${a.name}?`, 'The track, stats and photos are removed from this phone. This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          for (const p of photos) await deletePhotoFile(p.path);
+          await repos.activities.delete(a.id);
+          dataChanged();
+          router.back();
+        },
+      },
+    ]);
 
   return (
-    <Screen title={a.name} subtitle={`${info.label} • ${new Date(a.startedAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}`} scroll={false}>
+    <Screen
+      title={a.name}
+      subtitle={`${info.label} • ${new Date(a.startedAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}`}
+      scroll={false}
+      right={
+        <ActionMenu
+          title="Activity options"
+          actions={[
+            { key: 'gpx', label: 'Share GPX file', icon: 'ios-share', hint: settings.privacyZone ? 'Your privacy zone is left out' : undefined, onPress: shareFile },
+            { key: 'summary', label: 'Share a summary', icon: 'share', onPress: () => void Share.share({ message: summaryText }) },
+            { key: 'collection', label: 'Add to a collection', icon: 'folder-open', onPress: () => setPicking(true) },
+            { key: 'route', label: 'Save as a route', icon: 'route', loading: busy === 'route', disabled: all.length < 2, onPress: saveAsRoute },
+            { key: 'delete', label: 'Delete activity', icon: 'delete-outline', danger: true, onPress: askDelete },
+          ]}
+        />
+      }
+    >
       <ScrollView ref={scroll} contentContainerStyle={st.content} keyboardShouldPersistTaps="handled">
         <View style={{ height: 260, borderRadius: radii.lg, overflow: 'hidden', backgroundColor: c.surfaceContainer }}>
           <TrailMap
@@ -334,6 +385,8 @@ export default function ActivityDetail() {
           <BigStat label="Length" value={f.distance(a.distance)} />
           <BigStat label={speedSport ? 'Avg speed' : 'Pace'} value={avg} />
           <BigStat label="Elevation gain" value={f.elevation(a.gain)} />
+          {a.steps != null ? <BigStat label="Steps" value={a.steps.toLocaleString()} /> : null}
+          {kcal ? <BigStat label={kcal.defaultWeight ? 'Calories (about)' : 'Calories'} value={`${kcal.kcal.toLocaleString()} kcal`} /> : null}
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -343,10 +396,7 @@ export default function ActivityDetail() {
           </T>
         </View>
 
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button label="Navigate" icon="navigation" style={{ flex: 1 }} onPress={navigateAgain} loading={busy === 'nav'} disabled={all.length < 2} />
-          <Button label="Add photos" icon="add-a-photo" kind="tonal" style={{ flex: 1 }} onPress={askPhoto} />
-        </View>
+        <Button label="Navigate this track again" icon="navigation" onPress={navigateAgain} loading={busy === 'nav'} disabled={all.length < 2} />
 
         <Segmented<Section>
           options={[
@@ -386,6 +436,22 @@ export default function ActivityDetail() {
               />
               <StatLine label="Max speed" value={f.speed(a.maxSpeed)} />
             </StatGroup>
+            {a.steps != null || kcal ? (
+              <StatGroup
+                title="Steps and calories"
+                note={
+                  kcal
+                    ? kcal.defaultWeight
+                      ? `Calories are worked out for an average ${f.units === 'imperial' ? '154 lb' : '70 kg'} person from your speed and climbing. Add your weight in Settings, Your body, for your own number.`
+                      : 'Calories are worked out from your weight, speed and climbing while moving, so they are a close estimate.'
+                    : undefined
+                }
+              >
+                {a.steps != null ? <StatLine label="Steps" hint="From the phone's step sensor" value={a.steps.toLocaleString()} /> : null}
+                {perMinute ? <StatLine label="Steps per minute" value={String(perMinute)} /> : null}
+                {kcal ? <StatLine label="Calories" value={`${kcal.kcal.toLocaleString()} kcal`} /> : null}
+              </StatGroup>
+            ) : null}
             <StatGroup
               title="Height"
               note={
@@ -657,16 +723,7 @@ export default function ActivityDetail() {
           ) : null}
         </View>
 
-        <SectionTitle
-          right={
-            <View style={{ flexDirection: 'row', gap: spacing.xs }}>
-              <IconButton icon="photo-camera" label="Take a photo" size={36} onPress={() => addPhoto('camera')} />
-              <IconButton icon="add-a-photo" label="Add from gallery" size={36} onPress={() => addPhoto('library')} />
-            </View>
-          }
-        >
-          Photos
-        </SectionTitle>
+        <SectionTitle right={<Chip label="Add" icon="add-a-photo" onPress={askPhoto} />}>Photos</SectionTitle>
         {photos.length ? (
           <ScrollView horizontal contentContainerStyle={{ gap: spacing.sm }}>
             {photos.map((p, k) => (
@@ -705,62 +762,10 @@ export default function ActivityDetail() {
           </>
         ) : null}
 
-        <SectionTitle>Share and keep</SectionTitle>
-        {settings.privacyZone ? <Notice icon="privacy-tip">Your privacy zone is removed from shared GPX files.</Notice> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          <Chip
-            label="Share GPX"
-            icon="ios-share"
-            onPress={() =>
-              shareGpx({ name: a.name, time: a.startedAt, tracks: [{ name: a.name, type: a.sport, segments: shared.filter((s) => s.length > 1) }], routes: [], waypoints: gpxStops }, a.name).catch(
-                (e: Error) => Alert.alert('Export failed', e.message),
-              )
-            }
-          />
-          <Chip label="Share summary" icon="share" onPress={() => Share.share({ message: summaryText })} />
-          <Chip label="Add to collection" icon="folder-open" onPress={() => setPicking((p) => !p)} />
-          <Chip
-            label={busy === 'route' ? 'Saving…' : 'Save as route'}
-            icon="route"
-            onPress={async () => {
-              if (all.length < 2) return;
-              setBusy('route');
-              try {
-                const r = await routeFromLine(all, { name: a.name, sport: a.sport, source: 'recorded', lookUpElevation: false, speedFactor: FITNESS_SPEED_FACTOR[settings.fitnessLevel] });
-                const rid = await repos.routes.create(r);
-                dataChanged();
-                router.push(`/route/${rid}`);
-              } finally {
-                setBusy(null);
-              }
-            }}
-          />
-        </View>
-        {picking ? <CollectionPicker type="activity" itemId={a.id} onDone={() => setPicking(false)} /> : null}
-
-        <Card>
-          <Button
-            label="Delete activity"
-            kind="ghost"
-            icon="delete-outline"
-            onPress={() =>
-              Alert.alert(`Delete ${a.name}?`, 'The track, stats and photos are removed from this phone. This cannot be undone.', [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete',
-                  style: 'destructive',
-                  onPress: async () => {
-                    for (const p of photos) await deletePhotoFile(p.path);
-                    await repos.activities.delete(a.id);
-                    dataChanged();
-                    router.back();
-                  },
-                },
-              ])
-            }
-          />
-        </Card>
       </ScrollView>
+      <Sheet open={picking} onClose={() => setPicking(false)} title="Add to a collection">
+        <CollectionPicker type="activity" itemId={a.id} onDone={() => setPicking(false)} />
+      </Sheet>
       <PhotoViewer photos={viewing?.list ?? []} start={viewing ? viewing.start : null} onClose={() => setViewing(null)} />
     </Screen>
   );

@@ -1,8 +1,9 @@
 import { spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { Alert, StyleSheet, View } from 'react-native';
+import { ActionMenu } from '../../components/ActionMenu';
 import { Screen } from '../../components/Screen';
-import { Button, Card, Chip, IconButton, ListRow, Notice, SectionTitle, T, ToggleRow } from '../../components/ui';
+import { Button, Card, IconButton, ListRow, Notice, SectionTitle, T, ToggleRow } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { useApp } from '../../state/app';
 import { usePlanner } from '../../state/planner';
@@ -24,7 +25,29 @@ export default function WaypointsScreen() {
   return (
     <Screen
       title="Waypoints"
-      right={<Chip label="Reverse" icon="swap-vert" onPress={p.reverse} />}
+      right={
+        <ActionMenu
+          title="Waypoints"
+          label="Waypoint options"
+          actions={[
+            { key: 'reverse', label: 'Reverse the route', icon: 'swap-vert', disabled: wps.length < 2, onPress: p.reverse },
+            { key: 'undo', label: 'Undo', icon: 'undo', disabled: !p.canUndo, onPress: p.undo },
+            { key: 'water', label: 'Add water on the way', icon: 'water-drop', onPress: () => router.push('/pois') },
+            {
+              key: 'clear',
+              label: 'Delete all waypoints',
+              icon: 'delete-outline',
+              danger: true,
+              disabled: !wps.length,
+              onPress: () =>
+                Alert.alert('Delete all waypoints?', 'The route on the Plan tab is cleared. Saved routes are not changed.', [
+                  { text: 'Delete all', style: 'destructive', onPress: p.clear },
+                  { text: 'Cancel', style: 'cancel' },
+                ]),
+            },
+          ]}
+        />
+      }
       footer={<Button label={p.route ? `Done (${f.distance(p.route.distance)})` : 'Done'} onPress={() => router.back()} loading={p.loading} />}
     >
       <Card style={{ padding: 0 }}>
@@ -38,22 +61,6 @@ export default function WaypointsScreen() {
         <ListRow icon="add-location-alt" title="Add waypoint" subtitle="Search for a place to stop on the way" onPress={() => router.push('/search?target=via')} />
       </Card>
       <ToggleRow icon="loop" title="Round trip" subtitle="End where you started" value={p.loop} onChange={() => p.toggleLoop()} />
-      <View style={s.row}>
-        <Chip label="Add water on the way" icon="water-drop" onPress={() => router.push('/pois')} />
-        <Chip label="Undo" icon="undo" onPress={p.undo} />
-        <Chip
-          label="Delete all"
-          icon="delete-outline"
-          onPress={() =>
-            wps.length
-              ? Alert.alert('Delete all waypoints?', 'The route on the Plan tab is cleared. Saved routes are not changed.', [
-                  { text: 'Delete all', style: 'destructive', onPress: p.clear },
-                  { text: 'Cancel', style: 'cancel' },
-                ])
-              : undefined
-          }
-        />
-      </View>
       {p.roundTrip ? <Notice>This is a generated loop from the start point. Stops are not used until you switch back to A to B.</Notice> : null}
       <SectionTitle>Route stops ({wps.length})</SectionTitle>
       {wps.length === 0 ? <T tone="muted">No stops yet. Tap the map on the Plan tab to add some.</T> : null}

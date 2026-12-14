@@ -292,6 +292,10 @@ CREATE TABLE route_note (
 );
 CREATE INDEX idx_note_route ON route_note (route_id);
 `,
+  // Steps counted by the phone's step sensor while recording. Null when not counted.
+  `
+ALTER TABLE activity ADD COLUMN steps INTEGER;
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

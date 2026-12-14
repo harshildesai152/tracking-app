@@ -37,19 +37,25 @@ export default function SettingsScreen() {
 
       <SettingsGroup title="You">
         <LinkRow icon="person" title="Profile information" subtitle={`${settings.profileName || 'No name yet'} • ${SPORT_INFO[settings.defaultSport].label}`} href="/settings/profile" />
+        <LinkRow icon="directions-walk" title="Body, steps and calories" subtitle={settings.weightKg ? `${settings.units === 'imperial' ? `${Math.round(settings.weightKg / 0.45359237)} lb` : `${settings.weightKg} kg`} • steps ${settings.countSteps ? 'on' : 'off'}` : 'Add your weight for calories'} href="/settings/body" />
         <LinkRow icon="home" title="Home address" subtitle={settings.homeAddress ? settings.homeAddress.label : 'Not set'} href="/settings/home" />
-        <LinkRow icon="lock" title="Visibility and privacy" subtitle={settings.allowOnlineServices ? 'Online services on' : 'Online services off'} href="/settings/privacy-center" />
+      </SettingsGroup>
+
+      <SettingsGroup title="Sound and privacy">
         <LinkRow icon="notifications" title="Notifications and alerts" subtitle="Spoken directions, vibration, off-route" href="/settings/notifications" />
-        <LinkRow icon="palette" title="Appearance" subtitle={`${theme} theme`} href="/settings/appearance" />
+        <LinkRow icon="record-voice-over" title="Voice navigation" subtitle="Voice, volume and how often it speaks" href="/settings/voice" />
+        <LinkRow icon="lock" title="Visibility and privacy" subtitle={settings.allowOnlineServices ? 'Online services on' : 'Online services off'} href="/settings/privacy-center" />
+        <LinkRow icon="privacy-tip" title="Privacy zone" subtitle={settings.privacyZone ? `${settings.privacyZone.radius} m around a set point` : 'Hide the start and end near your home'} href="/settings/privacy" />
       </SettingsGroup>
 
       <SettingsGroup title="App">
+        <LinkRow icon="palette" title="Appearance" subtitle={`${theme} theme`} href="/settings/appearance" />
         <LinkRow icon="tune" title="App settings" subtitle={`${settings.units === 'metric' ? 'Kilometres' : 'Miles'} • ${settings.temperatureUnit === 'celsius' ? 'Celsius' : 'Fahrenheit'}`} href="/settings/app" />
         <LinkRow icon="gps-fixed" title="Recording and GPS" subtitle={settings.gpsMode === 'high' ? 'Best GPS' : settings.gpsMode === 'balanced' ? 'Balanced' : 'Battery saver'} href="/settings/recording" />
-        <LinkRow icon="storage" title="Used storage" subtitle="Space used, backup and restore" href="/settings/storage" />
-        <LinkRow icon="map" title="Offline map preferences" subtitle={settings.offlineDetail === 'full' ? 'Most detail' : 'Space saver'} href="/settings/offline-prefs" />
         <LinkRow icon="route" title="Route planning" subtitle={orsKey ? 'Using your openrouteservice key' : 'Free route server, no key needed'} href="/settings/routing" />
+        <LinkRow icon="map" title="Offline map preferences" subtitle={settings.offlineDetail === 'full' ? 'Most detail' : 'Space saver'} href="/settings/offline-prefs" />
         <LinkRow icon="vpn-key" title="Map keys" subtitle="Satellite, Ordnance Survey, Finland, wildfires" href="/settings/map-keys" />
+        <LinkRow icon="storage" title="Used storage" subtitle="Space used, backup and restore" href="/settings/storage" />
       </SettingsGroup>
 
       <SettingsGroup title="Tools">
@@ -60,9 +66,6 @@ export default function SettingsScreen() {
         <LinkRow icon="file-upload" title="GPX import and export" subtitle="Bring routes and activities in or out" href="/gpx" />
         <LinkRow icon="sos" title="SOS and emergency card" subtitle="Your position, emergency number and contact" href="/sos" />
         <LinkRow icon="share" title="Share my location" subtitle="Send your current position once" href="/share-location" />
-        <LinkRow icon="local-fire-department" title="Fitness level" subtitle={`Level ${settings.fitnessLevel} of 5, makes time estimates fit your pace`} href="/settings/fitness" />
-        <LinkRow icon="record-voice-over" title="Voice navigation" subtitle="Voice, volume and how often it speaks" href="/settings/voice" />
-        <LinkRow icon="privacy-tip" title="Privacy zone" subtitle={settings.privacyZone ? `${settings.privacyZone.radius} m around a set point` : 'Hide the start and end near your home'} href="/settings/privacy" />
       </SettingsGroup>
 
       <SettingsGroup title="About">

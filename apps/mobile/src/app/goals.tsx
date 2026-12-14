@@ -23,6 +23,7 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { ActionMenu } from '../components/ActionMenu';
 import { ProgressBar, Ring } from '../components/Charts';
 import { Screen } from '../components/Screen';
 import { CalendarKey, MonthCalendar } from '../components/MonthCalendar';
@@ -165,7 +166,19 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
       title="Daily plan and streaks"
       subtitle="From activities saved on this phone"
       back={back}
-      right={<IconButton icon="tune" label="Change plan and reminder" onPress={() => setSettingsOpen(true)} />}
+      right={
+        <ActionMenu
+          title="Daily plan"
+          label="Daily plan options"
+          actions={[
+            { key: 'plan', label: 'Change plan and reminder', icon: 'tune', onPress: () => setSettingsOpen(true) },
+            { key: 'challenges', label: 'Join or leave challenges', icon: 'flag', onPress: () => setChallengesOpen(true) },
+            reminder.on && calendarSupported()
+              ? { key: 'calendar', label: "Add to my phone's calendar", icon: 'event', hint: 'A repeating event at your reminder time', onPress: () => addToCalendar() }
+              : null,
+          ]}
+        />
+      }
     >
       {top}
       <Card style={{ gap: spacing.md }}>
@@ -274,9 +287,6 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         <T v="bodySm" tone="muted">
           {reminder.on ? 'Tap a day from today on to add or skip its reminder.' : 'Turn on the daily reminder, then tap days here to add or skip them.'}
         </T>
-        {reminder.on && calendarSupported() ? (
-          <Button label="Add to my phone's calendar" icon="event" kind="outline" onPress={() => addToCalendar()} />
-        ) : null}
       </Card>
 
       <SectionTitle>Challenges</SectionTitle>

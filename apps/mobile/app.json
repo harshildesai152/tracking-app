@@ -38,6 +38,7 @@
         "CAMERA",
         "CALL_PHONE",
         "POST_NOTIFICATIONS",
+        "ACTIVITY_RECOGNITION",
         "android.permission.POST_PROMOTED_NOTIFICATIONS"
       ],
       "blockedPermissions": [

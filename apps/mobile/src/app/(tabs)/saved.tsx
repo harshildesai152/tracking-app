@@ -4,10 +4,12 @@ import { spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { ActionMenu } from '../../components/ActionMenu';
 import { FilterBar } from '../../components/FilterBar';
 import { ActivityRow, RouteRow } from '../../components/RouteRow';
 import { Screen } from '../../components/Screen';
-import { Button, Card, Chip, Empty, Field, ListRow, Segmented } from '../../components/ui';
+import { Sheet } from '../../components/Sheet';
+import { Button, Empty, Field, ListRow, Segmented } from '../../components/ui';
 import { useApp } from '../../state/app';
 
 type Tab = 'planned' | 'done' | 'collections' | 'places';
@@ -25,6 +27,7 @@ export default function SavedScreen() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
   const [newName, setNewName] = useState('');
+  const [creating, setCreating] = useState(false);
   const [routeFilter, setRouteFilter] = useState<ListFilter>(DEFAULT_FILTER);
   const [doneFilter, setDoneFilter] = useState<ListFilter>(DEFAULT_FILTER);
 
@@ -58,7 +61,23 @@ export default function SavedScreen() {
   const placesShown = places.filter((p) => named(p.name) || named(p.notes ?? ''));
 
   return (
-    <Screen back={false} title="Saved" right={<Chip label="GPX" icon="file-upload" onPress={() => router.push('/gpx')} />}>
+    <Screen
+      back={false}
+      title="Saved"
+      right={
+        <ActionMenu
+          title="Saved"
+          label="More for saved items"
+          actions={[
+            { key: 'collection', label: 'New collection', icon: 'create-new-folder', onPress: () => (setTab('collections'), setCreating(true)) },
+            { key: 'place', label: 'Save a place', icon: 'add-location-alt', onPress: () => router.push('/place/new') },
+            { key: 'gpx', label: 'Import or export GPX', icon: 'file-upload', onPress: () => router.push('/gpx') },
+            { key: 'history', label: 'Route history', icon: 'layers', hint: 'All recorded routes on one map', onPress: () => router.push('/history') },
+            { key: 'timeline', label: 'Timeline', icon: 'timeline', hint: 'Your activities by day', onPress: () => router.push('/timeline') },
+          ]}
+        />
+      }
+    >
       <Segmented<Tab>
         options={[
           { key: 'planned', label: 'Planned' },
@@ -69,12 +88,6 @@ export default function SavedScreen() {
         value={tab}
         onChange={setTab}
       />
-      {tab === 'done' ? (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button label="Route history" icon="layers" kind="tonal" style={{ flex: 1 }} onPress={() => router.push('/history')} />
-          <Button label="Timeline" icon="timeline" kind="tonal" style={{ flex: 1 }} onPress={() => router.push('/timeline')} />
-        </View>
-      ) : null}
       <Field label="Search" value={search} onChangeText={setSearch} placeholder={tab === 'places' ? 'Name or note' : 'Name'} />
 
       {tab === 'planned' && routes.length ? (
@@ -117,20 +130,7 @@ export default function SavedScreen() {
 
       {tab === 'collections' && (
         <>
-          <Card style={{ gap: spacing.sm }}>
-            <Field label="New collection" value={newName} onChangeText={setNewName} placeholder="For example: Summer in the Alps" />
-            <Button
-              label="Create collection"
-              kind="tonal"
-              disabled={!newName.trim()}
-              onPress={async () => {
-                const id = await repos.collections.create(newName.trim());
-                setNewName('');
-                dataChanged();
-                router.push(`/collection/${id}`);
-              }}
-            />
-          </Card>
+          <ListRow icon="create-new-folder" title="New collection" subtitle="Group routes and activities, like a trip" onPress={() => setCreating(true)} />
           {collectionsShown.map((col) => (
             <ListRow key={col.id} icon="folder-open" title={col.name} subtitle={`${col.itemCount} item${col.itemCount === 1 ? '' : 's'}`} onPress={() => router.push(`/collection/${col.id}`)} />
           ))}
@@ -139,7 +139,7 @@ export default function SavedScreen() {
 
       {tab === 'places' && (
         <>
-          <Button label="Save a place" icon="add-location-alt" kind="tonal" onPress={() => router.push('/place/new')} />
+          <ListRow icon="add-location-alt" title="Save a place" subtitle="A viewpoint, parking spot or hut" onPress={() => router.push('/place/new')} />
           {placesShown.length ? (
             placesShown.map((p) => (
               <ListRow key={p.id} icon="place" title={p.name} subtitle={p.notes || `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`} onPress={() => router.push(`/place/new?id=${p.id}`)} />
@@ -151,6 +151,22 @@ export default function SavedScreen() {
           )}
         </>
       )}
+      <Sheet open={creating} onClose={() => setCreating(false)} title="New collection" doneLabel="Cancel">
+        <View style={{ gap: spacing.sm }}>
+          <Field label="Name" value={newName} onChangeText={setNewName} placeholder="For example: Summer in the Alps" autoFocus />
+          <Button
+            label="Create collection"
+            disabled={!newName.trim()}
+            onPress={async () => {
+              const id = await repos.collections.create(newName.trim());
+              setNewName('');
+              setCreating(false);
+              dataChanged();
+              router.push(`/collection/${id}`);
+            }}
+          />
+        </View>
+      </Sheet>
     </Screen>
   );
 }

@@ -3,6 +3,7 @@ import { spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
+import { ActionMenu } from '../../components/ActionMenu';
 import { ActivityRow, RouteRow } from '../../components/RouteRow';
 import { Screen } from '../../components/Screen';
 import { Button, Card, Empty, Field, IconButton, ListRow, StatRow } from '../../components/ui';
@@ -60,7 +61,35 @@ export default function CollectionDetail() {
   const remove = (type: Item['type'], itemId: string) => repos.collections.removeItem(col.id, type, itemId).then(dataChanged);
 
   return (
-    <Screen title={col.name} subtitle={col.description || undefined} right={<IconButton icon="edit" label="Edit collection" onPress={() => setEditing((e) => !e)} />}>
+    <Screen title={col.name} subtitle={col.description || undefined} right={
+        <ActionMenu
+          title={col.name}
+          label="Collection options"
+          actions={[
+            { key: 'edit', label: editing ? 'Stop editing' : 'Edit name and description', icon: 'edit', onPress: () => setEditing((e) => !e) },
+            {
+              key: 'delete',
+              label: 'Delete collection',
+              icon: 'delete-outline',
+              danger: true,
+              hint: 'Its routes, activities and places stay',
+              onPress: () =>
+                Alert.alert(`Delete ${col.name}?`, 'Only the collection is deleted. Its routes, activities and places stay.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                      await repos.collections.delete(col.id);
+                      dataChanged();
+                      router.back();
+                    },
+                  },
+                ]),
+            },
+          ]}
+        />
+      }>
       {editing ? (
         <Card style={{ gap: spacing.sm }}>
           <Field label="Name" value={name} onChangeText={setName} />
@@ -73,25 +102,6 @@ export default function CollectionDetail() {
               setEditing(false);
               dataChanged();
             }}
-          />
-          <Button
-            label="Delete collection"
-            kind="ghost"
-            icon="delete-outline"
-            onPress={() =>
-              Alert.alert(`Delete ${col.name}?`, 'Only the collection is deleted. Its routes, activities and places stay.', [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete',
-                  style: 'destructive',
-                  onPress: async () => {
-                    await repos.collections.delete(col.id);
-                    dataChanged();
-                    router.back();
-                  },
-                },
-              ])
-            }
           />
         </Card>
       ) : null}

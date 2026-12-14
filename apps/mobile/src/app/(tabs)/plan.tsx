@@ -235,9 +235,11 @@ export default function PlanScreen() {
   const menuItems = [
     { key: 'reverse', label: 'Reverse route', icon: 'swap-vert' as const, onPress: p.reverse, disabled: p.waypoints.length < 2 },
     { key: 'loop', label: 'Round trip', icon: 'loop' as const, onPress: p.toggleLoop, disabled: p.waypoints.length < 2 && !p.loop, checked: p.loop },
-    { key: 'list', label: 'See waypoints list', icon: 'format-list-numbered' as const, onPress: () => router.push('/planner/waypoints') },
-    { key: 'undo', label: 'Undo', icon: 'undo' as const, onPress: p.undo, disabled: !p.canUndo },
+    { key: 'list', label: 'Edit stops', icon: 'edit-location-alt' as const, onPress: () => router.push('/planner/waypoints'), disabled: !p.waypoints.length },
     { key: 'redo', label: 'Redo', icon: 'redo' as const, onPress: p.redo, disabled: !p.canRedo },
+    { key: 'climbs', label: 'Climbs on this route', icon: 'trending-up' as const, onPress: () => router.push('/climbs'), disabled: !route },
+    { key: 'pois', label: 'Water, huts and more', icon: 'water-drop' as const, onPress: () => router.push('/pois'), disabled: !route },
+    { key: 'offline', label: 'Save and download offline', icon: 'download-for-offline' as const, onPress: () => void onOffline(), disabled: !route },
     {
       key: 'reset',
       label: 'Reset route',
@@ -265,7 +267,6 @@ export default function PlanScreen() {
           <View style={s.row}>
             {weather && forecast ? <Pill icon={weather.icon as never} label={`${f.temp(forecast.current.temperature)} • ${weather.label}`} /> : null}
             <IconButton icon="undo" label="Undo" onPress={p.undo} size={36} disabled={!p.canUndo} />
-            <IconButton icon="redo" label="Redo" onPress={p.redo} size={36} disabled={!p.canRedo} />
             <IconButton icon="more-vert" label="Route menu" onPress={() => setMenuOpen(true)} size={36} />
           </View>
         </View>
@@ -410,18 +411,26 @@ export default function PlanScreen() {
                   <SurfaceBar items={route.wayTypes} />
                 </View>
               ) : null}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-                <Chip label="Edit stops" icon="edit-location-alt" onPress={() => router.push('/planner/waypoints')} />
-                {p.routes.length > 1 ? <Chip label="Compare options" icon="compare-arrows" onPress={() => router.push('/planner/compare')} /> : null}
-                <Chip label="Climbs" icon="trending-up" onPress={() => router.push('/climbs')} />
-                <Chip label="Water and huts" icon="water-drop" onPress={() => router.push('/pois')} />
-                {p.roundTrip ? <Chip label="Another loop" icon="refresh" onPress={() => p.setRoundTrip({ ...p.roundTrip!, seed: p.roundTrip!.seed + 1 })} /> : null}
-              </ScrollView>
+              {p.routes.length > 1 || p.roundTrip ? (
+                <View style={s.rowWrap}>
+                  {p.routes.length > 1 ? <Chip label={`Compare ${p.routes.length} options`} icon="compare-arrows" onPress={() => router.push('/planner/compare')} /> : null}
+                  {p.roundTrip ? <Chip label="Another loop" icon="refresh" onPress={() => p.setRoundTrip({ ...p.roundTrip!, seed: p.roundTrip!.seed + 1 })} /> : null}
+                </View>
+              ) : null}
               <View style={s.actions}>
-                <Button label="Save offline" icon="download-for-offline" kind="outline" onPress={onOffline} loading={busy === 'offline'} style={{ flex: 1 }} />
+                <Button
+                  label={p.editingId ? 'Save changes' : 'Save'}
+                  icon="bookmark-add"
+                  kind="tonal"
+                  onPress={onSave}
+                  loading={busy === 'save' || busy === 'offline'}
+                  style={{ flex: 1 }}
+                />
                 <Button label="Start" icon="navigation" onPress={onNavigate} loading={busy === 'nav'} style={{ flex: 1 }} />
               </View>
-              <Button label={p.editingId ? 'Save changes' : 'Save route'} icon="bookmark-add" kind="tonal" onPress={onSave} loading={busy === 'save'} />
+              <T v="bodySm" tone="muted">
+                Climbs, places along the way and offline download are in the menu at the top.
+              </T>
               {route.provider === 'valhalla' ? (
                 <Pressable onPress={() => void Linking.openURL(OSM_FIX_THE_MAP)} accessibilityRole="link" accessibilityLabel="Report a map error on OpenStreetMap">
                   <T v="bodySm" tone="muted">

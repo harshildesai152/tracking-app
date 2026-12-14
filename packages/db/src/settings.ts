@@ -81,6 +81,10 @@ export interface AppSettings {
   dailyReminder: { on: boolean; hour: number; minute: number; days: number[]; extraDates?: string[]; skipDates?: string[] };
   /** Challenges the person joined, with the local day they joined (YYYY-MM-DD). */
   challenges: Array<{ id: string; joined: string }>;
+  /** Count steps with the phone's step sensor while recording on foot. */
+  countSteps: boolean;
+  /** Body weight in kg, for calories. Null until entered; calories then use an average weight. */
+  weightKg: number | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -135,6 +139,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyGoal: null,
   dailyReminder: { on: false, hour: 18, minute: 0, days: [] },
   challenges: [],
+  countSteps: true,
+  weightKg: null,
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

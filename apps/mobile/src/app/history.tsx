@@ -4,6 +4,7 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ActionMenu } from '../components/ActionMenu';
 import { FilterBar } from '../components/FilterBar';
 import { ReplayBar, useReplay, type ReplayPart } from '../components/ReplayBar';
 import { Screen } from '../components/Screen';
@@ -195,15 +196,37 @@ export default function HistoryScreen() {
       scroll={false}
       footer={footer}
       right={
-        <Button
-          label={joining ? 'Done' : 'Join routes'}
-          kind={joining ? 'primary' : 'tonal'}
-          icon={joining ? 'check' : 'merge-type'}
-          onPress={() => {
-            setJoining((j) => !j);
-            setOrder([]);
-          }}
-        />
+        joining ? (
+          <Button
+            label="Done"
+            icon="check"
+            compact
+            onPress={() => {
+              setJoining(false);
+              setOrder([]);
+            }}
+          />
+        ) : (
+          <ActionMenu
+            title="Route history"
+            label="Route history options"
+            actions={[
+              {
+                key: 'join',
+                label: 'Join routes',
+                icon: 'merge-type',
+                hint: 'Pick routes in order to make one long route',
+                disabled: activities === null || activities.length < 2,
+                onPress: () => {
+                  setJoining(true);
+                  setOrder([]);
+                },
+              },
+              { key: 'show', label: 'Show all on the map', icon: 'visibility', disabled: !list.length, onPress: () => setShown([...new Set([...shown, ...list.slice(0, 50).map((a) => a.id)])]) },
+              { key: 'hide', label: 'Hide all from the map', icon: 'visibility-off', disabled: !shown.length, onPress: () => setShown(shown.filter((id) => !list.some((a) => a.id === id))) },
+            ]}
+          />
+        )
       }
     >
       <View style={{ height: 280, backgroundColor: c.surfaceContainer }}>
@@ -259,12 +282,6 @@ export default function HistoryScreen() {
               { key: 'outdoor', label: 'On foot and bike' },
             ]}
           />
-        ) : null}
-        {!joining && list.length ? (
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button label="Show all" kind="outline" icon="visibility" style={{ flex: 1 }} onPress={() => setShown([...shown, ...list.slice(0, 50).map((a) => a.id)])} />
-            <Button label="Hide all" kind="outline" icon="visibility-off" style={{ flex: 1 }} onPress={() => setShown(shown.filter((id) => !list.some((a) => a.id === id)))} />
-          </View>
         ) : null}
 
         {activities === null ? (

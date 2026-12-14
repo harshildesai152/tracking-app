@@ -2,6 +2,7 @@ import {
   ActivityRecorder,
   Announcer,
   AutoPauseDetector,
+  countsSteps,
   fixFilterFor,
   movingThresholdFor,
   NOTE_KIND_LABEL,
@@ -26,6 +27,7 @@ import { currentPosition, onFixes, startLocationUpdates, stopLocationUpdates } f
 import { deletePhotoFile } from './photos';
 import { getOrsKey, providerContext } from './providers';
 import { bindRecordingNotification, ensureNotificationPermission } from './recordingNotification';
+import { ensureStepPermission, stepCounter } from './steps';
 
 export interface ActiveRoute extends NavigableRoute {
   /** Saved route id, when navigating a saved route. */
@@ -55,6 +57,8 @@ export interface SessionState {
   notes: PlacedNote<RouteNote>[];
   /** The next trail note ahead on the route and how far it is, while navigating. */
   noteAhead: (PlacedNote<RouteNote> & { ahead: number }) | null;
+  /** Steps counted by the phone's step sensor so far, or null when steps aren't counted. */
+  steps: number | null;
 }
 
 type Listener = () => void;
@@ -80,6 +84,7 @@ class Session {
     autoPaused: false,
     notes: [],
     noteAhead: null,
+    steps: null,
   };
   private routeNotes: RouteNote[] = [];
   private announcedNotes = new Set<string>();
@@ -91,6 +96,9 @@ class Session {
   private listeners = new Set<Listener>();
   private pending: TrackPoint[] = [];
   private flushing: Promise<void> | null = null;
+  /** Steps saved before the step sensor started this time (after the app was restarted mid-recording). */
+  private stepBase = 0;
+  private stepsOn = false;
   private settings: AppSettings | null = null;
   private lastReroute = 0;
   private offRouteSince: number | null = null;
@@ -142,6 +150,12 @@ class Session {
     const step = this.splitLength();
     this.lastSplit = { distance: Math.floor(snap.stats.distance / step) * step, elapsed: a.elapsed };
     this.set({ activityId: a.id, recording: snap, lineColor: a.lineColor });
+    if (countsSteps(a.sport) && a.steps != null && (this.settings?.countSteps ?? true)) {
+      this.stepBase = a.steps;
+      this.stepsOn = stepCounter.start();
+      if (this.stepsOn && a.status === 'paused') stepCounter.setPaused(true);
+      this.set({ steps: a.steps });
+    }
     this.startTicker();
     void this.refreshStops();
     return true;
@@ -151,6 +165,8 @@ class Session {
     if (this.recorder) throw new Error('A recording is already running.');
     const repos = await getRepos();
     await ensureNotificationPermission();
+    const wantSteps = countsSteps(sport) && (this.settings?.countSteps ?? true);
+    if (wantSteps) await ensureStepPermission();
     await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
     const lineColor = this.settings?.recordLineColor ?? null;
     const id = await repos.activities.start({ sport, routeId: route?.id ?? null, lineColor, elevationSource: 'gps' });
@@ -162,7 +178,10 @@ class Session {
     this.announcedNotes = new Set();
     this.setRoute(route);
     void this.reloadNotes();
-    this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null, lineColor, stops: [] });
+    this.stepBase = 0;
+    this.stepsOn = wantSteps && stepCounter.start();
+    if (this.stepsOn) await repos.activities.setSteps(id, 0);
+    this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null, lineColor, stops: [], steps: this.stepsOn ? 0 : null });
     this.startTicker();
     if (route) this.say(`Starting navigation to ${route.name}.`);
   }
@@ -212,8 +231,15 @@ class Session {
     if (this.ticker) return;
     // Refresh the elapsed clock once a second even without new fixes.
     this.ticker = setInterval(() => {
-      if (this.recorder) this.set({ recording: this.recorder.snapshot() });
+      if (this.recorder) this.set({ recording: this.recorder.snapshot(), ...(this.stepsOn ? { steps: this.currentSteps() } : {}) });
     }, 1000);
+  }
+
+  /** Steps so far: those saved before a restart plus what the sensor counted since. */
+  private currentSteps(): number | null {
+    if (!this.stepsOn) return null;
+    const n = stepCounter.count();
+    return n == null ? this.state.steps : this.stepBase + Math.round(n);
   }
 
   private stopTicker() {
@@ -224,6 +250,7 @@ class Session {
   async pause() {
     if (!this.recorder || !this.state.activityId) return;
     this.recorder.pause();
+    if (this.stepsOn) stepCounter.setPaused(true);
     this.autoPause?.reset();
     this.set({ autoPaused: false });
     await this.flush();
@@ -236,6 +263,7 @@ class Session {
     if (!this.recorder || !this.state.activityId) return;
     await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
     this.recorder.resume();
+    if (this.stepsOn) stepCounter.setPaused(false);
     this.autoPause?.reset();
     this.set({ autoPaused: false });
     const repos = await getRepos();
@@ -257,6 +285,10 @@ class Session {
       await repos.activities.delete(id);
       result = null;
     } else {
+      if (this.stepsOn) {
+        const n = stepCounter.stop();
+        await repos.activities.setSteps(id, n == null ? this.state.steps : this.stepBase + n);
+      }
       await repos.activities.finish(id, snap.elapsed);
       if (this.state.nav?.arrived && this.state.route?.id) await repos.routes.markCompleted(this.state.route.id);
     }
@@ -267,6 +299,7 @@ class Session {
   async discard() {
     const id = this.state.activityId;
     await stopLocationUpdates();
+    if (this.stepsOn) stepCounter.stop();
     this.recorder?.discard();
     if (id) {
       const repos = await getRepos();
@@ -306,7 +339,10 @@ class Session {
     this.announcer = null;
     this.pending = [];
     this.lastSplit = { distance: 0, elapsed: 0 };
-    this.set({ activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [], autoPaused: false, notes: [], noteAhead: null });
+    if (this.stepsOn) stepCounter.stop();
+    this.stepsOn = false;
+    this.stepBase = 0;
+    this.set({ steps: null, activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [], autoPaused: false, notes: [], noteAhead: null });
   }
 
   /** Called by the background location task with new fixes. */
@@ -315,6 +351,7 @@ class Session {
       // The task can outlive the UI; reload the session from the database.
       if (!(await this.restore())) return;
       (this.recorder as ActivityRecorder | null)?.resume();
+      if (this.stepsOn) stepCounter.setPaused(false);
     }
     const rec = this.recorder;
     if (!rec) return;
@@ -464,6 +501,7 @@ class Session {
         const repos = await getRepos();
         await repos.activities.appendPoints(id, segment, batch);
         await repos.activities.setStatus(id, 'recording', this.recorder?.elapsed() ?? 0);
+        if (this.stepsOn) await repos.activities.setSteps(id, this.currentSteps());
       } catch {
         // Keep the points and try again with the next fix.
         this.pending = [...batch, ...this.pending];

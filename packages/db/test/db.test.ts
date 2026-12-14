@@ -34,6 +34,17 @@ describe('database', () => {
     expect((await migrate(r.db)).from).toBe(SCHEMA_VERSION);
   });
 
+  it('saves steps on an activity and keeps them in a backup', async () => {
+    const r = await memoryRepos();
+    const id = await r.activities.start({ sport: 'walking', routeId: null, lineColor: null, elevationSource: 'gps' });
+    expect((await r.activities.get(id))?.steps).toBeNull();
+    await r.activities.setSteps(id, 1234.4);
+    expect((await r.activities.get(id))?.steps).toBe(1234);
+    const b = await memoryRepos();
+    await importBackup(b.db, JSON.parse(JSON.stringify(await exportBackup(r.db))));
+    expect((await b.activities.get(id))?.steps).toBe(1234);
+  });
+
   it('keeps trail notes on a route, copies them with it and removes them with it', async () => {
     const r = await memoryRepos();
     const id = await r.routes.create(newRoute('Notes'), 1000);

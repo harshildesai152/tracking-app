@@ -2,6 +2,7 @@ import { distanceToService, type Gear, type GearKind } from '@tracking/db';
 import { spacing } from '@tracking/ui-tokens';
 import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
+import { ActionMenu } from '../components/ActionMenu';
 import { Screen } from '../components/Screen';
 import { Button, Card, Chip, Empty, Field, IconButton, Pill, StatRow, T, ToggleRow, type IconName } from '../components/ui';
 import { useFormat } from '../lib/format';
@@ -68,6 +69,27 @@ export default function GearScreen() {
               </T>
               {g.isPrimary ? <Pill label="Default" tone="primary" /> : null}
               {g.retired ? <Pill label="Retired" tone="muted" /> : null}
+              <ActionMenu
+                title={g.name}
+                label={`Options for ${g.name}`}
+                size={36}
+                actions={[
+                  !g.isPrimary && !g.retired ? { key: 'default', label: 'Make it my default', icon: 'star-outline', onPress: () => void repos.gear.setPrimary(g.id).then(dataChanged) } : null,
+                  g.serviceEvery ? { key: 'service', label: 'Mark as serviced', icon: 'build', hint: 'Starts the service distance again', onPress: () => void repos.gear.markServiced(g.id).then(dataChanged) } : null,
+                  { key: 'retire', label: g.retired ? 'Bring back' : 'Retire', icon: g.retired ? 'unarchive' : 'archive', onPress: () => void repos.gear.setRetired(g.id, !g.retired).then(dataChanged) },
+                  {
+                    key: 'delete',
+                    label: 'Delete',
+                    icon: 'delete-outline',
+                    danger: true,
+                    onPress: () =>
+                      Alert.alert(`Delete ${g.name}?`, 'Activities stay, but they no longer show this gear.', [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Delete', style: 'destructive', onPress: () => void repos.gear.delete(g.id).then(dataChanged) },
+                      ]),
+                  },
+                ]}
+              />
             </View>
             <StatRow
               items={[
@@ -77,21 +99,7 @@ export default function GearScreen() {
               ]}
             />
             {left != null && left <= 0 ? <T tone="error">{`Service is due on your ${k?.label.toLowerCase() ?? 'gear'}.`}</T> : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {!g.isPrimary && !g.retired ? <Chip label="Make default" onPress={() => repos.gear.setPrimary(g.id).then(dataChanged)} /> : null}
-              {g.serviceEvery ? <Chip label="Mark serviced" icon="build" onPress={() => repos.gear.markServiced(g.id).then(dataChanged)} /> : null}
-              <Chip label={g.retired ? 'Bring back' : 'Retire'} onPress={() => repos.gear.setRetired(g.id, !g.retired).then(dataChanged)} />
-              <Chip
-                label="Delete"
-                icon="delete-outline"
-                onPress={() =>
-                  Alert.alert(`Delete ${g.name}?`, 'Activities stay, but they no longer show this gear.', [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Delete', style: 'destructive', onPress: () => repos.gear.delete(g.id).then(dataChanged) },
-                  ])
-                }
-              />
-            </View>
+            {left != null && left <= 0 ? <Chip label="Mark serviced" icon="build" onPress={() => repos.gear.markServiced(g.id).then(dataChanged)} /> : null}
           </Card>
         );
       })}

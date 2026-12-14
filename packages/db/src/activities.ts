@@ -38,6 +38,8 @@ export interface Activity {
   matchedDistance: number | null;
   /** Whether the map shows the line matched to roads instead of the raw GPS line. */
   showMatched: boolean;
+  /** Steps counted by the phone's step sensor while recording; null when they were not counted. */
+  steps: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -107,6 +109,7 @@ interface ActivityRow {
   stats_version?: number | null;
   matched_distance?: number | null;
   show_matched?: number | null;
+  steps?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -140,6 +143,7 @@ const fromRow = (r: ActivityRow): Activity => ({
   statsVersion: r.stats_version ?? 0,
   matchedDistance: r.matched_distance ?? null,
   showMatched: !!r.show_matched && r.matched_distance != null,
+  steps: r.steps ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -184,6 +188,11 @@ export class ActivityRepository {
         );
       }
     });
+  }
+
+  /** Saves the steps counted so far by the phone's step sensor. */
+  async setSteps(id: string, steps: number | null, now = Date.now()) {
+    await this.db.run('UPDATE activity SET steps = ?, updated_at = ? WHERE id = ?', [steps == null ? null : Math.max(0, Math.round(steps)), now, id]);
   }
 
   async setStatus(id: string, status: ActivityStatus, elapsed: number, now = Date.now()) {

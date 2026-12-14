@@ -4,14 +4,17 @@ import { spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
+import { ActionMenu } from '../../components/ActionMenu';
 import { CollectionPicker } from '../../components/CollectionPicker';
 import { ElevationChart } from '../../components/ElevationChart';
 import { ReplayBar, useReplay } from '../../components/ReplayBar';
 import { Screen } from '../../components/Screen';
+import { SettingsGroup } from '../../components/SettingsGroup';
+import { Sheet } from '../../components/Sheet';
 import { SurfaceBar } from '../../components/SurfaceBar';
 import { NoteBadge, NoteEditor, type NoteDraft } from '../../components/TrailNotes';
 import { type MapLine, TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Card, Chip, Empty, Field, IconButton, Notice, Pill, SectionTitle, StatRow, T } from '../../components/ui';
+import { Button, Card, Chip, Empty, Field, ListRow, Notice, Pill, SectionTitle, StatRow, T } from '../../components/ui';
 import { WeatherCard } from '../../components/WeatherCard';
 import { DIFFICULTY_LABEL, relativeDay, useFormat } from '../../lib/format';
 import { joinedParts } from '../../lib/routeColor';
@@ -144,7 +147,30 @@ export default function RouteDetail() {
     <Screen
       title={editing ? 'Edit details' : r.name}
       subtitle={`${SPORT_INFO[r.sport].label} • ${r.source === 'planned' ? 'Planned' : r.source === 'imported' ? 'Imported' : 'Recorded'} ${relativeDay(r.createdAt)}`}
-      right={<IconButton icon="edit" label="Edit name and notes" onPress={() => setEditing((e) => !e)} />}
+      right={
+        <ActionMenu
+          label="Route options"
+          title="Route options"
+          actions={[
+            { key: 'edit', label: editing ? 'Stop editing' : 'Edit name and notes', icon: 'edit', onPress: () => setEditing((e) => !e) },
+            {
+              key: 'copy',
+              label: 'Duplicate',
+              icon: 'content-copy',
+              hint: 'Make a copy to change without losing this one',
+              onPress: async () => {
+                const nid = await repos.routes.duplicate(r.id);
+                dataChanged();
+                router.replace(`/route/${nid}`);
+              },
+            },
+            { key: 'collection', label: 'Add to a collection', icon: 'folder-open', onPress: () => setPicking(true) },
+            { key: 'offline', label: 'Save the map offline', icon: 'download', onPress: () => router.push(`/offline?routeId=${r.id}`) },
+            { key: 'gpx', label: 'Share GPX file', icon: 'ios-share', onPress: exportGpx },
+            { key: 'delete', label: 'Delete route', icon: 'delete-outline', danger: true, onPress: del },
+          ]}
+        />
+      }
       footer={
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button label="Edit route" kind="outline" icon="route" style={{ flex: 1 }} disabled={r.waypoints.length < 2} onPress={() => {
@@ -237,7 +263,11 @@ export default function RouteDetail() {
       />
       {r.description && !editing ? <T tone="muted">{r.description}</T> : null}
 
-      <SectionTitle>Trail notes</SectionTitle>
+      <SectionTitle
+        right={<Chip label={placing ? 'Cancel' : 'Add'} icon={placing ? 'close' : 'add-location-alt'} selected={placing} onPress={() => setPlacing((x) => !x)} />}
+      >
+        Trail notes
+      </SectionTitle>
       {placed.length ? (
         placed.map((p) => (
           <Pressable
@@ -267,7 +297,6 @@ export default function RouteDetail() {
       ) : (
         <T tone="muted">Mark water, campsites, hazards and other spots. While you navigate this route, the next note shows on screen and is read out as you get close.</T>
       )}
-      <Button label={placing ? 'Cancel adding' : 'Add a note on the map'} kind="outline" icon={placing ? 'close' : 'add-location-alt'} onPress={() => setPlacing((x) => !x)} />
       <NoteEditor draft={draft} onClose={() => setDraft(null)} onSave={saveNote} onDelete={deleteNote} />
 
       <SectionTitle>Elevation</SectionTitle>
@@ -285,25 +314,13 @@ export default function RouteDetail() {
         </>
       ) : null}
 
-      <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
-        <Chip label="Climbs" icon="trending-up" onPress={() => router.push(`/climbs?routeId=${r.id}`)} />
-        <Chip label="Water, huts and more" icon="water-drop" onPress={() => router.push(`/pois?routeId=${r.id}`)} />
-        <Chip label="Wind and weather" icon="air" onPress={() => router.push(`/weather?routeId=${r.id}`)} />
-        <Chip label="Split into days" icon="calendar-month" onPress={() => router.push(`/stages?routeId=${r.id}`)} />
-        <Chip label="Save offline" icon="download" onPress={() => router.push(`/offline?routeId=${r.id}`)} />
-        <Chip label="Export GPX" icon="ios-share" onPress={exportGpx} />
-        <Chip label="Add to collection" icon="folder-open" onPress={() => setPicking((p) => !p)} />
-        <Chip
-          label="Duplicate"
-          icon="content-copy"
-          onPress={async () => {
-            const nid = await repos.routes.duplicate(r.id);
-            dataChanged();
-            router.replace(`/route/${nid}`);
-          }}
-        />
-      </View>
-      {picking ? (
+      <SettingsGroup title="Look closer">
+        <ListRow icon="trending-up" title="Climbs" subtitle="Each climb with its length and steepness" onPress={() => router.push(`/climbs?routeId=${r.id}`)} />
+        <ListRow icon="water-drop" title="Water, huts and more" subtitle="Useful places along the way" onPress={() => router.push(`/pois?routeId=${r.id}`)} />
+        <ListRow icon="air" title="Wind and weather" subtitle="Forecast along the route" onPress={() => router.push(`/weather?routeId=${r.id}`)} />
+        <ListRow icon="calendar-month" title="Split into days" subtitle="Plan a multi-day trip" onPress={() => router.push(`/stages?routeId=${r.id}`)} />
+      </SettingsGroup>
+      <Sheet open={picking} onClose={() => setPicking(false)} title="Add to a collection">
         <CollectionPicker
           type="route"
           itemId={r.id}
@@ -312,10 +329,9 @@ export default function RouteDetail() {
             Alert.alert('Added', `${r.name} is now in ${n}.`);
           }}
         />
-      ) : null}
+      </Sheet>
 
       <WeatherCard at={start} title="Weather at the start" />
-      <Button label="Delete route" kind="ghost" icon="delete-outline" onPress={del} />
     </Screen>
   );
 }

@@ -22,3 +22,4 @@ export * from './insights';
 export * from './trailNotes';
 export * from './fitness';
 export * from './rounds';
+export * from './calories';

@@ -46,6 +46,13 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   openExactAlarmSettings?(): boolean;
   /** Added in 0.2.21. Opens the phone's calendar app with a filled-in event. */
   openCalendarEvent?(options: { title: string; description: string; begin: number; end: number; rrule: string }): boolean;
+  /** Added in 0.2.25. The phone's step counter: "ok", "denied" (no permission) or "missing" (no sensor). */
+  stepSensorStatus?(): 'ok' | 'denied' | 'missing';
+  startSteps?(): boolean;
+  setStepsPaused?(paused: boolean): void;
+  /** Steps since startSteps, leaving out paused time; null when not counting. */
+  stepCount?(): number | null;
+  stopSteps?(): number | null;
 }
 
 /** The app's own Android module; null on iOS and in builds made before it was added. */

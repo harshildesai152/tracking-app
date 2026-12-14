@@ -1,4 +1,4 @@
-import { formatClock, isVehicle, maneuverAction, NOTE_KIND_LABEL, type Sport } from '@tracking/core';
+import { caloriesBurned, formatClock, maneuverAction, NOTE_KIND_LABEL, type Sport } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MenuSheet } from '../../components/ActionMenu';
 import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type MapLine, type TrailMapHandle } from '../../components/TrailMap';
@@ -276,6 +277,7 @@ function Recording() {
   ];
   const stats = rec?.stats;
   const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState(false);
   // On Android 16 and later, the timer can show next to the clock; say so once if live updates are off for the app.
   const [liveOff, setLiveOff] = useState(false);
   useEffect(() => {
@@ -444,6 +446,15 @@ function Recording() {
         <T v="displayLg" style={{ textAlign: 'center' }}>
           {formatClock(rec?.elapsed ?? 0)}
         </T>
+        {(() => {
+          const kcal = rec && stats ? caloriesBurned({ sport: rec.sport, distance: stats.distance, movingTime: stats.movingTime, gain: stats.elevationGain }, settings.weightKg) : null;
+          const parts = [s.steps != null ? `${s.steps.toLocaleString()} steps` : '', kcal ? `${kcal.defaultWeight ? 'about ' : ''}${kcal.kcal.toLocaleString()} kcal` : ''].filter(Boolean);
+          return parts.length ? (
+            <T v="titleMd" tone="muted" style={{ textAlign: 'center', marginTop: -spacing.sm }}>
+              {parts.join('  •  ')}
+            </T>
+          ) : null;
+        })()}
         <StatRow
           items={
             nav && s.route
@@ -479,33 +490,14 @@ function Recording() {
         ) : null}
           </>
         )}
-        <View style={st.controls}>
-          <Button label="Add stop" icon="add-location-alt" kind="outline" compact style={{ flex: 1 }} onPress={addStop} loading={adding} accessibilityLabel="Add a stop here, with photos" />
-          {s.route?.id ? (
-            <Button
-              label="Trail note"
-              icon="add-comment"
-              kind="outline"
-              compact
-              style={{ flex: 1 }}
-              accessibilityLabel="Add a trail note here, saved on this route"
-              onPress={() => {
-                if (!s.lastFix) {
-                  Alert.alert('Waiting for GPS', 'A note can be added once your position is known.');
-                  return;
-                }
-                setNoteDraft({ at: { lat: s.lastFix.lat, lon: s.lastFix.lon }, kind: 'water', text: '' });
-              }}
-            />
-          ) : null}
-          {s.stops.length ? (
+        {s.stops.length ? (
+          <View style={st.controls}>
             <Chip label={`${s.stops.length} ${s.stops.length === 1 ? 'stop' : 'stops'}`} icon="place" onPress={() => router.push(`/stop/${s.stops[s.stops.length - 1]!.id}`)} />
-          ) : null}
-        </View>
+          </View>
+        ) : null}
         <NoteEditor draft={noteDraft} onClose={() => setNoteDraft(null)} onSave={saveNote} hint={s.route ? `Saved at your position on ${s.route.name}, for next time too.` : undefined} />
         <View style={st.controls}>
-          <IconButton icon={s.voice ? 'volume-up' : 'volume-off'} label={s.voice ? 'Mute voice' : 'Turn voice on'} onPress={() => session.setVoice(!s.voice)} />
-          <IconButton icon="delete-outline" label="Discard activity" onPress={discard} />
+          <IconButton icon="more-horiz" label="More: add a stop, voice, discard" size={48} onPress={() => setMenu(true)} />
           <Button
             label={paused ? 'Resume' : 'Pause'}
             icon={paused ? 'play-arrow' : 'pause'}
@@ -515,6 +507,31 @@ function Recording() {
           />
           <Button label="Finish" icon="stop" kind="danger" style={{ flex: 1 }} onPress={finish} loading={busy} />
         </View>
+        <MenuSheet
+          open={menu}
+          onClose={() => setMenu(false)}
+          title="While recording"
+          actions={[
+            { key: 'stop', label: 'Add a stop here', hint: 'Mark where you are, with photos and a note', icon: 'add-location-alt', loading: adding, onPress: () => void addStop() },
+            s.route?.id
+              ? {
+                  key: 'note',
+                  label: 'Add a trail note',
+                  hint: `Saved on ${s.route.name} for next time`,
+                  icon: 'add-comment',
+                  onPress: () => {
+                    if (!s.lastFix) {
+                      Alert.alert('Waiting for GPS', 'A note can be added once your position is known.');
+                      return;
+                    }
+                    setNoteDraft({ at: { lat: s.lastFix.lat, lon: s.lastFix.lon }, kind: 'water', text: '' });
+                  },
+                }
+              : null,
+            { key: 'voice', label: s.voice ? 'Mute voice' : 'Turn voice on', icon: s.voice ? 'volume-off' : 'volume-up', onPress: () => session.setVoice(!s.voice) },
+            { key: 'discard', label: 'Discard this activity', icon: 'delete-outline', danger: true, onPress: discard },
+          ]}
+        />
       </View>
     </View>
   );
