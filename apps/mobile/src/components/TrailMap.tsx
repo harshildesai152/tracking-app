@@ -2,12 +2,13 @@ import { Camera, GeoJSONSource, Images, Layer, Map, Marker, NativeUserLocation, 
 import { bboxOf, type LatLng } from '@tracking/core';
 import { MAP_STYLES, rasterBaseMap, rasterStyle, SPORT_OVERLAY_COLOR, type MapStyleId } from '@tracking/providers';
 import { spacing } from '@tracking/ui-tokens';
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useMapKeys } from '../lib/mapKeys';
 import { useMapOverlays, type MapRegion } from '../lib/useMapOverlays';
 import { useLocationGranted } from '../lib/useLocationGranted';
 import { useApp } from '../state/app';
+import { TrackSketch } from './TrackSketch';
 import { T } from './ui';
 
 export interface MapLine {
@@ -99,6 +100,9 @@ export const TrailMap = forwardRef<
   // A camera move asked for before the map has loaded is lost, so keep it until the map is ready.
   const loaded = useRef(false);
   const pending = useRef<{ p: LatLng; zoom: number; done: () => void } | null>(null);
+  // A fit asked for before the map loaded is kept and done once it has loaded.
+  const pendingFit = useRef<{ points: readonly LatLng[]; padding: number } | null>(null);
+  const [failed, setFailed] = useState(false);
   const fly = (p: LatLng, zoom: number, done: () => void) => {
     camera.current?.flyTo({ center: [p.lon, p.lat], zoom, duration: 600 });
     setTimeout(done, 700);
@@ -126,6 +130,10 @@ export const TrailMap = forwardRef<
   useImperativeHandle(ref, () => ({
     fitTo(points, padding = 48) {
       if (!points.length) return;
+      if (!loaded.current) {
+        pendingFit.current = { points, padding };
+        return;
+      }
       if (points.length === 1) {
         const p = points[0]!;
         camera.current?.flyTo({ center: [p.lon, p.lat], zoom: 14, duration: 600 });
@@ -149,6 +157,26 @@ export const TrailMap = forwardRef<
     },
   }));
 
+  useEffect(() => setFailed(false), [mapStyle]);
+
+  const doFit = (points: readonly LatLng[], padding: number) => {
+    if (points.length === 1) {
+      const p = points[0]!;
+      camera.current?.flyTo({ center: [p.lon, p.lat], zoom: 14, duration: 600 });
+      return;
+    }
+    const b = bboxOf(points);
+    if (b) camera.current?.fitBounds([b.west, b.south, b.east, b.north], { padding: { top: padding, bottom: padding, left: padding, right: padding }, duration: 600 });
+  };
+
+  if (failed && (lines.some((l) => l.points.length > 1) || pins.length > 1)) {
+    return (
+      <View style={StyleSheet.absoluteFill}>
+        <TrackSketch lines={lines} pins={pins} />
+      </View>
+    );
+  }
+
   return (
     <View style={StyleSheet.absoluteFill}>
       <Map
@@ -163,8 +191,12 @@ export const TrailMap = forwardRef<
         touchPitch={!still}
         doubleTapZoom={!still}
         compassPosition={{ top: compassTop, left: 12 }}
+        onDidFailLoadingMap={() => setFailed(true)}
         onDidFinishLoadingMap={() => {
           loaded.current = true;
+          const fit = pendingFit.current;
+          pendingFit.current = null;
+          if (fit) setTimeout(() => doFit(fit.points, fit.padding), 50);
           const next = pending.current;
           pending.current = null;
           if (next) setTimeout(() => fly(next.p, next.zoom, next.done), 50);

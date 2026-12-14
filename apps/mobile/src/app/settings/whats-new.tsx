@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'A simpler activity page',
+    items: [
+      'Overview, Height and Speed now each show only their own part, so numbers no longer repeat down the page',
+      'Start and finish places sit in one small card, and the extra numbers are in one short list',
+      'Matching the line to roads moved to the menu at the top right',
+      'The map zooms to your whole track, and if the map cannot load it still draws the track',
+    ],
+  },
+  {
     title: 'Steps, calories and calmer pages',
     items: [
       "Walks, hikes, treks and runs count your steps with the phone's own step sensor, and show them live and on the activity",

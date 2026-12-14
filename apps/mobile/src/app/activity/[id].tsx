@@ -3,8 +3,8 @@ import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { ActionMenu } from '../../components/ActionMenu';
 import { CollectionPicker } from '../../components/CollectionPicker';
 import { Sheet } from '../../components/Sheet';
@@ -13,7 +13,7 @@ import { ProfileChart } from '../../components/ProfileChart';
 import { Screen } from '../../components/Screen';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Card, Chip, Empty, Field, Icon, IconButton, SectionTitle, Segmented, StatRow, T } from '../../components/ui';
+import { Button, Card, Chip, Empty, Field, Icon, IconButton, SectionTitle, Segmented, T } from '../../components/ui';
 import { trackLines } from '../../lib/trackLines';
 import { ACTIVITY_VERB, axisDistance, clockLabel, EFFORT_NAMES, paceLabel, useActivityAnalysis } from '../../lib/activityAnalysis';
 import { useFormat } from '../../lib/format';
@@ -37,8 +37,6 @@ export default function ActivityDetail() {
   const live = useSession();
   const f = useFormat();
   const map = useRef<TrailMapHandle>(null);
-  const scroll = useRef<ScrollViewInstance>(null);
-  const offsets = useRef<Record<Section, number>>({ route: 0, stops: 0, elevation: 0, pace: 0 });
   const [a, setA] = useState<Activity | null | undefined>(undefined);
   const [segments, setSegments] = useState<TrackPoint[][]>([]);
   const [photos, setPhotos] = useState<ActivityPhoto[]>([]);
@@ -258,10 +256,6 @@ export default function ActivityDetail() {
   const stopped = Math.max(0, a.elapsed - a.movingTime);
   const speedOrPace = (v: number) => (speedSport ? f.speed(v) : f.pace(v));
 
-  const jump = (s: Section) => {
-    setSection(s);
-    scroll.current?.scrollTo({ y: Math.max(0, offsets.current[s] - spacing.md), animated: true });
-  };
 
   // Stops go into shared GPX files as waypoints, except inside the privacy zone.
   const zone = settings.privacyZone;
@@ -324,12 +318,19 @@ export default function ActivityDetail() {
             { key: 'summary', label: 'Share a summary', icon: 'share', onPress: () => void Share.share({ message: summaryText }) },
             { key: 'collection', label: 'Add to a collection', icon: 'folder-open', onPress: () => setPicking(true) },
             { key: 'route', label: 'Save as a route', icon: 'route', loading: busy === 'route', disabled: all.length < 2, onPress: saveAsRoute },
+            canMatch && segments.flat().length > 1 && !matched && settings.allowOnlineServices
+              ? { key: 'match', label: 'Match the line to roads', icon: 'alt-route', hint: 'If the line cuts corners or jumps across blocks. Needs the internet.', loading: busy === 'match', onPress: () => void matchRoads() }
+              : null,
+            matched
+              ? { key: 'matched', label: a.showMatched ? 'Show the line as recorded' : 'Show the line on roads', icon: 'alt-route', onPress: () => void toggleMatched(!a.showMatched) }
+              : null,
+            matched ? { key: 'unmatch', label: 'Remove the road line', icon: 'delete-outline', onPress: () => void removeMatched() } : null,
             { key: 'delete', label: 'Delete activity', icon: 'delete-outline', danger: true, onPress: askDelete },
           ]}
         />
       }
     >
-      <ScrollView ref={scroll} contentContainerStyle={st.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled">
         <View style={{ height: 260, borderRadius: radii.lg, overflow: 'hidden', backgroundColor: c.surfaceContainer }}>
           <TrailMap
             ref={map}
@@ -389,138 +390,73 @@ export default function ActivityDetail() {
           {kcal ? <BigStat label={kcal.defaultWeight ? 'Calories (about)' : 'Calories'} value={`${kcal.kcal.toLocaleString()} kcal`} /> : null}
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Icon name="lock-outline" size={18} color={c.onSurfaceVariant} />
-          <T v="bodySm" tone="muted" style={{ flex: 1 }}>
-            Visibility: only you. Activities stay on this phone unless you share them.
-          </T>
-        </View>
-
         <Button label="Navigate this track again" icon="navigation" onPress={navigateAgain} loading={busy === 'nav'} disabled={all.length < 2} />
 
         <Segmented<Section>
           options={[
-            { key: 'route', label: 'Route' },
-            ...(stops.length ? [{ key: 'stops' as const, label: `Stops (${stops.length})` }] : []),
-            { key: 'elevation', label: 'Elevation' },
+            { key: 'route', label: 'Overview' },
+            ...(stops.length ? [{ key: 'stops' as const, label: `Stops ${stops.length}` }] : []),
+            { key: 'elevation', label: 'Height' },
             { key: 'pace', label: speedSport ? 'Speed' : 'Pace' },
           ]}
           value={section}
-          onChange={jump}
+          onChange={setSection}
         />
 
-        <View style={st.section} onLayout={(e) => (offsets.current.route = e.nativeEvent.layout.y)}>
-          <SectionTitle>Route</SectionTitle>
-          {first && last ? (
-            <View style={{ gap: spacing.xs }}>
-              <PlaceRow letter="A" color={c.primary} text={a.startPlace || 'Start'} time={clock(a.startedAt)} />
-              <PlaceRow letter="B" color={c.secondary} text={a.endPlace || 'Finish'} time={clock(end)} />
-            </View>
-          ) : null}
-          <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLowest }]}>
-            <T v="titleMd">All stats</T>
-            <StatGroup title="Distance and time" note={`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}, so waiting or resting is stopped time.`}>
-              <StatLine label="Distance" value={f.distance(a.distance)} />
-              {a.matchedDistance != null ? <StatLine label="Distance on roads" value={f.distance(a.matchedDistance)} /> : null}
-              {rounds ? <StatLine label="Rounds of the loop" value={String(rounds.count)} hint={`About ${f.distance(rounds.roundLength)} each`} /> : null}
-              <StatLine label="Moving time" value={clockLabel(a.movingTime)} />
-              <StatLine label="Stopped time" value={clockLabel(stopped)} />
-              <StatLine label="Total time" value={clockLabel(a.elapsed)} />
-            </StatGroup>
-            <StatGroup title={speedSport ? 'Speed' : 'Pace and speed'}>
-              <StatLine label={speedSport ? 'Average speed' : 'Average pace'} hint="While moving" value={avg} />
-              <StatLine
-                label={speedSport ? 'Average speed' : 'Average pace'}
-                hint="Including stops"
-                value={a.elapsed > 0 ? speedOrPace(a.distance / (a.elapsed / 1000)) : '–'}
-              />
-              <StatLine label="Max speed" value={f.speed(a.maxSpeed)} />
-            </StatGroup>
-            {a.steps != null || kcal ? (
-              <StatGroup
-                title="Steps and calories"
-                note={
-                  kcal
-                    ? kcal.defaultWeight
-                      ? `Calories are worked out for an average ${f.units === 'imperial' ? '154 lb' : '70 kg'} person from your speed and climbing. Add your weight in Settings, Your body, for your own number.`
-                      : 'Calories are worked out from your weight, speed and climbing while moving, so they are a close estimate.'
-                    : undefined
-                }
-              >
-                {a.steps != null ? <StatLine label="Steps" hint="From the phone's step sensor" value={a.steps.toLocaleString()} /> : null}
-                {perMinute ? <StatLine label="Steps per minute" value={String(perMinute)} /> : null}
-                {kcal ? <StatLine label="Calories" value={`${kcal.kcal.toLocaleString()} kcal`} /> : null}
-              </StatGroup>
+        {section === 'route' ? (
+          <View style={st.section}>
+            {first && last ? (
+              <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLowest }]}>
+                <PlaceRow letter="A" color={c.primary} text={a.startPlace || 'Start'} time={clock(a.startedAt)} />
+                <View style={[st.rule, { backgroundColor: c.outlineVariant }]} />
+                <PlaceRow letter="B" color={c.secondary} text={a.endPlace || 'Finish'} time={clock(end)} />
+              </View>
             ) : null}
-            <StatGroup
-              title="Height"
-              note={
-                a.gain === 0 && a.maxEle != null && a.minEle != null && a.maxEle - a.minEle > 0
-                  ? `Height changed by only ${f.elevation(a.maxEle - a.minEle)}. Changes under ${ELEVATION_RULES[a.elevationSource].threshold} m are within ${a.elevationSource === 'gps' ? 'GPS' : 'measuring'} error, so they add no uphill.`
-                  : undefined
-              }
-            >
-              <StatLine label="Uphill" value={f.elevation(a.gain)} />
-              <StatLine label="Downhill" value={f.elevation(a.loss)} />
-              <StatLine label="Highest point" value={a.maxEle != null ? f.elevation(a.maxEle) : '–'} />
-              <StatLine label="Lowest point" value={a.minEle != null ? f.elevation(a.minEle) : '–'} />
-            </StatGroup>
-            {stops.length || !isVehicle(a.sport) ? (
-              <StatGroup
-                title="More"
-                note={!isVehicle(a.sport) ? 'Effort points are kilometres plus 1 for every 100 m of climbing, a quarter per kilometre on a bike. They feed the fitness trend in Analytics.' : undefined}
-              >
-                {stops.length ? <StatLine label="Stops" value={String(stops.length)} /> : null}
-                {!isVehicle(a.sport) ? <StatLine label="Effort points" value={String(Math.round(effortScore(a)))} /> : null}
-              </StatGroup>
+            <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLowest }]}>
+              <T v="titleMd">More numbers</T>
+              <View>
+                <StatLine label="Stopped time" hint="Waiting or resting" value={clockLabel(stopped)} first />
+                <StatLine label="Total time" value={clockLabel(a.elapsed)} />
+                <StatLine
+                  label={speedSport ? 'Average speed with stops' : 'Average pace with stops'}
+                  value={a.elapsed > 0 ? speedOrPace(a.distance / (a.elapsed / 1000)) : '–'}
+                />
+                <StatLine label="Max speed" value={f.speed(a.maxSpeed)} />
+                {a.matchedDistance != null ? <StatLine label="Distance on roads" value={f.distance(a.matchedDistance)} /> : null}
+                {rounds ? <StatLine label="Rounds of the loop" value={String(rounds.count)} hint={`About ${f.distance(rounds.roundLength)} each`} /> : null}
+                {perMinute ? <StatLine label="Steps per minute" value={String(perMinute)} /> : null}
+                {!isVehicle(a.sport) ? <StatLine label="Effort points" hint="Feeds the fitness trend in Analytics" value={String(Math.round(effortScore(a)))} /> : null}
+              </View>
+              <T v="bodySm" tone="muted">
+                {`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}.`}
+                {kcal
+                  ? kcal.defaultWeight
+                    ? ` Calories are for an average ${f.units === 'imperial' ? '154 lb' : '70 kg'} person. Add your weight in Settings, Body, steps and calories, for your own number.`
+                    : ' Calories use your weight, speed and climbing, so they are a close estimate.'
+                  : ''}
+              </T>
+            </View>
+            {an?.efforts.length ? (
+              <Card>
+                <T v="titleMd">Best efforts in this activity</T>
+                {an.efforts.map((e) => (
+                  <View key={e.distance} style={st.effortRow}>
+                    <T v="bodyMd" style={{ flex: 1 }}>
+                      {EFFORT_NAMES[e.distance] ?? f.distance(e.distance)}
+                    </T>
+                    <T v="titleMd">{clockLabel(e.time)}</T>
+                    <T v="bodySm" tone="muted" style={{ width: 92, textAlign: 'right' }}>
+                      {speedSport ? f.speed(e.distance / (e.time / 1000)) : f.pace(e.distance / (e.time / 1000))}
+                    </T>
+                  </View>
+                ))}
+              </Card>
             ) : null}
           </View>
-          {canMatch && (matched || settings.allowOnlineServices) && segments.flat().length > 1 ? (
-            <Card>
-              <T v="titleMd">Line on the map</T>
-              {matched ? (
-                <>
-                  <Segmented<'gps' | 'roads'>
-                    options={[
-                      { key: 'roads', label: 'Matched to roads' },
-                      { key: 'gps', label: 'As recorded' },
-                    ]}
-                    value={a.showMatched ? 'roads' : 'gps'}
-                    onChange={(k) => void toggleMatched(k === 'roads')}
-                  />
-                  <Button label="Remove road line" icon="delete-outline" kind="outline" onPress={removeMatched} />
-                </>
-              ) : (
-                <>
-                  <T v="bodySm" tone="muted">
-                    If the line cuts corners or jumps across blocks, match it to the roads and paths you used. This needs the internet.
-                  </T>
-                  <Button label="Match to roads" icon="alt-route" kind="outline" onPress={matchRoads} loading={busy === 'match'} />
-                </>
-              )}
-            </Card>
-          ) : null}
-          {an?.efforts.length ? (
-            <Card>
-              <T v="titleMd">Best efforts in this activity</T>
-              {an.efforts.map((e) => (
-                <View key={e.distance} style={st.effortRow}>
-                  <T v="bodyMd" style={{ flex: 1 }}>
-                    {EFFORT_NAMES[e.distance] ?? f.distance(e.distance)}
-                  </T>
-                  <T v="titleMd">{clockLabel(e.time)}</T>
-                  <T v="bodySm" tone="muted" style={{ width: 92, textAlign: 'right' }}>
-                    {speedSport ? f.speed(e.distance / (e.time / 1000)) : f.pace(e.distance / (e.time / 1000))}
-                  </T>
-                </View>
-              ))}
-            </Card>
-          ) : null}
-        </View>
+        ) : null}
 
-        {stops.length ? (
-          <View style={st.section} onLayout={(e) => (offsets.current.stops = e.nativeEvent.layout.y)}>
-            <SectionTitle>{`Stops (${stops.length})`}</SectionTitle>
+        {section === 'stops' && stops.length ? (
+          <View style={st.section}>
             {stops.map((x, i) => {
               const own = photos.filter((p) => p.stopId === x.id);
               const stayed = x.leftAt ? x.leftAt - x.arrivedAt : null;
@@ -576,152 +512,148 @@ export default function ActivityDetail() {
           </View>
         ) : null}
 
-        <View style={st.section} onLayout={(e) => (offsets.current.elevation = e.nativeEvent.layout.y)}>
-          <SectionTitle right={<Chip label="Full map" icon="map" onPress={() => openMap('elevation')} />}>Elevation</SectionTitle>
-          {an && eleCursor != null && an.series[eleCursor] ? (
-            <CursorLine
-              parts={[
-                axisDistance(an.series[eleCursor]!.d, f.units),
-                an.series[eleCursor]!.ele !== undefined ? f.elevation(an.series[eleCursor]!.ele!) : '–',
-                an.series[eleCursor]!.grade !== undefined ? `${Math.round(an.series[eleCursor]!.grade!)}% grade` : '',
-              ]}
+        {section === 'elevation' ? (
+          <View style={st.section}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                {an && eleCursor != null && an.series[eleCursor] ? (
+                  <CursorLine
+                    parts={[
+                      axisDistance(an.series[eleCursor]!.d, f.units),
+                      an.series[eleCursor]!.ele !== undefined ? f.elevation(an.series[eleCursor]!.ele!) : '–',
+                      an.series[eleCursor]!.grade !== undefined ? `${Math.round(an.series[eleCursor]!.grade!)}% grade` : '',
+                    ]}
+                  />
+                ) : (
+                  <T v="bodySm" tone="muted">
+                    Drag across the chart to see each point on the map.
+                  </T>
+                )}
+              </View>
+              <Chip label="Full map" icon="map" onPress={() => openMap('elevation')} />
+            </View>
+            <ProfileChart
+              xs={an?.series.map((s) => s.d) ?? []}
+              ys={an?.series.map((s) => s.ele) ?? []}
+              color={c.primary}
+              minSpan={20}
+              yFormat={(v) => f.elevation(v)}
+              xFormat={(v) => axisDistance(v, f.units)}
+              cursor={eleCursor}
+              onScrub={(i) => {
+                setEleCursor(i);
+                setSection('elevation');
+              }}
+              emptyText="No elevation was recorded."
+              label="Elevation along the activity"
             />
-          ) : (
-            <T v="bodySm" tone="muted">
-              Drag across the chart to see each point on the map.
-            </T>
-          )}
-          <ProfileChart
-            xs={an?.series.map((s) => s.d) ?? []}
-            ys={an?.series.map((s) => s.ele) ?? []}
-            color={c.primary}
-            minSpan={20}
-            yFormat={(v) => f.elevation(v)}
-            xFormat={(v) => axisDistance(v, f.units)}
-            cursor={eleCursor}
-            onScrub={(i) => {
-              setEleCursor(i);
-              setSection('elevation');
-            }}
-            emptyText="No elevation was recorded."
-            label="Elevation along the activity"
-          />
-          <StatRow
-            items={[
-              { label: 'Uphill', value: f.elevation(a.gain) },
-              { label: 'Downhill', value: f.elevation(a.loss) },
-            ]}
-          />
-          <StatRow
-            items={[
-              { label: 'Highest point', value: a.maxEle != null ? f.elevation(a.maxEle) : '–' },
-              { label: 'Lowest point', value: a.minEle != null ? f.elevation(a.minEle) : '–' },
-            ]}
-          />
-          {a.elevationSource === 'map' ? (
-            <Card>
+            <View style={[st.grid, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
+              <BigStat label="Uphill" value={f.elevation(a.gain)} />
+              <BigStat label="Downhill" value={f.elevation(a.loss)} />
+              <BigStat label="Highest point" value={a.maxEle != null ? f.elevation(a.maxEle) : '–'} />
+              <BigStat label="Lowest point" value={a.minEle != null ? f.elevation(a.minEle) : '–'} />
+            </View>
+            {a.gain === 0 && a.maxEle != null && a.minEle != null && a.maxEle - a.minEle > 0 ? (
               <T v="bodySm" tone="muted">
-                Elevation comes from Open-Meteo's elevation model.
+                {`Height changed by only ${f.elevation(a.maxEle - a.minEle)}. Changes under ${ELEVATION_RULES[a.elevationSource].threshold} m are within ${a.elevationSource === 'gps' ? 'GPS' : 'measuring'} error, so they add no uphill.`}
               </T>
-              <Button label="Use my phone's GPS altitude" icon="undo" kind="outline" onPress={revertElevation} loading={busy === 'ele'} />
-            </Card>
-          ) : an?.hasElevation && settings.allowOnlineServices ? (
-            <Card>
-              <T v="bodySm" tone="muted">
-                {`A climb counts once it passes ${ELEVATION_RULES[a.elevationSource].threshold} m, and GPS altitude is smoothed so its noise does not add fake climbing. For heights above sea level that match maps, correct them with map data.`}
-              </T>
-              <Button label="Correct elevation" icon="terrain" kind="outline" onPress={correctElevation} loading={busy === 'ele'} />
-            </Card>
-          ) : null}
-        </View>
+            ) : null}
+            {a.elevationSource === 'map' ? (
+              <Card>
+                <T v="bodySm" tone="muted">
+                  Elevation comes from Open-Meteo's elevation model.
+                </T>
+                <Button label="Use my phone's GPS altitude" icon="undo" kind="outline" onPress={revertElevation} loading={busy === 'ele'} />
+              </Card>
+            ) : an?.hasElevation && settings.allowOnlineServices ? (
+              <Card>
+                <T v="bodySm" tone="muted">
+                  {`A climb counts once it passes ${ELEVATION_RULES[a.elevationSource].threshold} m, and GPS altitude is smoothed so its noise does not add fake climbing. For heights above sea level that match maps, correct them with map data.`}
+                </T>
+                <Button label="Correct elevation" icon="terrain" kind="outline" onPress={correctElevation} loading={busy === 'ele'} />
+              </Card>
+            ) : null}
+          </View>
+        ) : null}
 
-        <View style={st.section} onLayout={(e) => (offsets.current.pace = e.nativeEvent.layout.y)}>
-          <SectionTitle right={<Chip label="Full map" icon="map" onPress={() => openMap('pace')} />}>{speedSport ? 'Speed profile' : 'Pace profile'}</SectionTitle>
-          {an && paceCursor != null && an.series[paceCursor] ? (
-            <CursorLine
-              parts={[
-                clockLabel(an.series[paceCursor]!.t),
-                axisDistance(an.series[paceCursor]!.d, f.units),
-                an.movingSpeed[paceCursor] !== undefined ? (speedSport ? f.speed(an.movingSpeed[paceCursor]!) : f.pace(an.movingSpeed[paceCursor]!)) : 'Stopped',
-              ]}
+        {section === 'pace' ? (
+          <View style={st.section}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                {an && paceCursor != null && an.series[paceCursor] ? (
+                  <CursorLine
+                    parts={[
+                      clockLabel(an.series[paceCursor]!.t),
+                      axisDistance(an.series[paceCursor]!.d, f.units),
+                      an.movingSpeed[paceCursor] !== undefined ? (speedSport ? f.speed(an.movingSpeed[paceCursor]!) : f.pace(an.movingSpeed[paceCursor]!)) : 'Stopped',
+                    ]}
+                  />
+                ) : (
+                  <T v="bodySm" tone="muted">
+                    {speedSport ? 'Speed over time. Gaps are where you stopped.' : 'Pace over time. Faster is higher. Gaps are where you stopped.'}
+                  </T>
+                )}
+              </View>
+              <Chip label="Full map" icon="map" onPress={() => openMap('pace')} />
+            </View>
+            <ProfileChart
+              xs={an?.series.map((s) => s.t) ?? []}
+              ys={an?.movingSpeed ?? []}
+              color={color}
+              fill={false}
+              minSpan={0.5}
+              yFormat={(v) => (speedSport ? `${Math.round(v * (f.units === 'imperial' ? 2.23694 : 3.6))}` : paceLabel(v, f.units))}
+              xFormat={(v) => clockLabel(v)}
+              cursor={paceCursor}
+              onScrub={(i) => {
+                setPaceCursor(i);
+                setSection('pace');
+              }}
+              emptyText={an && !an.hasTime ? 'This activity has no times, so pace cannot be shown.' : 'Not enough movement to draw a profile.'}
+              label={speedSport ? 'Speed over time' : 'Pace over time'}
             />
-          ) : (
-            <T v="bodySm" tone="muted">
-              {speedSport ? 'Speed over time. Gaps are where you stopped.' : 'Pace over time. Faster is higher. Gaps are where you stopped.'}
-            </T>
-          )}
-          <ProfileChart
-            xs={an?.series.map((s) => s.t) ?? []}
-            ys={an?.movingSpeed ?? []}
-            color={color}
-            fill={false}
-            minSpan={0.5}
-            yFormat={(v) => (speedSport ? `${Math.round(v * (f.units === 'imperial' ? 2.23694 : 3.6))}` : paceLabel(v, f.units))}
-            xFormat={(v) => clockLabel(v)}
-            cursor={paceCursor}
-            onScrub={(i) => {
-              setPaceCursor(i);
-              setSection('pace');
-            }}
-            emptyText={an && !an.hasTime ? 'This activity has no times, so pace cannot be shown.' : 'Not enough movement to draw a profile.'}
-            label={speedSport ? 'Speed over time' : 'Pace over time'}
-          />
-          <StatRow
-            items={[
-              { label: speedSport ? 'Avg speed' : 'Pace', value: avg },
-              { label: 'Max speed', value: f.speed(a.maxSpeed) },
-              { label: 'Moving time', value: clockLabel(a.movingTime) },
-            ]}
-          />
-          <StatRow
-            items={[
-              { label: 'Stopped', value: clockLabel(Math.max(0, a.elapsed - a.movingTime)) },
-              { label: 'Elapsed time', value: clockLabel(a.elapsed) },
-              { label: 'Distance', value: f.distance(a.distance) },
-            ]}
-          />
-
-          {an?.splits.length ? (
-            <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
-              <T v="titleMd">Splits</T>
-              <View style={st.tr}>
-                <T v="labelMd" tone="muted" style={st.colKm}>
-                  {f.units === 'imperial' ? 'Mile' : 'Km'}
-                </T>
-                <T v="labelMd" tone="muted" style={st.colPace}>
-                  {speedSport ? 'Speed' : 'Pace'}
-                </T>
-                <View style={{ flex: 1 }} />
-                <T v="labelMd" tone="muted" style={st.colEle}>
-                  Elev
+            {an?.splits.length ? (
+              <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
+                <T v="titleMd">Splits</T>
+                <View style={st.tr}>
+                  <T v="labelMd" tone="muted" style={st.colKm}>
+                    {f.units === 'imperial' ? 'Mile' : 'Km'}
+                  </T>
+                  <T v="labelMd" tone="muted" style={st.colPace}>
+                    {speedSport ? 'Speed' : 'Pace'}
+                  </T>
+                  <View style={{ flex: 1 }} />
+                  <T v="labelMd" tone="muted" style={st.colEle}>
+                    Elev
+                  </T>
+                </View>
+                {an.splits.map((s) => {
+                  const fastest = an.splits.reduce((m, x) => Math.max(m, x.averageSpeed), 0.0001);
+                  const full = s.distance >= unitLen - 1;
+                  return (
+                    <View key={s.index} style={st.tr}>
+                      <T v="bodyMd" style={st.colKm}>
+                        {full ? String(s.index) : (s.distance / unitLen).toFixed(2)}
+                      </T>
+                      <T v="titleMd" style={st.colPace}>
+                        {s.averageSpeed > 0 ? (speedSport ? f.speed(s.averageSpeed) : paceLabel(s.averageSpeed, f.units)) : '–'}
+                      </T>
+                      <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: c.surfaceContainerHigh, overflow: 'hidden' }}>
+                        <View style={{ width: `${Math.max(4, (s.averageSpeed / fastest) * 100)}%`, height: '100%', borderRadius: 5, backgroundColor: color }} />
+                      </View>
+                      <T v="bodySm" tone="muted" style={st.colEle}>
+                        {s.elevationChange == null ? '–' : `${s.elevationChange >= 0 ? '+' : '−'}${f.elevation(Math.abs(s.elevationChange))}`}
+                      </T>
+                    </View>
+                  );
+                })}
+                <T v="bodySm" tone="muted">
+                  Split pace uses moving time, so stops do not slow it down.
                 </T>
               </View>
-              {an.splits.map((s) => {
-                const fastest = an.splits.reduce((m, x) => Math.max(m, x.averageSpeed), 0.0001);
-                const full = s.distance >= unitLen - 1;
-                return (
-                  <View key={s.index} style={st.tr}>
-                    <T v="bodyMd" style={st.colKm}>
-                      {full ? String(s.index) : (s.distance / unitLen).toFixed(2)}
-                    </T>
-                    <T v="titleMd" style={st.colPace}>
-                      {s.averageSpeed > 0 ? (speedSport ? f.speed(s.averageSpeed) : paceLabel(s.averageSpeed, f.units)) : '–'}
-                    </T>
-                    <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: c.surfaceContainerHigh, overflow: 'hidden' }}>
-                      <View style={{ width: `${Math.max(4, (s.averageSpeed / fastest) * 100)}%`, height: '100%', borderRadius: 5, backgroundColor: color }} />
-                    </View>
-                    <T v="bodySm" tone="muted" style={st.colEle}>
-                      {s.elevationChange == null ? '–' : `${s.elevationChange >= 0 ? '+' : '−'}${f.elevation(Math.abs(s.elevationChange))}`}
-                    </T>
-                  </View>
-                );
-              })}
-              <T v="bodySm" tone="muted">
-                Split pace uses moving time, so stops do not slow it down.
-              </T>
-            </View>
-          ) : null}
-        </View>
+            ) : null}
+          </View>
+        ) : null}
 
         <SectionTitle right={<Chip label="Add" icon="add-a-photo" onPress={askPhoto} />}>Photos</SectionTitle>
         {photos.length ? (
@@ -737,6 +669,12 @@ export default function ActivityDetail() {
         )}
 
         <SectionTitle>Details</SectionTitle>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Icon name="lock-outline" size={16} color={c.onSurfaceVariant} />
+          <T v="bodySm" tone="muted" style={{ flex: 1 }}>
+            Only you can see this. Activities stay on this phone unless you share them.
+          </T>
+        </View>
         <Field label="Name" value={name} onChangeText={setName} />
         <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="How did it go?" />
         {dirty ? (
@@ -771,10 +709,10 @@ export default function ActivityDetail() {
   );
 }
 
-function StatLine({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function StatLine({ label, value, hint, first }: { label: string; value: string; hint?: string; first?: boolean }) {
   const { colors: c } = useApp();
   return (
-    <View style={[st.line, { borderTopColor: c.outlineVariant }]}>
+    <View style={[st.line, { borderTopColor: c.outlineVariant }, first && { borderTopWidth: 0 }]}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T v="bodyMd">{label}</T>
         {hint ? (
@@ -784,22 +722,6 @@ function StatLine({ label, value, hint }: { label: string; value: string; hint?:
         ) : null}
       </View>
       <T v="titleMd">{value}</T>
-    </View>
-  );
-}
-
-function StatGroup({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  return (
-    <View style={st.group}>
-      <T v="labelMd" tone="muted">
-        {title}
-      </T>
-      <View>{children}</View>
-      {note ? (
-        <T v="bodySm" tone="muted">
-          {note}
-        </T>
-      ) : null}
     </View>
   );
 }
@@ -846,11 +768,11 @@ const st = StyleSheet.create({
   section: { gap: spacing.md },
   effortRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 4 },
   table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },
-  group: { gap: spacing.xs, paddingTop: spacing.sm },
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth },
+  rule: { height: StyleSheet.hairlineWidth, marginLeft: 32 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
   tr: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   colKm: { width: 40 },
-  colPace: { width: 78 },
+  colPace: { width: 96 },
   colEle: { width: 64, textAlign: 'right' },
   stop: { borderWidth: 1, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },
   stopThumb: { width: 96, height: 96, borderRadius: radii.md },
