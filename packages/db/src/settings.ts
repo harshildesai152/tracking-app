@@ -1,4 +1,4 @@
-import type { Sport, UnitSystem } from '@tracking/core';
+import type { AutoRoute, Sport, UnitSystem } from '@tracking/core';
 import type { SqlDriver } from './driver';
 
 export interface AppSettings {
@@ -89,6 +89,14 @@ export interface AppSettings {
   musicMiniPlayer: boolean;
   /** What the music bar controls: songs saved in the app, another music app, or ask each time. */
   musicMode: 'ask' | 'internal' | 'external';
+  /** Start and stop recordings by themselves during set time windows. Off until turned on. */
+  autoRecord: boolean;
+  /** The routes auto recording watches for, with their points and time windows. */
+  autoRoutes: AutoRoute[];
+  /** Kept by the phone, not the settings page: the auto recording running now, if any. */
+  autoActive: { routeId: string; day: string; activityId: string } | null;
+  /** Kept by the phone: route id to the day (YYYY-MM-DD) of the window that already recorded. */
+  autoLastRun: Record<string, string>;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -147,6 +155,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   weightKg: null,
   musicMiniPlayer: true,
   musicMode: 'ask',
+  autoRecord: false,
+  autoRoutes: [],
+  autoActive: null,
+  autoLastRun: {},
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

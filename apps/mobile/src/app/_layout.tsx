@@ -6,11 +6,12 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Registers the background location task at startup.
 import '../lib/location';
+import { syncAutoWatch } from '../lib/autoRecord';
 import { MusicAskSheet } from '../components/MusicAskSheet';
 import { MusicBar } from '../components/MusicBar';
 import { musicPlayer } from '../lib/music/player';
@@ -38,6 +39,23 @@ function Inner() {
     void SplashScreen.hideAsync();
     // Sets the daily reminder again in case the phone dropped it, such as after the app was force-stopped.
     refreshReminders();
+  }, []);
+  // Auto recording: Android lets the watch start only while the app is open, so check now,
+  // whenever the app comes back, and each minute while it is open.
+  useEffect(() => {
+    void syncAutoWatch();
+  }, [settings.autoRecord, settings.autoRoutes]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') void syncAutoWatch();
+    });
+    const t = setInterval(() => {
+      if (AppState.currentState === 'active') void syncAutoWatch();
+    }, 60_000);
+    return () => {
+      sub.remove();
+      clearInterval(t);
+    };
   }, []);
   return (
     <PlannerProvider>

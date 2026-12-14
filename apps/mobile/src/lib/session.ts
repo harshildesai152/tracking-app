@@ -186,6 +186,34 @@ class Session {
     if (route) this.say(`Starting navigation to ${route.name}.`);
   }
 
+  /**
+   * Auto recording (added in 0.2.28): starts a recording from fixes the auto watch already has,
+   * timed from the first of them. It doesn't start the location service or ask for anything;
+   * the auto watch keeps sending fixes through handleFixes. start() is left as it was.
+   */
+  async startFrom(sport: Sport, seed: TrackPoint[]): Promise<string> {
+    if (this.recorder) throw new Error('A recording is already running.');
+    const repos = await getRepos();
+    const startedAt = seed[0]?.time ?? Date.now();
+    const wantSteps = countsSteps(sport) && (this.settings?.countSteps ?? true);
+    const lineColor = this.settings?.recordLineColor ?? null;
+    const id = await repos.activities.start({ sport, routeId: null, lineColor, elevationSource: 'gps', startedAt });
+    this.recorder = new ActivityRecorder(sport, fixFilterFor(sport));
+    this.recorder.start(startedAt);
+    this.autoPause = new AutoPauseDetector(movingThresholdFor(sport));
+    this.lastSplit = { distance: 0, elapsed: 0 };
+    this.routeNotes = [];
+    this.announcedNotes = new Set();
+    this.setRoute(null);
+    this.stepBase = 0;
+    this.stepsOn = wantSteps && stepCounter.start();
+    if (this.stepsOn) await repos.activities.setSteps(id, 0);
+    this.set({ activityId: id, recording: this.recorder.snapshot(), lastSpoken: null, rerouteError: null, lineColor, stops: [], steps: this.stepsOn ? 0 : null });
+    this.startTicker();
+    if (seed.length) await this.handleFixes(seed);
+    return id;
+  }
+
   setRoute(route: ActiveRoute | null) {
     this.tracker = route ? new RouteTracker(route) : null;
     this.announcer = route

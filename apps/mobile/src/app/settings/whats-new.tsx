@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Auto recording',
+    items: [
+      'Settings, Auto recording: set trips like office to home with a start point, an end point and a time window, daily or on chosen days',
+      'Inside the window it starts recording the moment you set off and stops at the end point, with no taps',
+      'Or set only a start point, or no points at all, and stop it yourself or after standing still',
+      'Trips shorter than 200 m are not kept. Recording by hand works as before',
+    ],
+  },
+  {
     title: 'Installs again',
     items: ['The app no longer asks for notification access, so Google Play Protect lets it install'],
   },

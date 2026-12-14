@@ -53,6 +53,7 @@ export default function SettingsScreen() {
         <LinkRow icon="palette" title="Appearance" subtitle={`${theme} theme`} href="/settings/appearance" />
         <LinkRow icon="tune" title="App settings" subtitle={`${settings.units === 'metric' ? 'Kilometres' : 'Miles'} • ${settings.temperatureUnit === 'celsius' ? 'Celsius' : 'Fahrenheit'}`} href="/settings/app" />
         <LinkRow icon="gps-fixed" title="Recording and GPS" subtitle={settings.gpsMode === 'high' ? 'Best GPS' : settings.gpsMode === 'balanced' ? 'Balanced' : 'Battery saver'} href="/settings/recording" />
+        <LinkRow icon="motion-photos-auto" title="Auto recording" subtitle={settings.autoRecord ? `On • ${settings.autoRoutes.filter((r) => r.on).length} ${settings.autoRoutes.filter((r) => r.on).length === 1 ? 'route' : 'routes'}` : 'Off • record set trips by themselves'} href="/settings/auto-record" />
         <LinkRow icon="route" title="Route planning" subtitle={orsKey ? 'Using your openrouteservice key' : 'Free route server, no key needed'} href="/settings/routing" />
         <LinkRow icon="map" title="Offline map preferences" subtitle={settings.offlineDetail === 'full' ? 'Most detail' : 'Space saver'} href="/settings/offline-prefs" />
         <LinkRow icon="vpn-key" title="Map keys" subtitle="Satellite, Ordnance Survey, Finland, wildfires" href="/settings/map-keys" />

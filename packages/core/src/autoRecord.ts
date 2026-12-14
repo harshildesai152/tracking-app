@@ -1,0 +1,210 @@
+import { haversine } from './geo';
+import type { LatLng, Sport, TrackPoint } from './types';
+
+/**
+ * Auto recording: the phone watches during a time window and starts a recording when you move
+ * off, then stops it at the end point. These are the rules, kept apart from the phone so they
+ * can be tested.
+ */
+
+/** Fixed start and end; fixed start only; or no fixed points (starts when you set off anywhere). */
+export type AutoMode = 'start-end' | 'start' | 'free';
+
+export interface AutoPoint extends LatLng {
+  label: string;
+}
+
+export interface AutoRoute {
+  id: string;
+  name: string;
+  sport: Sport;
+  mode: AutoMode;
+  start: AutoPoint | null;
+  end: AutoPoint | null;
+  /** Circle around the start and end, in metres. */
+  radius: number;
+  repeat: 'once' | 'daily' | 'weekdays' | 'days';
+  /** For 'days': 1 = Sunday to 7 = Saturday. */
+  days: number[];
+  /** For 'once': YYYY-MM-DD. */
+  date: string | null;
+  /** The watching window, in minutes after midnight; `to` before `from` runs past midnight. */
+  from: number;
+  to: number;
+  on: boolean;
+  /** For 'free' and 'start': stop after standing still this many minutes; null to stop by hand. */
+  stillStopMin: number | null;
+  /** A notification when the window opens, as a reminder to have location on. */
+  notify: boolean;
+  /** The day (YYYY-MM-DD) of the window that already made a recording, so it records once per window. */
+  lastRun: string | null;
+}
+
+export const AUTO_RADII = [10, 20, 30, 50] as const;
+
+/** Walking speed and up: about 3 km/h. GPS drift while standing still is usually slower. */
+export const AUTO_MOVING_SPEED = 0.85;
+/** How long movement must last before a recording starts without leaving a circle. */
+export const AUTO_SUSTAIN_MS = 10_000;
+
+const DAY_MS = 86_400_000;
+
+function localParts(ms: number, offsetMinutes: number) {
+  const d = new Date(ms + offsetMinutes * 60_000);
+  return { day: d.toISOString().slice(0, 10), weekday: d.getUTCDay() + 1, minute: d.getUTCHours() * 60 + d.getUTCMinutes() };
+}
+
+/** Whether a route is set to run on a day (YYYY-MM-DD) that falls on `weekday` (1 = Sunday). */
+export function autoRunsOn(r: Pick<AutoRoute, 'repeat' | 'days' | 'date'>, day: string, weekday: number): boolean {
+  switch (r.repeat) {
+    case 'once':
+      return r.date === day;
+    case 'daily':
+      return true;
+    case 'weekdays':
+      return weekday >= 2 && weekday <= 6;
+    case 'days':
+      return r.days.includes(weekday);
+  }
+}
+
+/**
+ * The day (YYYY-MM-DD) whose window is open at `nowMs`, or null when no window is open.
+ * A window that runs past midnight belongs to the day it started.
+ */
+export function autoOpenWindow(r: AutoRoute, nowMs: number, offsetMinutes: number): string | null {
+  if (!r.on) return null;
+  const now = localParts(nowMs, offsetMinutes);
+  if (r.from === r.to) return autoRunsOn(r, now.day, now.weekday) ? now.day : null;
+  if (r.from < r.to) {
+    return now.minute >= r.from && now.minute < r.to && autoRunsOn(r, now.day, now.weekday) ? now.day : null;
+  }
+  if (now.minute >= r.from && autoRunsOn(r, now.day, now.weekday)) return now.day;
+  if (now.minute < r.to) {
+    const y = localParts(nowMs - DAY_MS, offsetMinutes);
+    if (autoRunsOn(r, y.day, y.weekday)) return y.day;
+  }
+  return null;
+}
+
+/** Whether a route should be watched now: its window is open and it hasn't recorded in this window yet. */
+export function autoShouldWatch(r: AutoRoute, nowMs: number, offsetMinutes: number): boolean {
+  const day = autoOpenWindow(r, nowMs, offsetMinutes);
+  return day !== null && r.lastRun !== day && autoRouteReady(r);
+}
+
+/** A route has the points its way of working needs. */
+export function autoRouteReady(r: Pick<AutoRoute, 'mode' | 'start' | 'end'>): boolean {
+  if (r.mode === 'free') return true;
+  if (!r.start) return false;
+  return r.mode === 'start' || r.end !== null;
+}
+
+/** When the next window of any route opens, from `nowMs`, looking a week ahead; null when none. */
+export function autoNextWindow(routes: AutoRoute[], nowMs: number, offsetMinutes: number): { route: AutoRoute; at: number } | null {
+  let best: { route: AutoRoute; at: number } | null = null;
+  const today = localParts(nowMs, offsetMinutes);
+  const midnight = nowMs - today.minute * 60_000 - (new Date(nowMs).getUTCSeconds() * 1000 + new Date(nowMs).getUTCMilliseconds());
+  for (const r of routes) {
+    if (!r.on || !autoRouteReady(r)) continue;
+    for (let k = 0; k <= 7; k++) {
+      const at = midnight + k * DAY_MS + r.from * 60_000;
+      if (at < nowMs) continue;
+      const p = localParts(at, offsetMinutes);
+      if (!autoRunsOn(r, p.day, p.weekday) || r.lastRun === p.day) continue;
+      if (!best || at < best.at) best = { route: r, at };
+      break;
+    }
+  }
+  return best;
+}
+
+const moving = (p: TrackPoint) => (p.speed ?? 0) >= AUTO_MOVING_SPEED * 0.7;
+
+/**
+ * Walks back from `index` over the fixes where you were already moving, so the recording
+ * begins at the last spot you stood still. Returns the index to start the recording from.
+ */
+export function autoMovementStart(buffer: readonly TrackPoint[], index: number): number {
+  let i = Math.min(index, buffer.length - 1);
+  while (i > 0 && moving(buffer[i - 1] as TrackPoint)) i--;
+  return Math.max(0, i - 1);
+}
+
+/** You are outside a circle, allowing for how rough the fix is. */
+function clearlyOutside(p: TrackPoint, center: LatLng, radius: number): boolean {
+  const d = haversine(p, center);
+  const slack = Math.min(p.accuracy ?? 10, 40) * 0.5;
+  return d > radius + slack;
+}
+
+/** Movement of at least walking speed for `AUTO_SUSTAIN_MS` up to the newest fix, covering some ground. */
+function sustainedMove(buffer: readonly TrackPoint[], away?: LatLng): number | null {
+  const last = buffer[buffer.length - 1];
+  if (!last || last.time === undefined) return null;
+  let i = buffer.length - 1;
+  while (i > 0 && (buffer[i]?.speed ?? 0) >= AUTO_MOVING_SPEED) i--;
+  const first = (buffer[i]?.speed ?? 0) >= AUTO_MOVING_SPEED ? i : i + 1;
+  const a = buffer[first];
+  if (!a || a.time === undefined || first >= buffer.length - 1) return null;
+  if (last.time - a.time < AUTO_SUSTAIN_MS) return null;
+  if (haversine(a, last) < 10) return null;
+  if (away && haversine(last, away) <= haversine(a, away)) return null;
+  return first;
+}
+
+/**
+ * Looks at the newest fixes during a window and decides whether you have set off.
+ * Returns the index in `buffer` to start the recording from, or null to keep waiting.
+ * - With a start point: once two fixes in a row are clearly outside the circle, or you keep
+ *   moving away from it at walking speed for 10 seconds.
+ * - With no fixed points: once you keep moving at walking speed for 10 seconds.
+ */
+export function autoDeparture(buffer: readonly TrackPoint[], r: Pick<AutoRoute, 'mode' | 'start' | 'radius'>): number | null {
+  const n = buffer.length;
+  if (n < 2) return null;
+  if (r.mode === 'free' || !r.start) {
+    const s = sustainedMove(buffer);
+    return s === null ? null : autoMovementStart(buffer, s + 1);
+  }
+  const start = r.start;
+  const a = buffer[n - 2] as TrackPoint;
+  const b = buffer[n - 1] as TrackPoint;
+  const out = clearlyOutside(a, start, r.radius) && clearlyOutside(b, start, r.radius);
+  // Leaving only counts after having been at the start point during this window.
+  const wasIn = buffer.some((p) => haversine(p, start) <= r.radius + Math.min(p.accuracy ?? 10, 40));
+  if (out && wasIn) {
+    let lastIn = n - 1;
+    while (lastIn > 0 && clearlyOutside(buffer[lastIn] as TrackPoint, start, r.radius)) lastIn--;
+    return autoMovementStart(buffer, lastIn + 1);
+  }
+  const s = wasIn ? sustainedMove(buffer, start) : null;
+  return s === null ? null : autoMovementStart(buffer, s + 1);
+}
+
+/** You have reached the end point's circle. */
+export function autoArrived(p: TrackPoint, r: Pick<AutoRoute, 'mode' | 'end' | 'radius'>): boolean {
+  if (r.mode !== 'start-end' || !r.end) return false;
+  return haversine(p, r.end) <= r.radius + Math.min(p.accuracy ?? 10, r.radius);
+}
+
+/** How long you have stood within `within` metres of the newest fix, in ms. */
+export function autoStillFor(buffer: readonly TrackPoint[], within = 25): number {
+  const last = buffer[buffer.length - 1];
+  if (!last || last.time === undefined) return 0;
+  let since = last.time;
+  for (let i = buffer.length - 2; i >= 0; i--) {
+    const p = buffer[i] as TrackPoint;
+    if (p.time === undefined || haversine(p, last) > within) break;
+    since = p.time;
+  }
+  return last.time - since;
+}
+
+/** Keeps only the fixes from the last `keepMs` before the newest one. */
+export function autoTrimBuffer(buffer: TrackPoint[], keepMs: number): TrackPoint[] {
+  const last = buffer[buffer.length - 1]?.time;
+  if (last === undefined) return buffer;
+  const i = buffer.findIndex((p) => p.time !== undefined && last - p.time <= keepMs);
+  return i <= 0 ? buffer : buffer.slice(i);
+}
