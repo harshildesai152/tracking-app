@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Simpler Progress pages and a dependable reminder',
+    items: [
+      'Daily plan: plan and reminder options moved behind one button, challenges in their own list',
+      'Analytics: period and sport behind one Filter button',
+      'The reminder now comes on the minute when Android allows it, and shows when the next one is due',
+      'Send a test reminder, and see a warning when notifications or alarms are turned off',
+    ],
+  },
+  {
     title: 'Daily plan, streaks and analytics',
     items: [
       'Set a daily goal for time, distance or activities, and see your streak',

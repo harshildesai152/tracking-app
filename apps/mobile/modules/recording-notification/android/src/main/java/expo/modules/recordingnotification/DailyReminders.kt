@@ -21,7 +21,8 @@ import java.util.Calendar
 object DailyReminders {
   private const val PREFS = "tracking_app_reminders"
   private const val KEY = "list"
-  const val CHANNEL_ID = "daily_reminders"
+  // A new id, because Android keeps a channel's first importance and the first one was quieter.
+  const val CHANNEL_ID = "daily_reminders_v2"
   const val ACTION_FIRE = "expo.modules.recordingnotification.REMINDER_FIRE"
 
   data class Reminder(val id: String, val hour: Int, val minute: Int, val title: String, val text: String, val days: List<Int>)
@@ -57,6 +58,7 @@ object DailyReminders {
 
   fun cancel(ctx: Context, id: String) {
     save(ctx, load(ctx).filter { it.id != id })
+    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("next_$id").apply()
     alarms(ctx).cancel(pending(ctx, id))
   }
 
@@ -72,6 +74,28 @@ object DailyReminders {
     schedule(ctx, r)
   }
 
+  /** Shows the reminder's notification now, so the person can see that notifications reach them. */
+  fun test(ctx: Context, title: String, text: String) {
+    notify(ctx, Reminder("test", 0, 0, title, text, emptyList()))
+  }
+
+  /** When the next reminder is set for, in milliseconds, or null when there is none. */
+  fun nextAt(ctx: Context, id: String): Long? {
+    val t = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("next_$id", 0L)
+    return if (t > 0L && load(ctx).any { it.id == id }) t else null
+  }
+
+  /** Android 12 and later let people turn off exact alarms; below that they are always allowed. */
+  fun canExact(ctx: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms(ctx).canScheduleExactAlarms()
+
+  fun notificationsEnabled(ctx: Context): Boolean {
+    val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (!manager.areNotificationsEnabled()) return false
+    val channel = manager.getNotificationChannel(CHANNEL_ID)
+    return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+  }
+
   private fun alarms(ctx: Context) = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
   private fun pending(ctx: Context, id: String): PendingIntent {
@@ -79,22 +103,39 @@ object DailyReminders {
     return PendingIntent.getBroadcast(ctx, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   }
 
-  private fun schedule(ctx: Context, r: Reminder) {
-    val next = Calendar.getInstance().apply {
+  /** The next time on one of the chosen days, at least a second from now. */
+  private fun nextTime(r: Reminder): Long {
+    val now = System.currentTimeMillis()
+    val cal = Calendar.getInstance().apply {
       set(Calendar.HOUR_OF_DAY, r.hour)
       set(Calendar.MINUTE, r.minute)
       set(Calendar.SECOND, 0)
       set(Calendar.MILLISECOND, 0)
-      if (timeInMillis <= System.currentTimeMillis() + 1000) add(Calendar.DAY_OF_YEAR, 1)
     }
-    // Inexact but allowed while the phone dozes; needs no exact-alarm permission.
-    alarms(ctx).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending(ctx, r.id))
+    for (i in 0..7) {
+      if (cal.timeInMillis > now + 1000 && (r.days.isEmpty() || r.days.contains(cal.get(Calendar.DAY_OF_WEEK)))) return cal.timeInMillis
+      cal.add(Calendar.DAY_OF_YEAR, 1)
+    }
+    return cal.timeInMillis
+  }
+
+  private fun schedule(ctx: Context, r: Reminder) {
+    val at = nextTime(r)
+    val pi = pending(ctx, r.id)
+    val am = alarms(ctx)
+    // On time when Android allows exact alarms; otherwise within a ten-minute window, which
+    // still fires while the phone dozes.
+    val exact = canExact(ctx) && runCatching { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }.isSuccess
+    if (!exact) am.setWindow(AlarmManager.RTC_WAKEUP, at, 10 * 60_000L, pi)
+    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("next_${r.id}", at).apply()
   }
 
   private fun notify(ctx: Context, r: Reminder) {
     val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
-      manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Daily reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+    if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+      runCatching { manager.deleteNotificationChannel("daily_reminders") }
+      // High importance so the reminder pops up on the screen and makes a sound.
+      manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Daily reminders", NotificationManager.IMPORTANCE_HIGH).apply {
         description = "Reminders for your daily plan and challenges"
       })
     }
@@ -102,7 +143,6 @@ object DailyReminders {
     val open = launch?.let { PendingIntent.getActivity(ctx, r.id.hashCode(), it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
     // The module's minSdk is 26, so the channel builder is always there.
     val builder = Notification.Builder(ctx, CHANNEL_ID)
-    builder
       .setSmallIcon(R.drawable.recording_notification_icon)
       .setContentTitle(r.title)
       .setContentText(r.text)
@@ -119,7 +159,11 @@ class DailyReminderReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
       DailyReminders.ACTION_FIRE -> intent.getStringExtra("id")?.let { DailyReminders.fire(context, it) }
-      Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> DailyReminders.rescheduleAll(context)
+      Intent.ACTION_BOOT_COMPLETED,
+      Intent.ACTION_MY_PACKAGE_REPLACED,
+      Intent.ACTION_TIME_CHANGED,
+      Intent.ACTION_TIMEZONE_CHANGED,
+      "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> DailyReminders.rescheduleAll(context)
     }
   }
 }

@@ -36,3 +36,59 @@ export async function applyDailyReminder(settings: AppSettings, distance: (m: nu
   });
   return true;
 }
+
+export interface ReminderHealth {
+  /** When the phone will show the next reminder, or null when none is set. */
+  nextAt: number | null;
+  /** False when Android 12+ has exact alarms turned off for the app, so it may come late. */
+  exact: boolean;
+  /** False when notifications are turned off for the app. */
+  notifications: boolean;
+}
+
+/** What the phone says about the daily reminder, or null on builds without the check. */
+export function reminderHealth(): ReminderHealth | null {
+  if (!remindersSupported() || typeof RecordingNotification?.reminderStatus !== 'function') return null;
+  try {
+    const s = RecordingNotification.reminderStatus(PLAN_ID);
+    return { nextAt: s.nextAt ?? null, exact: !!s.exact, notifications: !!s.notifications };
+  } catch {
+    return null;
+  }
+}
+
+/** Shows the reminder right away, so the person can check it reaches them. */
+export async function testDailyReminder(settings: AppSettings, distance: (m: number) => string): Promise<boolean> {
+  if (typeof RecordingNotification?.testReminder !== 'function') return false;
+  await ensureNotificationPermission();
+  const goal = settings.dailyGoal;
+  RecordingNotification.testReminder('Time for your daily plan', goal ? `Today's plan: ${goalLabel(goal, distance)}. This is a test reminder.` : 'This is a test reminder.');
+  return true;
+}
+
+/** Opens Android's page where the app can be allowed to set reminders on the minute. */
+export function openExactAlarmSettings(): boolean {
+  return typeof RecordingNotification?.openExactAlarmSettings === 'function' ? RecordingNotification.openExactAlarmSettings() : false;
+}
+
+/** Sets the saved reminders again when the app opens, in case the phone dropped them. */
+export function refreshReminders(): void {
+  if (typeof RecordingNotification?.rescheduleReminders === 'function') {
+    try {
+      RecordingNotification.rescheduleReminders();
+    } catch {
+      // Nothing to do; the reminder screen shows the state.
+    }
+  }
+}
+
+/** Words for the chosen days, such as "every day except Monday". */
+export function daysLabel(days: readonly number[]): string {
+  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  if (!days.length || days.length === 7) return 'every day';
+  if (days.length >= 5) return `every day except ${[1, 2, 3, 4, 5, 6, 7].filter((d) => !days.includes(d)).map((d) => names[d - 1]).join(' and ')}`;
+  const sorted = [...days].sort((a, b) => a - b);
+  if (sorted.join() === '2,3,4,5,6') return 'on weekdays';
+  if (sorted.join() === '1,7') return 'at weekends';
+  return `on ${sorted.map((d) => names[d - 1]!.slice(0, 3)).join(', ')}`;
+}

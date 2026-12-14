@@ -19,12 +19,14 @@ import type { Activity } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Heatmap, ProgressBar, Ring } from '../components/Charts';
 import { Screen } from '../components/Screen';
-import { Button, Card, Chip, Icon, IconButton, Notice, SectionTitle, Segmented, T, ToggleRow } from '../components/ui';
+import { Sheet, SheetRow } from '../components/Sheet';
+import { Button, Card, Chip, Icon, IconButton, ListRow, Notice, SectionTitle, Segmented, T, ToggleRow } from '../components/ui';
 import { useFormat } from '../lib/format';
-import { applyDailyReminder, goalLabel, remindersSupported } from '../lib/reminders';
+import { ensureNotificationPermission } from '../lib/recordingNotification';
+import { applyDailyReminder, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, testDailyReminder, type ReminderHealth } from '../lib/reminders';
 import { session } from '../lib/session';
 import { useApp } from '../state/app';
 import { useSession } from '../state/useSession';
@@ -33,6 +35,7 @@ const TIME_PRESETS = [10, 20, 30, 45, 60].map((m) => m * 60_000);
 const DISTANCE_PRESETS = [1000, 2000, 3000, 5000, 10_000];
 const COUNT_PRESETS = [1, 2];
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DEFAULT_GOAL: DailyGoal = { kind: 'time', value: 30 * 60_000, sports: FOOT_SPORTS };
 
 export default function GoalsScreen() {
@@ -81,6 +84,42 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
     if (!ok && next.on) Alert.alert('Reminder not set', 'Daily reminders need the newest version of the app on Android.');
   };
   const clock = new Date(2000, 0, 1, reminder.hour, reminder.minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [challengesOpen, setChallengesOpen] = useState(false);
+
+  // What the phone reports about the reminder; read again when you come back to the app,
+  // such as after allowing notifications in Android settings.
+  const [health, setHealth] = useState<ReminderHealth | null>(() => reminderHealth());
+  useEffect(() => {
+    setHealth(reminderHealth());
+    const sub = AppState.addEventListener('change', (st2) => st2 === 'active' && setHealth(reminderHealth()));
+    return () => sub.remove();
+  }, [reminder, goal]);
+  const todayOn = reminder.days.length === 0 || reminder.days.includes(new Date().getDay() + 1);
+  const nextLabel = health?.nextAt
+    ? new Date(health.nextAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })
+    : null;
+  const reminderLine = !reminder.on
+    ? null
+    : !todayOn
+      ? `No reminder today, because ${DAY_NAMES[new Date().getDay()]} is turned off.${nextLabel ? ` Next one: ${nextLabel}.` : ''}`
+      : nextLabel
+        ? `Next reminder: ${nextLabel}.`
+        : null;
+
+  const allowNotifications = async () => {
+    await ensureNotificationPermission();
+    const h = reminderHealth();
+    setHealth(h);
+    if (h && !h.notifications) void Linking.openSettings();
+  };
+  const sendTest = async () => {
+    const ok = await testDailyReminder(settings, f.distance);
+    setHealth(reminderHealth());
+    if (!ok) Alert.alert('Test not available', 'Install the newest version of the app to send a test reminder.');
+  };
+  const challengeValue = (def: ChallengeDef, v: number) =>
+    def.kind === 'streak' ? `${v} of ${def.target} days` : def.kind === 'distance' ? `${f.distance(v)} of ${f.distance(def.target)}` : def.kind === 'time' ? `${f.duration(v)} of ${f.duration(def.target)}` : def.kind === 'climb' ? `${f.elevation(v)} of ${f.elevation(def.target)}` : `${v} of ${def.target}`;
 
   const startWalk = async () => {
     if (live.activityId) {
@@ -105,7 +144,12 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
     ]);
 
   return (
-    <Screen title="Daily plan and streaks" subtitle="From activities saved on this phone" back={back}>
+    <Screen
+      title="Daily plan and streaks"
+      subtitle="From activities saved on this phone"
+      back={back}
+      right={<IconButton icon="tune" label="Change plan and reminder" onPress={() => setSettingsOpen(true)} />}
+    >
       {top}
       <Card style={{ gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
@@ -150,75 +194,39 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         {progress < 1 ? <Button label={live.activityId ? 'Go to the recording' : 'Start now'} icon="directions-walk" onPress={startWalk} /> : null}
       </Card>
 
-      <SectionTitle>Your daily plan</SectionTitle>
-      <Card style={{ gap: spacing.sm }}>
-        <T v="bodyMd">{goal ? `Every day: ${goalLabel(goal, f.distance)}.` : `Pick a plan. Until then the streak counts ${goalLabel(g, f.distance)}.`}</T>
-        <Segmented<GoalKind>
-          options={[
-            { key: 'time', label: 'Time' },
-            { key: 'distance', label: 'Distance' },
-            { key: 'activities', label: 'Activities' },
-          ]}
-          value={g.kind}
-          onChange={(k) => void setKind(k)}
-        />
-        <View style={st.wrap}>
-          {(g.kind === 'time' ? TIME_PRESETS : g.kind === 'distance' ? DISTANCE_PRESETS : COUNT_PRESETS).map((v) => (
-            <Chip key={v} label={amount(g.kind, v)} selected={!!goal && g.value === v} onPress={() => void setGoal({ ...g, value: v })} />
-          ))}
-        </View>
-        <View style={st.wrap}>
-          <Chip label="On foot" icon="directions-walk" selected={g.sports.length > 0} onPress={() => void setGoal({ ...g, sports: FOOT_SPORTS })} />
-          <Chip label="Any activity" icon="all-inclusive" selected={g.sports.length === 0} onPress={() => void setGoal({ ...g, sports: [] })} />
-        </View>
-      </Card>
-
-      <SectionTitle>Reminder</SectionTitle>
-      <Card style={{ gap: spacing.sm }}>
-        <ToggleRow icon="alarm" title="Remind me every day" subtitle={reminder.on ? `At ${clock}${reminder.days.length ? ` on ${reminder.days.length} days a week` : ''}` : 'Off'} value={reminder.on} onChange={(v) => void setReminder({ on: v })} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <IconButton icon="remove" label="An hour earlier" onPress={() => void setReminder({ hour: (reminder.hour + 23) % 24 })} />
-          <T v="headlineSm" style={{ minWidth: 96, textAlign: 'center' }}>
-            {clock}
-          </T>
-          <IconButton icon="add" label="An hour later" onPress={() => void setReminder({ hour: (reminder.hour + 1) % 24 })} />
-          <View style={{ flex: 1 }} />
-          {[0, 15, 30, 45].map((m) => (
-            <Chip key={m} label={`:${String(m).padStart(2, '0')}`} selected={reminder.minute === m} onPress={() => void setReminder({ minute: m })} />
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          {DAY_LETTERS.map((l, i) => {
-            const day = i + 1;
-            const on = reminder.days.length === 0 || reminder.days.includes(day);
-            return (
-              <Pressable
-                key={i}
-                onPress={() => {
-                  const all = reminder.days.length ? reminder.days : [1, 2, 3, 4, 5, 6, 7];
-                  const next = on ? all.filter((d) => d !== day) : [...all, day].sort();
-                  if (next.length) void setReminder({ days: next.length === 7 ? [] : next });
-                }}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}
-                style={[st.day, { backgroundColor: on ? c.primaryContainer : c.surfaceContainer }]}
-              >
-                <T v="labelLg" style={{ color: on ? c.onPrimaryContainer : c.onSurfaceVariant }}>
-                  {l}
-                </T>
-              </Pressable>
-            );
-          })}
-        </View>
-        {remindersSupported() ? (
-          <T v="bodySm" tone="muted">
-            The reminder comes from this phone, even with the app closed. Android may deliver it a few minutes late to save battery.
-          </T>
-        ) : (
-          <Notice icon="info">Daily reminders need the newest version of the app on Android.</Notice>
-        )}
-      </Card>
+      <Pressable onPress={() => setSettingsOpen(true)} accessibilityRole="button" accessibilityLabel="Change plan and reminder">
+        <Card style={{ gap: spacing.sm }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Icon name="flag" size={20} color={c.primary} />
+            <T v="titleMd" style={{ flex: 1 }}>
+              {goal ? `Every day: ${goalLabel(goal, f.distance)}` : `No plan yet, counting ${goalLabel(g, f.distance)}`}
+            </T>
+            <Icon name="tune" size={22} color={c.onSurfaceVariant} />
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Icon name={reminder.on ? 'alarm-on' : 'alarm-off'} size={20} color={reminder.on ? c.primary : c.outline} />
+            <T v="bodyMd" style={{ flex: 1 }}>
+              {reminder.on ? `Reminder at ${clock}, ${daysLabel(reminder.days)}` : 'Reminder off'}
+            </T>
+          </View>
+          {reminder.on && reminderLine ? (
+            <T v="bodySm" tone="muted">
+              {reminderLine}
+            </T>
+          ) : null}
+        </Card>
+      </Pressable>
+      {reminder.on && health && !health.notifications ? (
+        <Card style={{ gap: spacing.sm }}>
+          <Notice tone="warning">Notifications are off for this app, so the reminder can't show.</Notice>
+          <Button label="Allow notifications" icon="notifications" kind="tonal" onPress={() => void allowNotifications()} />
+        </Card>
+      ) : reminder.on && health && !health.exact ? (
+        <Card style={{ gap: spacing.sm }}>
+          <Notice tone="warning">Android can hold the reminder back by up to 10 minutes. Allow alarms and reminders to get it on the minute.</Notice>
+          <Button label="Allow alarms and reminders" icon="alarm" kind="tonal" onPress={() => openExactAlarmSettings()} />
+        </Card>
+      ) : null}
 
       <SectionTitle>Last 16 weeks</SectionTitle>
       <Card>
@@ -230,33 +238,119 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
       </Card>
 
       <SectionTitle>Challenges</SectionTitle>
-      {CHALLENGES.map((def) => {
-        const j = joined.find((x) => x.id === def.id);
-        const p = j ? challengeProgress(def, j.joined, acts, offset, today) : null;
-        const value = (v: number) =>
-          def.kind === 'streak' ? `${v} of ${def.target} days` : def.kind === 'distance' ? `${f.distance(v)} of ${f.distance(def.target)}` : def.kind === 'time' ? `${f.duration(v)} of ${f.duration(def.target)}` : def.kind === 'climb' ? `${f.elevation(v)} of ${f.elevation(def.target)}` : `${v} of ${def.target}`;
+      {CHALLENGES.filter((def) => joined.some((j) => j.id === def.id)).map((def) => {
+        const j = joined.find((x) => x.id === def.id)!;
+        const p = challengeProgress(def, j.joined, acts, offset, today);
         return (
           <Card key={def.id} style={{ gap: spacing.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <Icon name={p?.done ? 'emoji-events' : 'flag'} size={22} color={p?.done ? '#C99700' : c.primary} />
+              <Icon name={p.done ? 'emoji-events' : 'flag'} size={22} color={p.done ? '#C99700' : c.primary} />
               <T v="titleMd" style={{ flex: 1 }}>
                 {def.title}
               </T>
-              {j ? <Chip label="Leave" onPress={() => leave(def)} /> : <Chip label="Join" icon="add" selected onPress={() => void join(def)} />}
             </View>
-            <T v="bodySm" tone="muted">
-              {def.description}
-            </T>
-            {p ? (
-              <>
-                <ProgressBar fraction={p.fraction} color={p.done ? c.primary : p.missed ? c.outline : c.tertiary} />
-                <T v="bodySm">{p.done ? `Done: ${value(p.value)}.` : p.missed ? `Ended at ${value(p.value)}. Join again to try once more.` : `${value(p.value)} • ${p.daysLeft} ${p.daysLeft === 1 ? 'day' : 'days'} left`}</T>
-              </>
-            ) : null}
+            <ProgressBar fraction={p.fraction} color={p.done ? c.primary : p.missed ? c.outline : c.tertiary} />
+            <T v="bodySm">{p.done ? `Done: ${challengeValue(def, p.value)}.` : p.missed ? `Ended at ${challengeValue(def, p.value)}. Join again to try once more.` : `${challengeValue(def, p.value)} • ${p.daysLeft} ${p.daysLeft === 1 ? 'day' : 'days'} left`}</T>
           </Card>
         );
       })}
-      <Button label="See analytics" icon="insights" kind="tonal" onPress={() => router.push('/analytics')} />
+      <ListRow
+        icon="flag"
+        title={joined.length ? 'Join or leave challenges' : 'Join a challenge'}
+        subtitle={`${CHALLENGES.length} challenges, such as walking every day for a week`}
+        onPress={() => setChallengesOpen(true)}
+      />
+
+      <Sheet open={challengesOpen} onClose={() => setChallengesOpen(false)} title="Challenges">
+        {CHALLENGES.map((def) => {
+          const j = joined.find((x) => x.id === def.id);
+          return (
+            <View key={def.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <T v="titleMd">{def.title}</T>
+                <T v="bodySm" tone="muted">
+                  {def.description}
+                </T>
+              </View>
+              {j ? <Chip label="Leave" onPress={() => leave(def)} /> : <Chip label="Join" icon="add" selected onPress={() => void join(def)} />}
+            </View>
+          );
+        })}
+      </Sheet>
+
+      <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Plan and reminder">
+        <SheetRow title="Daily plan">
+          <View style={{ width: '100%' }}>
+            <Segmented<GoalKind>
+              options={[
+                { key: 'time', label: 'Time' },
+                { key: 'distance', label: 'Distance' },
+                { key: 'activities', label: 'Activities' },
+              ]}
+              value={g.kind}
+              onChange={(k) => void setKind(k)}
+            />
+          </View>
+          {(g.kind === 'time' ? TIME_PRESETS : g.kind === 'distance' ? DISTANCE_PRESETS : COUNT_PRESETS).map((v) => (
+            <Chip key={v} label={amount(g.kind, v)} selected={!!goal && g.value === v} onPress={() => void setGoal({ ...g, value: v })} />
+          ))}
+        </SheetRow>
+        <SheetRow title="What counts">
+          <Chip label="On foot" icon="directions-walk" selected={g.sports.length > 0} onPress={() => void setGoal({ ...g, sports: FOOT_SPORTS })} />
+          <Chip label="Any activity" icon="all-inclusive" selected={g.sports.length === 0} onPress={() => void setGoal({ ...g, sports: [] })} />
+        </SheetRow>
+        <ToggleRow icon="alarm" title="Daily reminder" subtitle={reminder.on ? `${clock}, ${daysLabel(reminder.days)}` : 'Off'} value={reminder.on} onChange={(v) => void setReminder({ on: v })} />
+        {reminder.on ? (
+          <>
+            <SheetRow title="Time">
+              <IconButton icon="remove" label="An hour earlier" onPress={() => void setReminder({ hour: (reminder.hour + 23) % 24 })} />
+              <T v="headlineSm" style={{ minWidth: 96, textAlign: 'center' }}>
+                {clock}
+              </T>
+              <IconButton icon="add" label="An hour later" onPress={() => void setReminder({ hour: (reminder.hour + 1) % 24 })} />
+              {[0, 15, 30, 45].map((m) => (
+                <Chip key={m} label={`:${String(m).padStart(2, '0')}`} selected={reminder.minute === m} onPress={() => void setReminder({ minute: m })} />
+              ))}
+            </SheetRow>
+            <SheetRow title="Days">
+              {DAY_LETTERS.map((l, i) => {
+                const day = i + 1;
+                const on = reminder.days.length === 0 || reminder.days.includes(day);
+                return (
+                  <Pressable
+                    key={i}
+                    onPress={() => {
+                      const all = reminder.days.length ? reminder.days : [1, 2, 3, 4, 5, 6, 7];
+                      const next = on ? all.filter((d) => d !== day) : [...all, day].sort();
+                      if (next.length) void setReminder({ days: next.length === 7 ? [] : next });
+                    }}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={DAY_NAMES[i]}
+                    style={[st.day, { backgroundColor: on ? c.primary : c.surfaceContainer }]}
+                  >
+                    <T v="labelLg" style={{ color: on ? c.onPrimary : c.onSurfaceVariant }}>
+                      {l}
+                    </T>
+                  </Pressable>
+                );
+              })}
+            </SheetRow>
+            {reminderLine ? <T v="bodySm">{reminderLine}</T> : null}
+            {remindersSupported() ? (
+              <>
+                <Button label="Send a test reminder now" icon="notifications-active" kind="outline" onPress={() => void sendTest()} />
+                <T v="bodySm" tone="muted">
+                  If the test shows but the daily one doesn't come, some phones stop apps in the background to save battery. Set battery use for Tracking App to Unrestricted.
+                </T>
+                <Button label="App battery and permission settings" icon="battery-saver" kind="outline" onPress={() => void Linking.openSettings()} />
+              </>
+            ) : (
+              <Notice icon="info">Daily reminders need the newest version of the app on Android.</Notice>
+            )}
+          </>
+        ) : null}
+      </Sheet>
     </Screen>
   );
 }

@@ -16,10 +16,11 @@ import type { Activity } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { BarChart, Donut, Heatmap, LineChart, useChartColors } from '../components/Charts';
 import { Screen } from '../components/Screen';
-import { Card, Chip, Empty, Icon, ListRow, SectionTitle, Segmented, T } from '../components/ui';
+import { Sheet, SheetRow } from '../components/Sheet';
+import { Card, Chip, Empty, Icon, ListRow, SectionTitle, T } from '../components/ui';
 import { clockLabel } from '../lib/activityAnalysis';
 import { useFormat } from '../lib/format';
 import { SPORT_INFO, SPORT_ORDER } from '../lib/sports';
@@ -29,6 +30,7 @@ type Range = '4w' | '12w' | '12m';
 type Metric = 'distance' | 'time' | 'count' | 'gain';
 
 const RANGE_DAYS: Record<Range, number> = { '4w': 28, '12w': 84, '12m': 365 };
+const RANGE_LABEL: Record<Range, string> = { '4w': 'Last 4 weeks', '12w': 'Last 12 weeks', '12m': 'Last 12 months' };
 
 export default function AnalyticsScreen() {
   return <AnalyticsView />;
@@ -43,6 +45,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   const [range, setRange] = useState<Range>('12w');
   const [metric, setMetric] = useState<Metric>('distance');
   const [sport, setSport] = useState<Sport | 'all'>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
   const offset = -new Date().getTimezoneOffset();
   const today = dayKey(Date.now(), offset);
 
@@ -106,21 +109,25 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   return (
     <Screen title="Analytics" subtitle="From activities saved on this phone" back={back}>
       {top}
-      <Segmented<Range>
-        options={[
-          { key: '4w', label: '4 weeks' },
-          { key: '12w', label: '12 weeks' },
-          { key: '12m', label: '12 months' },
-        ]}
-        value={range}
-        onChange={setRange}
-      />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-        <Chip label="All sports" selected={sport === 'all'} onPress={() => setSport('all')} />
-        {SPORT_ORDER.filter((s) => all.some((a) => a.sport === s)).map((s) => (
-          <Chip key={s} label={SPORT_INFO[s].label} icon={SPORT_INFO[s].icon} selected={sport === s} onPress={() => setSport(s)} />
-        ))}
-      </ScrollView>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Chip label={sport === 'all' && range === '12w' ? 'Filter' : 'Filter (on)'} icon="filter-list" selected={sport !== 'all' || range !== '12w'} onPress={() => setFilterOpen(true)} />
+        <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>
+          {`${RANGE_LABEL[range]} • ${sport === 'all' ? 'All sports' : SPORT_INFO[sport].label}`}
+        </T>
+      </View>
+      <Sheet open={filterOpen} onClose={() => setFilterOpen(false)} title="Filter">
+        <SheetRow title="Period">
+          {(Object.keys(RANGE_LABEL) as Range[]).map((k) => (
+            <Chip key={k} label={RANGE_LABEL[k]} selected={range === k} onPress={() => setRange(k)} />
+          ))}
+        </SheetRow>
+        <SheetRow title="Sport">
+          <Chip label="All sports" selected={sport === 'all'} onPress={() => setSport('all')} />
+          {SPORT_ORDER.filter((s) => all.some((a) => a.sport === s)).map((s) => (
+            <Chip key={s} label={SPORT_INFO[s].label} icon={SPORT_INFO[s].icon} selected={sport === s} onPress={() => setSport(s)} />
+          ))}
+        </SheetRow>
+      </Sheet>
 
       <View style={st.grid}>
         {kpis.map((k) => {
@@ -211,7 +218,6 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
       {fastest ? <ListRow icon="speed" title={`Fastest average: ${f.speed(fastest.averageSpeed)}`} subtitle={fastest.name} onPress={() => router.push(`/activity/${fastest.id}`)} /> : null}
       {highest && highest.maxEle != null ? <ListRow icon="landscape" title={`Highest point: ${f.elevation(highest.maxEle)}`} subtitle={highest.name} onPress={() => router.push(`/activity/${highest.id}`)} /> : null}
       <ListRow icon="emoji-events" title="Personal records and totals" subtitle="All-time bests and monthly totals" onPress={() => router.push('/stats')} />
-      <ListRow icon="local-fire-department" title="Daily plan and streaks" subtitle="Your streak, daily reminder and challenges" onPress={() => router.push('/goals')} />
     </Screen>
   );
 }

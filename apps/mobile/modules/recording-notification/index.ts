@@ -35,6 +35,11 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   setReminder?(options: ReminderOptions): void;
   cancelReminder?(id: string): void;
   reminderIds?(): string[];
+  /** Added in 0.2.20. */
+  rescheduleReminders?(): void;
+  reminderStatus?(id: string): { nextAt: number | null; exact: boolean; notifications: boolean };
+  testReminder?(title: string, text: string): void;
+  openExactAlarmSettings?(): boolean;
 }
 
 /** The app's own Android module; null on iOS and in builds made before it was added. */

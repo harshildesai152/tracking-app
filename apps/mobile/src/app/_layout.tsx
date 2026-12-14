@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Registers the background location task at startup.
 import '../lib/location';
+import { refreshReminders } from '../lib/reminders';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
 import { PlannerProvider } from '../state/planner';
@@ -25,6 +26,8 @@ function Inner() {
   useEffect(() => {
     void session.restore();
     void SplashScreen.hideAsync();
+    // Sets the daily reminder again in case the phone dropped it, such as after the app was force-stopped.
+    refreshReminders();
   }, []);
   return (
     <PlannerProvider>

@@ -88,6 +88,33 @@ class RecordingNotificationModule : Module() {
       DailyReminders.list(context).map { it.id }
     }
 
+    Function("rescheduleReminders") {
+      DailyReminders.rescheduleAll(context)
+      Unit
+    }
+
+    Function("reminderStatus") { id: String ->
+      mapOf(
+        "nextAt" to DailyReminders.nextAt(context, id)?.toDouble(),
+        "exact" to DailyReminders.canExact(context),
+        "notifications" to DailyReminders.notificationsEnabled(context),
+      )
+    }
+
+    Function("testReminder") { title: String, text: String ->
+      DailyReminders.test(context, title, text)
+      Unit
+    }
+
+    Function("openExactAlarmSettings") {
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:${context.packageName}"))
+      else
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      runCatching { context.startActivity(intent) }.isSuccess
+    }
+
     Function("show") { options: ShowOptions ->
       last = options
       post(options, withActions = true)
