@@ -5,11 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Installs again',
+    items: ['The app no longer asks for notification access, so Google Play Protect lets it install'],
+  },
+  {
     title: 'Music while you move',
     items: [
       'Save songs in the app from your phone or from a link to an audio file, and play them offline as a list',
       'A music bar with play, pause, previous, next and a time line shows on every page while music is on, and the lock screen has the buttons too',
-      'Or control Spotify, YouTube Music or another player from the app. Turn on notification access to see the song and seek',
+      'Or control Spotify, YouTube Music or another player from the app with play, pause, next and previous, like headset buttons. The song name from other apps doesn\'t show',
       'Settings, Music player turns the bar on or off and sets whether to ask each time',
     ],
   },

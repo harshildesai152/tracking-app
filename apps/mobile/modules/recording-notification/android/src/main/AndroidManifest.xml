@@ -8,12 +8,6 @@
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <!-- Counts steps with the phone's step sensor while recording on foot; asked for only then. -->
   <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
-  <!-- Lets the music controls show the name of the music app that is playing. -->
-  <queries>
-    <intent>
-      <action android:name="android.media.browse.MediaBrowserService" />
-    </intent>
-  </queries>
   <application>
     <receiver android:name="expo.modules.recordingnotification.DailyReminderReceiver" android:exported="true">
       <intent-filter>
@@ -24,16 +18,5 @@
         <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
       </intent-filter>
     </receiver>
-    <!-- Shown under Android's "Notification access". Turned on by the person, it lets the music bar show
-         and control the song playing in another music app. No notifications are read. -->
-    <service
-      android:name="expo.modules.recordingnotification.MusicListener"
-      android:label="Tracking App music controls"
-      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-      android:exported="true">
-      <intent-filter>
-        <action android:name="android.service.notification.NotificationListenerService" />
-      </intent-filter>
-    </service>
   </application>
 </manifest>

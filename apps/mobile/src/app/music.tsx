@@ -236,28 +236,10 @@ function ExternalPanel() {
   return (
     <>
       {!access ? (
-        <Card style={{ gap: spacing.sm }}>
-          <T v="titleMd">See and control the song in your music app</T>
-          <T v="bodyMd" tone="muted">
-            Android asks you to turn on notification access for Tracking App music controls. The app uses it only to read which song is
-            playing and to press play, pause, next and seek. It doesn't read your notifications.
-          </T>
-          <Button
-            label="Turn on notification access"
-            icon="notifications-active"
-            onPress={() => {
-              if (!musicPlayer.openAccessSettings()) Alert.alert('Settings not found', 'Open Settings, Notifications, Notification access on your phone.');
-            }}
-          />
-          <T v="bodySm" tone="muted">
-            If the switch is grey (Restricted setting), open App info, tap the three dots at the top, choose Allow restricted settings, then try
-            again.
-          </T>
-          <Button label="Open App info" icon="open-in-new" kind="outline" compact onPress={() => musicPlayer.openAppSettings()} />
-          <T v="bodySm" tone="muted">
-            Until then, the buttons below still work as play, pause, next and previous, like a headset's buttons.
-          </T>
-        </Card>
+        <Notice icon="info-outline">
+          Play, pause, next and previous work like a headset's buttons for the music app that is playing. The song name from other apps
+          doesn't show.
+        </Notice>
       ) : null}
       <NowPlaying />
       {access && !m.external?.found ? (
