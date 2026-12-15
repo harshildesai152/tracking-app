@@ -242,8 +242,6 @@ export default function ProfileScreen() {
               <T tone="muted">Your recorded activities will appear on a map here.</T>
             )}
 
-            <ListRow icon="local-fire-department" title="Daily plan and streaks" subtitle="Set a daily goal, a reminder and join challenges" onPress={() => router.push('/goals')} />
-            <ListRow icon="insights" title="Analytics" subtitle="Charts of your distance, time, sports and habits" onPress={() => router.push('/analytics')} />
             <ListRow icon="settings" title="Settings and tools" subtitle="Statistics, gear, offline maps, GPX, SOS, privacy and more" onPress={() => router.push('/settings')} />
           </>
         ) : null}

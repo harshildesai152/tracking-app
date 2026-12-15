@@ -31,8 +31,6 @@ export default function SettingsScreen() {
 
       <SettingsGroup title="Your activity">
         <LinkRow icon="bar-chart" title="Statistics" subtitle="Monthly and yearly totals, personal records" href="/stats" />
-        <LinkRow icon="insights" title="Analytics" subtitle="Charts of distance, time, sports and habits" href="/analytics" />
-        <LinkRow icon="local-fire-department" title="Daily plan and streaks" subtitle="Daily goal, reminder and challenges" href="/goals" />
       </SettingsGroup>
 
       <SettingsGroup title="You">
