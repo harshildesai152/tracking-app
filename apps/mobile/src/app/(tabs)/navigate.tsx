@@ -80,8 +80,6 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     { key: 'timeline', label: 'Timeline', icon: 'timeline', href: '/timeline' },
     { key: 'saved', label: 'Saved routes', icon: 'bookmarks', href: '/saved' },
     { key: 'plan', label: 'Plan a route', icon: 'route', href: '/plan' },
-    { key: 'goals', label: 'Daily plan', icon: 'local-fire-department', href: '/goals' },
-    { key: 'analytics', label: 'Analytics', icon: 'insights', href: '/analytics' },
     { key: 'layers', label: 'Map layers', icon: 'map', href: '/layers' },
     { key: 'settings', label: 'Recording settings', icon: 'tune', href: '/settings/recording' },
     { key: 'music', label: 'Music', icon: 'library-music', href: '/music' },
