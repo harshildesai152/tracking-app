@@ -5,6 +5,23 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'A richer Analytics page',
+    items: [
+      'A bigger summary at the top with a trend line, activities, active days and your day streak',
+      'A row of highlights: your top sport, biggest weekday, usual time of day and streak',
+      'This week against last week as bars you can compare at a glance',
+      'Charts grouped into This week, Fitness, Trends, Your habits and Bests, each with its own colour',
+      'Your bests show as cards; tap one to open that activity',
+    ],
+  },
+  {
+    title: 'Fixes from a full check of the app',
+    items: [
+      'Steps are no longer counted twice if the app restarts during a recording',
+      'With Other music app chosen, the music bar again appears by itself when another app starts playing',
+    ],
+  },
+  {
     title: 'Daily plan is now a step goal',
     items: [
       'Progress, Daily plan: set how many steps you want each day, such as 8,000',
