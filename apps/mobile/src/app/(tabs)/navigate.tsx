@@ -7,6 +7,7 @@ import { Alert, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet
 import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuSheet } from '../../components/ActionMenu';
+import { HomePin } from '../../components/HomePin';
 import { SportHint, SportSheet } from '../../components/SportPicker';
 import { openMusic } from '../../lib/music/open';
 import { LineColorPicker } from '../../components/LineColorPicker';
@@ -19,6 +20,7 @@ import { currentPosition, lastKnownPosition } from '../../lib/location';
 import { MANEUVER_ICON } from '../../lib/maneuverIcon';
 import { session } from '../../lib/session';
 import { trackLines } from '../../lib/trackLines';
+import { useLiveOrHome } from '../../lib/useLiveOrHome';
 import { OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
@@ -122,7 +124,14 @@ function Idle() {
   const map = useRef<TrailMapHandle>(null);
   const collapsed = settings.navPanelCollapsed;
   const [sheetHeight, setSheetHeight] = useState(0);
-  const [startCenter] = useState(settings.lastMapCenter ?? undefined);
+  const [startCenter] = useState(settings.lastMapCenter ?? settings.homeAddress ?? undefined);
+
+  const remember = useCallback(
+    (p: { lat: number; lon: number }) => void setSetting('lastMapCenter', { lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4 }),
+    [setSetting],
+  );
+  // Opens on the live position when location is on, and on the saved home address when it is off.
+  const { mode, home } = useLiveOrHome(map, { zoom: 16, onLive: remember });
 
   // Centres on the phone at once with its last known position, then on a fresh fix, and remembers it.
   const locate = useCallback(async () => {
@@ -132,15 +141,12 @@ function Idle() {
       const p = await currentPosition();
       if (p) {
         void map.current?.centerOn(p, 16);
-        void setSetting('lastMapCenter', { lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4 });
+        remember(p);
       }
     } catch {
       // No permission: the map stays where it is.
     }
-  }, [setSetting]);
-  useEffect(() => {
-    void locate();
-  }, [locate]);
+  }, [remember]);
 
   const pick = (s: Sport) => {
     setSport(s);
@@ -161,7 +167,15 @@ function Idle() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <TrailMap ref={map} follow="default" compassTop={insets.top + 12} layers initialCenter={startCenter} initialZoom={startCenter ? 14 : 12} />
+      <TrailMap
+        ref={map}
+        follow="default"
+        compassTop={insets.top + 12}
+        layers
+        initialCenter={startCenter}
+        initialZoom={startCenter ? 14 : 12}
+        pins={mode === 'home' && home ? [{ id: 'home', at: home, color: c.primary, label: `Home: ${home.label}`, children: <HomePin color={c.primary} /> }] : []}
+      />
       <View style={[st.recenter, { top: insets.top + 12, bottom: undefined }]}>
         <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
       </View>

@@ -4,11 +4,13 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
+import { HomePin } from '../../components/HomePin';
 import { Screen } from '../../components/Screen';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Field, Icon, ListRow, Notice, T } from '../../components/ui';
 import { currentPosition } from '../../lib/location';
 import { providerContext } from '../../lib/providers';
+import { locationIsOn } from '../../lib/useLiveOrHome';
 import { useApp } from '../../state/app';
 
 export default function HomeAddressScreen() {
@@ -21,6 +23,24 @@ export default function HomeAddressScreen() {
   const [results, setResults] = useState<PlaceResult[]>([]);
   const [searching, setSearching] = useState(false);
   const online = settings.allowOnlineServices;
+  const picked = useRef(false);
+  picked.current = at != null;
+  // With no home saved yet, the map opens on where you are when location is on, not on Europe.
+  const [startAt] = useState<LatLng | undefined>(at ?? settings.lastMapCenter ?? undefined);
+  useEffect(() => {
+    if (saved) return;
+    let alive = true;
+    locationIsOn()
+      .then((on) => (on ? currentPosition() : null))
+      .then((p) => {
+        if (alive && p && !picked.current) void map.current?.centerOn(p, 15);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Searches a moment after typing stops.
   useEffect(() => {
@@ -97,7 +117,7 @@ export default function HomeAddressScreen() {
         <ListRow key={r.id} icon="place" title={r.name} subtitle={r.detail} onPress={() => pick(r, [r.name, r.detail.split(',')[0]].filter(Boolean).join(', '))} />
       ))}
       <View style={{ height: 300, borderRadius: radii.lg, overflow: 'hidden' }}>
-        <TrailMap ref={map} initialCenter={at ?? undefined} initialZoom={at ? 15 : 12} onPress={(p) => pick(p)} pins={at ? [{ id: 'home', at, color: c.primary, children: <HomePin color={c.primary} /> }] : []} />
+        <TrailMap ref={map} initialCenter={startAt} initialZoom={startAt ? (at ? 15 : 13) : 12} onPress={(p) => pick(p)} pins={at ? [{ id: 'home', at, color: c.primary, children: <HomePin color={c.primary} /> }] : []} />
       </View>
       <Chip label="Use my location" icon="my-location" onPress={useHere} />
       {at ? <Field label="Name for this place" value={label} onChangeText={setLabel} /> : null}
@@ -108,13 +128,5 @@ export default function HomeAddressScreen() {
         </T>
       </View>
     </Screen>
-  );
-}
-
-function HomePin({ color }: { color: string }) {
-  return (
-    <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: color, borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="home" size={18} color="#FFFFFF" />
-    </View>
   );
 }

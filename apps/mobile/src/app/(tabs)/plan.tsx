@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ElevationChart } from '../../components/ElevationChart';
+import { HomePin } from '../../components/HomePin';
 import { PlaceCard, type PlaceCardAction } from '../../components/PlaceCard';
 import { PlanMenu } from '../../components/PlanMenu';
 import { SurfaceBar } from '../../components/SurfaceBar';
@@ -17,6 +18,7 @@ import { providerContext } from '../../lib/providers';
 import { activeRouteFrom, savePlanned } from '../../lib/routes';
 import { session } from '../../lib/session';
 import { SPORT_INFO, SPORT_ORDER } from '../../lib/sports';
+import { useLiveOrHome } from '../../lib/useLiveOrHome';
 import { useWeather } from '../../lib/useWeather';
 import { useApp } from '../../state/app';
 import { usePlanner } from '../../state/planner';
@@ -38,16 +40,12 @@ export default function PlanScreen() {
 
   const sports = useMemo(() => [...settings.sports, ...SPORT_ORDER.filter((s) => !settings.sports.includes(s))], [settings.sports]);
 
-  useEffect(() => {
-    currentPosition()
-      .then((pos) => {
-        if (!pos) return;
-        setMe(pos);
-        if (!p.waypoints.length) map.current?.centerOn(pos, 13);
-      })
-      .catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Opens on the live position when location is on, and on the saved home address when it is off.
+  // A route already on the map stays in view.
+  const [startCenter] = useState(settings.lastMapCenter ?? settings.homeAddress ?? undefined);
+  const hasStops = useRef(false);
+  hasStops.current = p.waypoints.length > 0;
+  const { mode, home } = useLiveOrHome(map, { zoom: 13, canMove: () => !hasStops.current, onLive: setMe });
 
   useEffect(() => {
     if (p.route) map.current?.fitTo(p.route.coordinates, 56);
@@ -214,6 +212,9 @@ export default function PlanScreen() {
     };
   };
   const pins = [
+    ...(mode === 'home' && home && !p.waypoints.length
+      ? [{ id: 'home', at: home, color: c.primary, label: `Home: ${home.label}`, onPress: () => pick(home), children: <HomePin color={c.primary} /> }]
+      : []),
     ...p.waypoints.map(pinFor).filter((_, i) => !(p.loop && i === last)),
     ...(picked
       ? [
@@ -307,7 +308,7 @@ export default function PlanScreen() {
       <View style={{ flex: 1 }}>
         <TrailMap
           ref={map}
-          {...(me ? { initialCenter: me } : {})}
+          {...(startCenter ? { initialCenter: startCenter, initialZoom: 13 } : {})}
           lines={lines}
           pins={pins}
           onPress={pick}
