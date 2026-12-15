@@ -99,6 +99,10 @@ export interface AppSettings {
   autoLastRun: Record<string, string>;
   /** Share cards: open the share page after each saved recording. */
   shareAfterRecording: boolean;
+  /** Added in 0.2.31: warn while recording when the speed doesn't fit the activity type. */
+  sportCheck: boolean;
+  /** Saved activities where Keep was pressed on the wrong-type message, newest first (at most 50). */
+  sportCheckKept: string[];
   /** Share cards: last chosen style, line colour, text colour and which numbers show. */
   shareLook: { style: string; line: string; ink: 'light' | 'dark'; title: boolean; brand: boolean; stats: string[] };
 }
@@ -164,6 +168,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoActive: null,
   autoLastRun: {},
   shareAfterRecording: true,
+  sportCheck: true,
+  sportCheckKept: [],
   shareLook: { style: 'panel', line: '#4F7B00', ink: 'light', title: true, brand: true, stats: ['distance', 'time', 'speed'] },
 };
 

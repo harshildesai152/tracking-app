@@ -25,6 +25,8 @@ export const ORS_PROFILE: Record<Sport, string> = {
   // openrouteservice has no motorbike profile, so two-wheelers use the car road network.
   car: 'driving-car',
   'two-wheeler': 'driving-car',
+  // Train or bus recordings are never planned; this only fills the table.
+  transit: 'driving-car',
 };
 
 /** openrouteservice limits a route to this many metres between first and last point. */

@@ -10,7 +10,7 @@ import { Screen } from '../components/Screen';
 import { Button, Card, Chip, Empty, ListRow, SectionTitle, Segmented, StatRow, T } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
-import { SPORT_INFO, SPORT_ORDER } from '../lib/sports';
+import { RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
 import { useApp } from '../state/app';
 
 type Metric = 'distance' | 'gain' | 'time';
@@ -68,7 +68,7 @@ export default function StatsScreen() {
         onChoice={setChoice}
         sport={sport}
         onSport={setSport}
-        sports={SPORT_ORDER.filter((s) => all.some((a) => a.sport === s))}
+        sports={RECORD_SPORTS.filter((s) => all.some((a) => a.sport === s))}
         today={today}
         first={first}
       />

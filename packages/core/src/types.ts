@@ -26,7 +26,9 @@ export type Sport =
   | 'mountain-biking'
   | 'trekking'
   | 'car'
-  | 'two-wheeler';
+  | 'two-wheeler'
+  // Train or bus (added in 0.2.31): someone else drives, so no route planning or road matching.
+  | 'transit';
 
 export const SPORTS: readonly Sport[] = [
   'hiking',
@@ -38,11 +40,14 @@ export const SPORTS: readonly Sport[] = [
   'trekking',
   'car',
   'two-wheeler',
+  'transit',
 ];
 
 /** Recording modes for driving. They use speed instead of pace and are routed on roads. */
 export const VEHICLES: readonly Sport[] = ['car', 'two-wheeler'];
 export const isVehicle = (s: Sport) => s === 'car' || s === 'two-wheeler';
+/** Moved by an engine: a car, a two-wheeler, or a train or bus. Speed instead of pace, no calories or effort. */
+export const isMotorised = (s: Sport) => isVehicle(s) || s === 'transit';
 
 export interface BBox {
   west: number;

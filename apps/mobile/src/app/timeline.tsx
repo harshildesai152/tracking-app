@@ -1,4 +1,4 @@
-import { isVehicle } from '@tracking/core';
+import { isMotorised } from '@tracking/core';
 import type { Activity } from '@tracking/db';
 import { spacing } from '@tracking/ui-tokens';
 import { useEffect, useMemo, useState } from 'react';
@@ -37,7 +37,7 @@ export default function TimelineScreen() {
   const list = useMemo(
     () => {
       const since = period === 'all' ? 0 : Date.now() - PERIOD_DAYS[period] * 86_400_000;
-      return (activities ?? []).filter((a) => a.startedAt >= since && (filter === 'all' || (filter === 'outdoor' ? !isVehicle(a.sport) : a.sport === filter)));
+      return (activities ?? []).filter((a) => a.startedAt >= since && (filter === 'all' || (filter === 'outdoor' ? !isMotorised(a.sport) : a.sport === filter)));
     },
     [activities, filter, period],
   );

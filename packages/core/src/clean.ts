@@ -167,6 +167,45 @@ function removeJumps(pts: TrackPoint[]): TrackPoint[] {
   return cur;
 }
 
+/**
+ * Step 4b (added in 0.2.31): removes fixes that land well behind the way of travel at a speed no
+ * one walks backwards, then the track carries on forward. On a train or in a car the phone
+ * sometimes hands over an old position late, which drew a line back and across again.
+ * A real turn-around keeps going the new way, so the next fix is behind too and nothing is removed.
+ */
+function removeBacktracks(pts: TrackPoint[]): TrackPoint[] {
+  let cur = pts;
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    const out: TrackPoint[] = [];
+    for (let i = 0; i < cur.length; i++) {
+      const a = out[out.length - 1];
+      const b = cur[i] as TrackPoint;
+      const c = cur[i + 1];
+      if (a && c && a.time !== undefined && b.time !== undefined && c.time !== undefined && c.time - a.time <= 120_000 && b.time > a.time) {
+        const kx = 111_320 * Math.cos((a.lat * Math.PI) / 180);
+        const ky = 110_540;
+        const acx = (c.lon - a.lon) * kx;
+        const acy = (c.lat - a.lat) * ky;
+        const ac = Math.hypot(acx, acy);
+        if (ac >= 50) {
+          const along = ((b.lon - a.lon) * kx * acx + (b.lat - a.lat) * ky * acy) / ac;
+          const back = -along;
+          const slack = Math.max(60, 2 * (b.accuracy ?? 0));
+          if (back > slack && back / ((b.time - a.time) / 1000) > 5) {
+            changed = true;
+            continue;
+          }
+        }
+      }
+      out.push(b);
+    }
+    cur = out;
+    if (!changed) break;
+  }
+  return cur;
+}
+
 const shortSpan = (a: TrackPoint, b: TrackPoint, limit: number) => a.time !== undefined && b.time !== undefined && b.time - a.time <= limit;
 
 /** Step 5: folds the wander while standing still into the place where the stay began. */
@@ -226,7 +265,7 @@ export function cleanSegment(seg: readonly TrackPoint[], options: CleanOptions =
   if (lastUsable && lastKept && lastUsable !== lastKept && lastUsable.time !== undefined && lastKept.time !== undefined && lastUsable.time > lastKept.time) {
     kept.push({ ...lastKept, time: lastUsable.time, speed: 0 });
   }
-  return foldStops(removeJumps(kept), o);
+  return foldStops(removeJumps(removeBacktracks(kept)), o);
 }
 
 /** Cleans every segment, keeping empty segments so segment numbers still match. */
@@ -252,9 +291,23 @@ export function trackGaps(seg: readonly TrackPoint[], minTime = 20_000, minDista
     const b = seg[i] as TrackPoint;
     if (a.time === undefined || b.time === undefined) continue;
     const dt = b.time - a.time;
-    if (dt >= minTime && haversine(a, b) >= minDistance) out.push({ from: a, to: b, index: i - 1, duration: dt });
+    const d = haversine(a, b);
+    if (dt >= minTime && d >= minDistance && !steadyMove(a, b, d, dt)) out.push({ from: a, to: b, index: i - 1, duration: dt });
   }
   return out;
+}
+
+/**
+ * Added in 0.2.31: a short break in the fixes at speed, where the distance fits the speed the
+ * phone measured on both sides (a train or car going straight on), is not drawn as a gap.
+ * Before, every 20 s without a fix on a train showed as dashes.
+ */
+function steadyMove(a: TrackPoint, b: TrackPoint, d: number, dt: number): boolean {
+  if (a.speed === undefined || b.speed === undefined || dt > 60_000) return false;
+  const v = (a.speed + b.speed) / 2;
+  if (v < 5) return false;
+  const implied = d / (dt / 1000);
+  return implied >= v * 0.6 && implied <= v * 1.5;
 }
 
 /** Splits a segment at its gaps: solid parts with GPS, and the straight links across the gaps. */

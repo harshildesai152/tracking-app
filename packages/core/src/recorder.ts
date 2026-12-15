@@ -115,6 +115,21 @@ export class ActivityRecorder {
     };
   }
 
+  /**
+   * The same recording with another activity type (added in 0.2.31), for when the wrong one was
+   * picked. Every stored fix, the timer and the pause state carry over; only the cleaning rules
+   * and the moving-speed threshold follow the new type.
+   */
+  withSport(sport: Sport, filter: FixFilterOptions = {}): ActivityRecorder {
+    const r = new ActivityRecorder(sport, filter);
+    r.status = this.status;
+    r.segments = this.segments.map((s) => s.slice());
+    r.startedAt = this.startedAt;
+    r.runningSince = this.runningSince;
+    r.accumulated = this.accumulated;
+    return r;
+  }
+
   /** Restores an unfinished recording after the app was restarted. */
   static restore(sport: Sport, segments: TrackPoint[][], startedAt: number, elapsed: number, filter?: FixFilterOptions) {
     const r = new ActivityRecorder(sport, filter);

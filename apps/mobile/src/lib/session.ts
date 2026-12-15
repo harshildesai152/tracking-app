@@ -2,6 +2,7 @@ import {
   ActivityRecorder,
   Announcer,
   AutoPauseDetector,
+  checkSport,
   countsSteps,
   fixFilterFor,
   movingThresholdFor,
@@ -9,6 +10,7 @@ import {
   noteToAnnounce,
   notesAhead,
   placeNotes,
+  recentMovement,
   RouteTracker,
   type PlacedNote,
   type LatLng,
@@ -16,17 +18,21 @@ import {
   type NavigationState,
   type RecordingSnapshot,
   type Sport,
+  type SportSuggestion,
   type TrackPoint,
 } from '@tracking/core';
-import { FITNESS_SPEED_FACTOR, type AppSettings, type RouteNote } from '@tracking/db';
+import { defaultName, FITNESS_SPEED_FACTOR, type AppSettings, type RouteNote } from '@tracking/db';
 import { planRouteAny } from '@tracking/providers';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
+import { AppState } from 'react-native';
+import { RecordingNotification } from '../../modules/recording-notification';
 import { getRepos } from './db';
 import { currentPosition, onFixes, startLocationUpdates, stopLocationUpdates } from './location';
 import { deletePhotoFile } from './photos';
 import { getOrsKey, providerContext } from './providers';
 import { bindRecordingNotification, ensureNotificationPermission } from './recordingNotification';
+import { SPORT_INFO } from './sports';
 import { ensureStepPermission, stepCounter } from './steps';
 
 export interface ActiveRoute extends NavigableRoute {
@@ -59,6 +65,8 @@ export interface SessionState {
   noteAhead: (PlacedNote<RouteNote> & { ahead: number }) | null;
   /** Steps counted by the phone's step sensor so far, or null when steps aren't counted. */
   steps: number | null;
+  /** Added in 0.2.31: the speed doesn't fit the activity type (walking on a train); offers better types. */
+  sportHint: SportSuggestion | null;
 }
 
 type Listener = () => void;
@@ -85,6 +93,7 @@ class Session {
     notes: [],
     noteAhead: null,
     steps: null,
+    sportHint: null,
   };
   private routeNotes: RouteNote[] = [];
   private announcedNotes = new Set<string>();
@@ -105,6 +114,9 @@ class Session {
   private lastManeuverIndex: number | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
   private autoPause: AutoPauseDetector | null = null;
+  /** Types already warned about in this recording, so each warning comes once. */
+  private warnedSports = new Set<Sport>();
+  private lastSportCheck = 0;
 
   get snapshot(): SessionState {
     return this.state;
@@ -370,7 +382,9 @@ class Session {
     if (this.stepsOn) stepCounter.stop();
     this.stepsOn = false;
     this.stepBase = 0;
-    this.set({ steps: null, activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [], autoPaused: false, notes: [], noteAhead: null });
+    this.warnedSports = new Set();
+    this.lastSportCheck = 0;
+    this.set({ sportHint: null, steps: null, activityId: null, recording: null, route: null, nav: null, lastSpoken: null, rerouting: false, rerouteError: null, lineColor: null, stops: [], autoPaused: false, notes: [], noteAhead: null });
   }
 
   /** Called by the background location task with new fixes. */
@@ -417,7 +431,73 @@ class Session {
     if (accepted) {
       this.announceSplit(snap.stats.distance, snap.elapsed);
       await this.flush();
+      this.checkSportLive(snap);
     }
+  }
+
+  /**
+   * Added in 0.2.31. Every 30 seconds, looks at the last 5 minutes and, when the speed doesn't fit
+   * the type (walking at train speed), says so once per type: on the recording screen, and with a
+   * notification when the app isn't open. It never changes the type by itself.
+   */
+  private checkSportLive(snap: RecordingSnapshot) {
+    if (this.settings?.sportCheck === false || snap.status !== 'recording') return;
+    const now = Date.now();
+    if (now - this.lastSportCheck < 30_000) return;
+    this.lastSportCheck = now;
+    if (this.warnedSports.has(snap.sport)) return;
+    const recent = recentMovement(snap.segments);
+    const total = snap.stats.distance;
+    const steps = this.state.steps != null && total > 0 ? (this.state.steps * recent.distance) / total : null;
+    const hint = checkSport({ sport: snap.sport, distance: recent.distance, movingTime: recent.time, steps });
+    if (!hint || !hint.suggest.length) return;
+    this.warnedSports.add(snap.sport);
+    this.set({ sportHint: hint });
+    if (AppState.currentState === 'active') return;
+    const imperial = this.units === 'imperial';
+    const speed = imperial ? `${Math.round(hint.speedKmh / 1.609)} mph` : `${Math.round(hint.speedKmh)} km/h`;
+    const first = SPORT_INFO[hint.suggest[0] as Sport].label.toLowerCase();
+    try {
+      RecordingNotification?.testReminder?.(
+        `Still ${SPORT_INFO[snap.sport].label.toLowerCase()}?`,
+        `You're moving at about ${speed}. Open Tracking App to change the type to ${first} or another one.`,
+      );
+    } catch {
+      // Notifications are off; the screen still shows it.
+    }
+  }
+
+  /** Hides the wrong-type message without changing anything. */
+  dismissSportHint() {
+    this.set({ sportHint: null });
+  }
+
+  /**
+   * Added in 0.2.31: changes the type of the running recording, for when the wrong one was picked.
+   * Every point, the timer and pauses stay; distance, speed, calories and the line follow the new type.
+   */
+  async changeSport(sport: Sport) {
+    const rec = this.recorder;
+    const id = this.state.activityId;
+    if (!rec || !id || rec.sport === sport) return;
+    await this.flush();
+    const repos = await getRepos();
+    const a = await repos.activities.get(id);
+    const patch: { sport: Sport; name?: string } = { sport };
+    if (a && a.name === defaultName(rec.sport, a.startedAt)) patch.name = defaultName(sport, a.startedAt);
+    await repos.activities.update(id, patch);
+    this.recorder = rec.withSport(sport, fixFilterFor(sport));
+    this.autoPause = new AutoPauseDetector(movingThresholdFor(sport));
+    if (!this.stepsOn && countsSteps(sport) && (this.settings?.countSteps ?? true)) {
+      await ensureStepPermission();
+      this.stepsOn = stepCounter.start();
+      if (this.stepsOn) {
+        this.stepBase = 0;
+        await repos.activities.setSteps(id, 0);
+        if (rec.currentStatus === 'paused') stepCounter.setPaused(true);
+      }
+    }
+    this.set({ recording: this.recorder.snapshot(), sportHint: null, steps: this.stepsOn ? this.currentSteps() : null });
   }
 
   private splitLength() {
@@ -443,7 +523,7 @@ class Session {
     };
     const one = this.units === 'imperial' ? 'mile' : 'kilometre';
     const sport = this.recorder.sport;
-    const fast = sport === 'car' || sport === 'two-wheeler' || sport.endsWith('cycling') || sport === 'mountain-biking';
+    const fast = sport === 'car' || sport === 'two-wheeler' || sport === 'transit' || sport.endsWith('cycling') || sport === 'mountain-biking';
     const per = covered > 0 && splitTime > 0 ? (fast ? `average speed ${Math.round((covered / (splitTime / 1000)) * (this.units === 'imperial' ? 2.23694 : 3.6))} ${this.units === 'imperial' ? 'miles' : 'kilometres'} per hour` : `pace ${spoken((splitTime * step) / covered)} per ${one}`) : '';
     this.say(`${n} ${unit}. Time ${spoken(elapsed)}.${per ? ` Last ${one} ${per}.` : ''}`);
   }

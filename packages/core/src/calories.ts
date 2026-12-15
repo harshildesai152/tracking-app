@@ -5,6 +5,9 @@ export const DEFAULT_WEIGHT_KG = 70;
 
 const ON_FOOT: ReadonlySet<Sport> = new Set<Sport>(['walking', 'hiking', 'trekking', 'running']);
 const CYCLING: ReadonlySet<Sport> = new Set<Sport>(['road-cycling', 'gravel-cycling', 'mountain-biking']);
+/** Average moving speeds (metres per minute) above which on foot or on a bike can't be right: 25 and 60 km/h. */
+const FOOT_LIMIT = 25_000 / 60;
+const BIKE_LIMIT = 60_000 / 60;
 
 /** Whether the phone's step counter means anything for this sport. */
 export function countsSteps(sport: Sport): boolean {
@@ -34,6 +37,10 @@ export function caloriesBurned(a: { sport: Sport; distance: number; movingTime: 
   const defaultWeight = !(weightKg && weightKg > 0);
   const v = a.distance / minutes; // metres per minute
   const grade = Math.min(0.4, Math.max(0, a.gain) / a.distance);
+  // Added in 0.2.31: a speed nobody reaches on foot (over 25 km/h) or on a bike (over 60 km/h)
+  // means the wrong activity type was picked, for example walking on a train. No calories then.
+  if (ON_FOOT.has(a.sport) && v > FOOT_LIMIT) return null;
+  if (CYCLING.has(a.sport) && v > BIKE_LIMIT) return null;
 
   if (ON_FOOT.has(a.sport)) {
     // Above about 8 km/h people run, even when the activity is called a walk.

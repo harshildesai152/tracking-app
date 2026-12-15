@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFormat } from '../lib/format';
-import { SPORT_INFO, SPORT_ORDER } from '../lib/sports';
+import { RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
 import { useApp } from '../state/app';
 import { Button, Chip, T } from './ui';
 
@@ -70,7 +70,7 @@ export function FilterBar({
             </Row>
             <Row title="Sport">
               <Chip label="All" selected={value.sport === 'all'} onPress={() => set({ sport: 'all' })} />
-              {SPORT_ORDER.map((k) => (
+              {RECORD_SPORTS.map((k) => (
                 <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={value.sport === k} onPress={() => set({ sport: k })} />
               ))}
             </Row>

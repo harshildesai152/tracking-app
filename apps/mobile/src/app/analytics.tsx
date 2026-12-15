@@ -36,7 +36,7 @@ import { Card, Chip, Empty, Icon, ListRow, SectionTitle, T, type IconName } from
 import { clockLabel } from '../lib/activityAnalysis';
 import { useFormat } from '../lib/format';
 import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
-import { SPORT_INFO, SPORT_ORDER } from '../lib/sports';
+import { RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
 import { useApp } from '../state/app';
 
 type Metric = 'distance' | 'time' | 'count' | 'gain';
@@ -92,7 +92,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   const filtered = !('preset' in choice) || choice.preset !== 'last90' || sport !== 'all';
   const prevLabel = `${shortDay(prev.from)} to ${shortDay(prev.to)}`;
   // Each sport keeps its own colour wherever it shows, in the app's fixed sport order.
-  const sportColor = (s: Sport) => palette[SPORT_ORDER.indexOf(s)] ?? c.outline;
+  const sportColor = (s: Sport) => palette[RECORD_SPORTS.indexOf(s)] ?? c.outline;
 
   if (!all.length)
     return (
@@ -153,7 +153,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
         onChoice={setChoice}
         sport={sport}
         onSport={setSport}
-        sports={SPORT_ORDER.filter((s) => all.some((a) => a.sport === s))}
+        sports={RECORD_SPORTS.filter((s) => all.some((a) => a.sport === s))}
         today={today}
         first={first}
       />

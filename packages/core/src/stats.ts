@@ -192,13 +192,13 @@ export interface FixFilterOptions {
 export function fixFilterFor(sport: Sport): FixFilterOptions {
   // Vehicles: GPS is often 35 to 50 m rough between buildings and under flyovers, and the
   // Doppler speed makes the rough fixes safe to use; small steps keep turns in lanes.
-  if (sport === 'car' || sport === 'two-wheeler') return { maxAccuracy: 50, minDistance: 3, maxSpeed: 85, stationarySpeed: 1 };
+  if (sport === 'car' || sport === 'two-wheeler' || sport === 'transit') return { maxAccuracy: 50, minDistance: 3, maxSpeed: 85, stationarySpeed: 1 };
   return {};
 }
 
 /** Below this speed (m/s) a stretch of the track counts as stopped. Vehicles creep in traffic, so theirs is higher. */
 export function movingThresholdFor(sport: Sport): number {
-  return sport === 'car' || sport === 'two-wheeler' ? 1.5 : 0.5;
+  return sport === 'car' || sport === 'two-wheeler' || sport === 'transit' ? 1.5 : 0.5;
 }
 
 /**

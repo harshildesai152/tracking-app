@@ -7,7 +7,7 @@ import type { Sport } from './types';
  * because a kilometre on a bike takes far less effort. Driving counts nothing.
  */
 export function effortScore(a: { sport: Sport; distance: number; gain: number }): number {
-  if (a.sport === 'car' || a.sport === 'two-wheeler') return 0;
+  if (a.sport === 'car' || a.sport === 'two-wheeler' || a.sport === 'transit') return 0;
   const cycling = a.sport === 'road-cycling' || a.sport === 'gravel-cycling' || a.sport === 'mountain-biking';
   const km = Math.max(0, a.distance) / 1000;
   return (cycling ? km / 4 : km) + Math.max(0, a.gain) / 100;

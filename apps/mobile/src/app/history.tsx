@@ -18,7 +18,7 @@ import { session } from '../lib/session';
 import { SPORT_INFO } from '../lib/sports';
 import { useApp } from '../state/app';
 
-const kindOf = (a: Activity) => (isVehicle(a.sport) ? a.sport : 'outdoor');
+const kindOf = (a: Activity) => (isVehicle(a.sport) || a.sport === 'transit' ? a.sport : 'outdoor');
 
 /** Saves a recorded line as a route, or reuses the one saved from it before, then starts navigation. */
 async function navigateAlong(repos: Repositories, points: TrackPoint[], name: string, sport: Activity['sport'], joined?: { starts: number[]; names: string[] }, saved?: () => void) {
@@ -279,6 +279,7 @@ export default function HistoryScreen() {
             kinds={[
               { key: 'car', label: 'Car' },
               { key: 'two-wheeler', label: 'Two-wheeler' },
+              { key: 'transit', label: 'Train or bus' },
               { key: 'outdoor', label: 'On foot and bike' },
             ]}
           />

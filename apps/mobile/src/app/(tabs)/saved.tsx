@@ -43,7 +43,7 @@ export default function SavedScreen() {
   const q = search.trim().toLowerCase();
   const doneSearched = q ? activities.filter((a) => a.name.toLowerCase().includes(q)) : activities;
   const doneShown = useMemo(
-    () => applyFilter(doneSearched, doneFilter, (a) => ({ name: a.name, sport: a.sport, distance: a.distance, gain: a.gain, at: a.startedAt }), (a) => (isVehicle(a.sport) ? a.sport : 'outdoor')),
+    () => applyFilter(doneSearched, doneFilter, (a) => ({ name: a.name, sport: a.sport, distance: a.distance, gain: a.gain, at: a.startedAt }), (a) => (isVehicle(a.sport) || a.sport === 'transit' ? a.sport : 'outdoor')),
     [doneSearched, doneFilter],
   );
   const routesShown = useMemo(
@@ -113,6 +113,7 @@ export default function SavedScreen() {
           kinds={[
             { key: 'car', label: 'Car' },
             { key: 'two-wheeler', label: 'Two-wheeler' },
+            { key: 'transit', label: 'Train or bus' },
             { key: 'outdoor', label: 'On foot and bike' },
           ]}
         /> : null}

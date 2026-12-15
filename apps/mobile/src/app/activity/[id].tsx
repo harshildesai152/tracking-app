@@ -1,6 +1,6 @@
-import { cadence, caloriesBurned, countRounds, effortScore, ELEVATION_RULES, haversine, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type TrackPoint } from '@tracking/core';
+import { cadence, caloriesBurned, checkSport, countRounds, effortScore, ELEVATION_RULES, haversine, isMotorised, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type Sport, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
-import { FITNESS_SPEED_FACTOR } from '@tracking/db';
+import { defaultName, FITNESS_SPEED_FACTOR } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View } from 're
 import { ActionMenu } from '../../components/ActionMenu';
 import { CollectionPicker } from '../../components/CollectionPicker';
 import { Sheet } from '../../components/Sheet';
+import { SportHint, SportSheet } from '../../components/SportPicker';
 import { PhotoViewer } from '../../components/PhotoViewer';
 import { ProfileChart } from '../../components/ProfileChart';
 import { Screen } from '../../components/Screen';
@@ -33,7 +34,7 @@ type Section = 'route' | 'stops' | 'elevation' | 'pace';
 
 export default function ActivityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repos, colors: c, settings, dataVersion, dataChanged } = useApp();
+  const { repos, colors: c, settings, setSetting, dataVersion, dataChanged } = useApp();
   const live = useSession();
   const f = useFormat();
   const map = useRef<TrailMapHandle>(null);
@@ -51,6 +52,8 @@ export default function ActivityDetail() {
   const [busy, setBusy] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('route');
   const [eleCursor, setEleCursor] = useState<number | null>(null);
+  // Changing the activity type of a saved activity (added in 0.2.31).
+  const [typeSheet, setTypeSheet] = useState(false);
   const [paceCursor, setPaceCursor] = useState<number | null>(null);
 
   useEffect(() => {
@@ -109,6 +112,12 @@ export default function ActivityDetail() {
     if (all.length) setTimeout(() => map.current?.fitTo(all, 40), 300);
   }, [all]);
 
+  // Wrong-type check on the saved numbers (added in 0.2.31), unless Keep was pressed for this one.
+  const sportHint =
+    a && a.status === 'finished' && settings.sportCheck && !settings.sportCheckKept.includes(a.id)
+      ? checkSport({ sport: a.sport, distance: a.distance, movingTime: a.movingTime, maxSpeed: a.maxSpeed, steps: a.steps })
+      : null;
+
   if (a === undefined) return <Screen title="Activity">{null}</Screen>;
   if (a === null)
     return (
@@ -118,6 +127,27 @@ export default function ActivityDetail() {
     );
 
   const info = SPORT_INFO[a.sport];
+
+  // Changes the type and works the numbers out again from the stored points: the line cleaning,
+  // moving time, speed or pace, calories and effort all follow the new type. A name the app gave
+  // ("Morning walk") follows too; a name you typed stays.
+  const changeType = async (to: Sport) => {
+    setBusy('type');
+    try {
+      const patch: { sport: Sport; name?: string } = { sport: to };
+      if (a.name === defaultName(a.sport, a.startedAt)) patch.name = defaultName(to, a.startedAt);
+      await repos.activities.update(a.id, patch);
+      await repos.activities.refreshStats(a.id);
+      // A road line made for a walk or drive is wrong for a train or bus, which doesn't follow roads.
+      if (to === 'transit' && matched) await repos.activities.setMatchedLine(a.id, null);
+      dataChanged();
+    } catch (e) {
+      Alert.alert('Type not changed', (e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const keepType = () => void setSetting('sportCheckKept', [a.id, ...settings.sportCheckKept.filter((x) => x !== a.id)].slice(0, 50));
   const color = activityColor(a);
   const speedSport = an?.speedSport ?? false;
   const avg = speedSport ? f.speed(a.averageSpeed) : f.pace(a.averageSpeed);
@@ -314,6 +344,7 @@ export default function ActivityDetail() {
         <ActionMenu
           title="Activity options"
           actions={[
+            { key: 'type', label: 'Change activity type', icon: info.icon, hint: `Now ${info.label.toLowerCase()}. Calories, pace and the line are worked out again.`, loading: busy === 'type', onPress: () => setTypeSheet(true) },
             { key: 'card', label: 'Share a picture card', icon: 'image', hint: 'For Instagram, Facebook, chats or your gallery', onPress: () => router.push(`/share-activity?id=${a.id}`) },
             { key: 'gpx', label: 'Share GPX file', icon: 'ios-share', hint: settings.privacyZone ? 'Your privacy zone is left out' : undefined, onPress: shareFile },
             { key: 'summary', label: 'Share a summary', icon: 'share', onPress: () => void Share.share({ message: summaryText }) },
@@ -382,6 +413,18 @@ export default function ActivityDetail() {
           </View>
         </View>
 
+        {sportHint ? (
+          <SportHint
+            hint={sportHint}
+            sport={a.sport}
+            imperial={f.units === 'imperial'}
+            busy={busy === 'type'}
+            onChange={(to) => void changeType(to)}
+            onOther={() => setTypeSheet(true)}
+            onKeep={keepType}
+          />
+        ) : null}
+
         <View style={[st.grid, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
           <BigStat label="Moving time" value={clockLabel(a.movingTime)} />
           <BigStat label="Length" value={f.distance(a.distance)} />
@@ -426,10 +469,10 @@ export default function ActivityDetail() {
                 {a.matchedDistance != null ? <StatLine label="Distance on roads" value={f.distance(a.matchedDistance)} /> : null}
                 {rounds ? <StatLine label="Rounds of the loop" value={String(rounds.count)} hint={`About ${f.distance(rounds.roundLength)} each`} /> : null}
                 {perMinute ? <StatLine label="Steps per minute" value={String(perMinute)} /> : null}
-                {!isVehicle(a.sport) ? <StatLine label="Effort points" hint="Feeds the fitness trend in Analytics" value={String(Math.round(effortScore(a)))} /> : null}
+                {!isMotorised(a.sport) ? <StatLine label="Effort points" hint="Feeds the fitness trend in Analytics" value={String(Math.round(effortScore(a)))} /> : null}
               </View>
               <T v="bodySm" tone="muted">
-                {`Moving time counts only while you moved faster than about ${isVehicle(a.sport) ? '5 km/h' : '2 km/h'}.`}
+                {`Moving time counts only while you moved faster than about ${isMotorised(a.sport) ? '5 km/h' : '2 km/h'}.`}
                 {kcal
                   ? kcal.defaultWeight
                     ? ` Calories are for an average ${f.units === 'imperial' ? '154 lb' : '70 kg'} person. Add your weight in Settings, Body, steps and calories, for your own number.`
@@ -702,6 +745,14 @@ export default function ActivityDetail() {
         ) : null}
 
       </ScrollView>
+      <SportSheet
+        open={typeSheet}
+        onClose={() => setTypeSheet(false)}
+        current={a.sport}
+        suggest={sportHint?.suggest}
+        onPick={(to) => void changeType(to)}
+        note="Distance, moving time, speed or pace, calories and the line are worked out again from the recorded points. Nothing is deleted."
+      />
       <Sheet open={picking} onClose={() => setPicking(false)} title="Add to a collection">
         <CollectionPicker type="activity" itemId={a.id} onDone={() => setPicking(false)} />
       </Sheet>

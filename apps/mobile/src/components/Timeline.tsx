@@ -1,4 +1,4 @@
-import { isVehicle } from '@tracking/core';
+import { isMotorised } from '@tracking/core';
 import type { Activity, ActivityPhoto, ActivityStop } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
@@ -22,6 +22,7 @@ const VERB: Record<Activity['sport'], string> = {
   trekking: 'went trekking',
   car: 'went for a drive',
   'two-wheeler': 'went for a ride',
+  transit: 'took a train or bus',
 };
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -113,7 +114,7 @@ function Entry({ a, place, last, showMap, stopInfo, stopPlaces }: { a: Activity;
           </View>
           <View style={[st.chip, { backgroundColor: c.surfaceContainer }]}>
             <Icon name={info.icon} size={14} color={c.onSurface} />
-            <T v="labelSm">{isVehicle(a.sport) ? info.label : info.short}</T>
+            <T v="labelSm">{isMotorised(a.sport) ? info.label : info.short}</T>
           </View>
         </View>
 
@@ -149,7 +150,7 @@ function Entry({ a, place, last, showMap, stopInfo, stopPlaces }: { a: Activity;
         <View style={{ flexDirection: 'row' }}>
           <Stat label="Distance" value={f.distance(a.distance)} />
           <Stat label={speed ? 'Avg speed' : 'Pace'} value={speed ? f.speed(a.averageSpeed) : f.pace(a.averageSpeed)} />
-          {isVehicle(a.sport) ? <Stat label="Top speed" value={f.speed(a.maxSpeed)} /> : <Stat label="Climb" value={f.elevation(a.gain)} />}
+          {isMotorised(a.sport) ? <Stat label="Top speed" value={f.speed(a.maxSpeed)} /> : <Stat label="Climb" value={f.elevation(a.gain)} />}
         </View>
         {showMap ? <TrackMap activityId={a.id} height={150} color={activityColor(a)} /> : null}
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>

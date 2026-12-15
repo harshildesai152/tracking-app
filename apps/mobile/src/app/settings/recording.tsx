@@ -39,6 +39,13 @@ export default function RecordingSettingsScreen() {
           value={settings.announceSplits}
           onChange={(v) => setSetting('announceSplits', v)}
         />
+        <ToggleRow
+          icon="rule"
+          title="Warn about a wrong activity type"
+          subtitle="For example walking picked on a train. Suggests a better type; it never changes it by itself."
+          value={settings.sportCheck}
+          onChange={(v) => setSetting('sportCheck', v)}
+        />
       </SettingsGroup>
       <T v="titleMd">After each recording</T>
       <SettingsGroup>

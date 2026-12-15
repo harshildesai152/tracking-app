@@ -7,6 +7,7 @@ import { Alert, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet
 import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuSheet } from '../../components/ActionMenu';
+import { SportHint, SportSheet } from '../../components/SportPicker';
 import { openMusic } from '../../lib/music/open';
 import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
@@ -64,7 +65,7 @@ function SheetHandle({ collapsed, onToggle, label }: { collapsed: boolean; onTog
   );
 }
 
-const TRACK_SPORTS: Sport[] = ['car', 'two-wheeler', ...OUTDOOR_SPORTS];
+const TRACK_SPORTS: Sport[] = ['car', 'two-wheeler', ...OUTDOOR_SPORTS, 'transit'];
 
 /** The extra options of the Navigate panel, in a sheet that opens from the three-dot button. */
 function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -148,7 +149,7 @@ function Idle() {
     void setSetting('recordSport', s);
   };
 
-  const startLabel = sport === 'car' ? 'Start car tracking' : sport === 'two-wheeler' ? 'Start two-wheeler tracking' : `Start ${SPORT_INFO[sport].label.toLowerCase()}`;
+  const startLabel = sport === 'car' ? 'Start car tracking' : sport === 'two-wheeler' ? 'Start two-wheeler tracking' : sport === 'transit' ? 'Start train or bus tracking' : `Start ${SPORT_INFO[sport].label.toLowerCase()}`;
   const start = async () => {
     setBusy(true);
     try {
@@ -280,6 +281,19 @@ function Recording() {
   const stats = rec?.stats;
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState(false);
+  // Changing the activity type while recording (added in 0.2.31).
+  const [typeSheet, setTypeSheet] = useState(false);
+  const [changingType, setChangingType] = useState(false);
+  const changeType = async (to: Sport) => {
+    setChangingType(true);
+    try {
+      await session.changeSport(to);
+    } catch (e) {
+      Alert.alert('Type not changed', (e as Error).message);
+    } finally {
+      setChangingType(false);
+    }
+  };
   // On Android 16 and later, the timer can show next to the clock; say so once if live updates are off for the app.
   const [liveOff, setLiveOff] = useState(false);
   useEffect(() => {
@@ -483,6 +497,17 @@ function Recording() {
             </T>
           </View>
         ) : null}
+        {s.sportHint && rec ? (
+          <SportHint
+            hint={s.sportHint}
+            sport={rec.sport}
+            imperial={settings.units === 'imperial'}
+            busy={changingType}
+            onChange={(to) => void changeType(to)}
+            onOther={() => setTypeSheet(true)}
+            onKeep={() => session.dismissSportHint()}
+          />
+        ) : null}
         {s.rerouteError && !nav?.offRoute ? <Notice tone="warning">{s.rerouteError}</Notice> : null}
         {liveOff && !settings.liveUpdateTipClosed ? (
           <View style={{ gap: spacing.xs }}>
@@ -512,11 +537,24 @@ function Recording() {
           />
           <Button label="Finish" icon="stop" kind="danger" style={{ flex: 1 }} onPress={finish} loading={busy} />
         </View>
+        {rec ? (
+          <SportSheet
+            open={typeSheet}
+            onClose={() => setTypeSheet(false)}
+            current={rec.sport}
+            suggest={s.sportHint?.suggest}
+            onPick={(to) => void changeType(to)}
+            note="Everything recorded so far stays. Distance, speed, calories and steps follow the new type."
+          />
+        ) : null}
         <MenuSheet
           open={menu}
           onClose={() => setMenu(false)}
           title="While recording"
           actions={[
+            rec
+              ? { key: 'type', label: 'Change activity type', hint: `Now ${SPORT_INFO[rec.sport].label.toLowerCase()}. Picked the wrong one? Nothing recorded is lost.`, icon: SPORT_INFO[rec.sport].icon, onPress: () => setTypeSheet(true) }
+              : null,
             { key: 'stop', label: 'Add a stop here', hint: 'Mark where you are, with photos and a note', icon: 'add-location-alt', loading: adding, onPress: () => void addStop() },
             s.route?.id
               ? {

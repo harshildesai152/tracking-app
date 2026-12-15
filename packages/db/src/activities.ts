@@ -590,6 +590,7 @@ const SPORT_LABEL: Record<Sport, string> = {
   trekking: 'Trek',
   car: 'Drive',
   'two-wheeler': 'Ride',
+  transit: 'Train or bus ride',
 };
 
 /** "Morning hike", "Evening run", from the local start time. */

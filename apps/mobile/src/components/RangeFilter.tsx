@@ -3,7 +3,7 @@ import { spacing } from '@tracking/ui-tokens';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { choiceLabel, shortDay, type RangeChoice } from '../lib/ranges';
-import { SPORT_INFO, SPORT_ORDER } from '../lib/sports';
+import { RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
 import { useApp } from '../state/app';
 import { MonthCalendar } from './MonthCalendar';
 import { Sheet, SheetRow } from './Sheet';
@@ -107,7 +107,7 @@ export function RangeFilter({
       ) : null}
       <SheetRow title="Sport">
         <Chip label="All sports" selected={sport === 'all'} onPress={() => onSport('all')} />
-        {SPORT_ORDER.filter((s) => sports.includes(s)).map((s) => (
+        {RECORD_SPORTS.filter((s) => sports.includes(s)).map((s) => (
           <Chip key={s} label={SPORT_INFO[s].label} icon={SPORT_INFO[s].icon} selected={sport === s} onPress={() => onSport(s)} />
         ))}
       </SheetRow>

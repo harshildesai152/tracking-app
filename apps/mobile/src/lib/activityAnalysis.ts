@@ -26,6 +26,7 @@ export const ACTIVITY_VERB: Record<Activity['sport'], string> = {
   trekking: 'went trekking',
   car: 'went for a drive',
   'two-wheeler': 'went for a ride',
+  transit: 'took a train or bus',
 };
 
 /** Below this speed (m/s) the pace chart shows a gap, because you were standing still. */

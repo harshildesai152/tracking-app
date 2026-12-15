@@ -5,6 +5,23 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Change the activity type',
+    items: [
+      'While recording: the ... button, Change activity type. Nothing recorded so far is lost',
+      'On a saved activity: its menu, Change activity type. Calories, pace and the line are worked out again',
+      'New type: Train or bus',
+      'If the speed doesn\'t fit the type, like walking at train speed, the app says so and offers a better one, with a notification when the app is closed',
+      'No calories for walking or cycling at speeds nobody reaches on foot or by bike',
+    ],
+  },
+  {
+    title: 'Cleaner lines on trains and in cars',
+    items: [
+      'A short break in GPS at a steady speed is drawn solid. Dashes now only mark a real GPS gap',
+      'An old position the phone hands over late no longer draws a line back and across again',
+    ],
+  },
+  {
     title: 'Share your activity as a picture',
     items: [
       'After a recording, pick from 10 card styles: a map card, a colour card, and see-through cards that sit on top of a photo in a story',

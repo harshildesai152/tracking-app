@@ -45,6 +45,7 @@ export function valhallaCosting(sport: Sport): { costing: string; options?: Reco
     case 'two-wheeler':
       return { costing: 'motorcycle' };
     case 'car':
+    case 'transit':
       return { costing: 'auto' };
   }
 }

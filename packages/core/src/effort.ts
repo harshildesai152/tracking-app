@@ -24,6 +24,7 @@ export const SPORT_MODELS: Record<Sport, SportModel> = {
   // Average door-to-door speeds; climbing does not slow a vehicle noticeably.
   car: { flatSpeed: 45, climbPerHour: Infinity, descentPerHour: Infinity },
   'two-wheeler': { flatSpeed: 38, climbPerHour: Infinity, descentPerHour: Infinity },
+  transit: { flatSpeed: 40, climbPerHour: Infinity, descentPerHour: Infinity },
 };
 
 /** Estimated duration in milliseconds. `personalFlatSpeed` (km/h) overrides the default. */
@@ -52,7 +53,7 @@ export function estimateDifficulty(
   gain: number,
   technicalLevel: 0 | 1 | 2 = 0,
 ): Difficulty {
-  if (sport === 'car' || sport === 'two-wheeler') return distance < 50_000 ? 'easy' : distance < 200_000 ? 'moderate' : 'difficult';
+  if (sport === 'car' || sport === 'two-wheeler' || sport === 'transit') return distance < 50_000 ? 'easy' : distance < 200_000 ? 'moderate' : 'difficult';
   const cycling = sport === 'road-cycling' || sport === 'gravel-cycling' || sport === 'mountain-biking';
   const distKm = distance / 1000;
   // Effort score: kilometres plus climbing expressed as equivalent flat kilometres.
