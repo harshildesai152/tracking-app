@@ -1,4 +1,4 @@
-import { dayKey, pruneReminderDates } from '@tracking/core';
+import { dayKey, pruneReminderDates, stepGoalFrom } from '@tracking/core';
 import type { AppSettings } from '@tracking/db';
 import { Platform } from 'react-native';
 import { RecordingNotification } from '../../modules/recording-notification';
@@ -11,15 +11,13 @@ export function remindersSupported(): boolean {
   return Platform.OS === 'android' && typeof RecordingNotification?.setReminder === 'function';
 }
 
-/** Words for what the plan asks of one day, such as "30 min on foot". */
-export function goalLabel(goal: NonNullable<AppSettings['dailyGoal']>, distance: (m: number) => string): string {
-  const what = goal.kind === 'time' ? `${Math.round(goal.value / 60_000)} min` : goal.kind === 'distance' ? distance(goal.value) : `${goal.value} ${goal.value === 1 ? 'activity' : 'activities'}`;
-  const foot = goal.sports.length && goal.sports.every((s) => ['walking', 'hiking', 'running', 'trekking'].includes(s));
-  return goal.sports.length ? `${what} ${foot ? 'on foot' : 'of your chosen sports'}` : `${what} of any activity`;
+/** Words for what the plan asks of one day, such as "8,000 steps". */
+export function goalLabel(goal: NonNullable<AppSettings['dailyGoal']>, _distance?: (m: number) => string): string {
+  return `${stepGoalFrom(goal).toLocaleString()} steps`;
 }
 
 /** Sets or removes the phone's daily reminder to match the settings. Returns false when this build can't. */
-export async function applyDailyReminder(settings: AppSettings, distance: (m: number) => string): Promise<boolean> {
+export async function applyDailyReminder(settings: AppSettings, distance?: (m: number) => string): Promise<boolean> {
   if (!remindersSupported()) return false;
   const r = settings.dailyReminder;
   if (!r.on || !settings.dailyGoal) {
@@ -31,8 +29,8 @@ export async function applyDailyReminder(settings: AppSettings, distance: (m: nu
     id: PLAN_ID,
     hour: r.hour,
     minute: r.minute,
-    title: 'Time for your daily plan',
-    text: `Today's plan: ${goalLabel(settings.dailyGoal, distance)}. Getting it done keeps your streak going.`,
+    title: 'Time for your daily steps',
+    text: `Today's goal: ${goalLabel(settings.dailyGoal, distance)}. Reaching it keeps your streak going.`,
     days: r.days,
     ...pruneReminderDates(r, dayKey(Date.now(), -new Date().getTimezoneOffset())),
   });
@@ -50,7 +48,7 @@ const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
  * Opens the phone's calendar app with a repeating event for the daily plan at the reminder's
  * time and days, with the calendar's own alert. The person checks it and saves it there.
  */
-export function addReminderToCalendar(settings: AppSettings, distance: (m: number) => string): boolean {
+export function addReminderToCalendar(settings: AppSettings, distance?: (m: number) => string): boolean {
   if (!calendarSupported()) return false;
   const r = settings.dailyReminder;
   const goal = settings.dailyGoal;
@@ -59,11 +57,12 @@ export function addReminderToCalendar(settings: AppSettings, distance: (m: numbe
   if (start.getTime() < Date.now()) start.setDate(start.getDate() + 1);
   // Start on the first chosen weekday, so the first event is a real one.
   for (let i = 0; i < 7 && r.days.length && !r.days.includes(start.getDay() + 1); i++) start.setDate(start.getDate() + 1);
-  const minutes = goal?.kind === 'time' ? Math.max(10, Math.round(goal.value / 60_000)) : 30;
+  // About 100 steps a minute of walking.
+  const minutes = goal ? Math.min(180, Math.max(10, Math.round(stepGoalFrom(goal) / 100))) : 30;
   const rrule = r.days.length && r.days.length < 7 ? `FREQ=WEEKLY;BYDAY=${[...r.days].sort().map((d) => BYDAY[d - 1]).join(',')}` : 'FREQ=DAILY';
   return RecordingNotification!.openCalendarEvent!({
-    title: 'Daily plan',
-    description: goal ? `Today's plan: ${goalLabel(goal, distance)}. From Tracking App.` : 'Daily activity, from Tracking App.',
+    title: 'Daily steps',
+    description: goal ? `Today's goal: ${goalLabel(goal, distance)}. From Tracking App.` : 'Daily walk, from Tracking App.',
     begin: start.getTime(),
     end: start.getTime() + minutes * 60_000,
     rrule,
@@ -91,11 +90,11 @@ export function reminderHealth(): ReminderHealth | null {
 }
 
 /** Shows the reminder right away, so the person can check it reaches them. */
-export async function testDailyReminder(settings: AppSettings, distance: (m: number) => string): Promise<boolean> {
+export async function testDailyReminder(settings: AppSettings, distance?: (m: number) => string): Promise<boolean> {
   if (typeof RecordingNotification?.testReminder !== 'function') return false;
   await ensureNotificationPermission();
   const goal = settings.dailyGoal;
-  RecordingNotification.testReminder('Time for your daily plan', goal ? `Today's plan: ${goalLabel(goal, distance)}. This is a test reminder.` : 'This is a test reminder.');
+  RecordingNotification.testReminder('Time for your daily steps', goal ? `Today's goal: ${goalLabel(goal, distance)}. This is a test reminder.` : 'This is a test reminder.');
   return true;
 }
 

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type ActivityFact,
   addDays,
   CHALLENGES,
   challengeProgress,
   cumulativeDistance,
+  dailySteps,
   dailyTotals,
   dayKey,
   distanceHistogram,
@@ -18,13 +20,16 @@ import {
   rangeBuckets,
   recordsOf,
   reminderOn,
+  STEP_GOAL_DEFAULT,
   sportShares,
+  stepGoalDays,
+  stepGoalFrom,
+  stepsOf,
   streaks,
   timeOfDaySplit,
   toggleReminderDay,
   unitFor,
   weeklyBuckets,
-  type ActivityFact,
 } from '../src/insights';
 
 const IST = 330;
@@ -153,5 +158,34 @@ describe('reminder calendar', () => {
     expect(g[0]).toEqual([null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
     expect(g.flat().filter(Boolean)).toHaveLength(31);
     expect(g.every((w) => w.length === 7)).toBe(true);
+  });
+});
+
+describe('daily step goal', () => {
+  const stepWalk = (day: string, steps: number | null, metres = 0, hour = 7): ActivityFact => ({ startedAt: at(day, hour), sport: 'walking', distance: metres, movingTime: 60_000, gain: 0, steps });
+  it('uses the step sensor count, and estimates from distance only when there is none', () => {
+    expect(stepsOf(stepWalk('2026-12-10', 4321, 3000))).toEqual({ steps: 4321, estimated: false });
+    expect(stepsOf(stepWalk('2026-12-10', null, 3000))).toEqual({ steps: 4000, estimated: true });
+    expect(stepsOf({ ...stepWalk('2026-12-10', null, 5000), sport: 'road-cycling' })).toEqual({ steps: 0, estimated: false });
+  });
+  it('adds up each day and marks the days the goal was reached', () => {
+    const steps = dailySteps([stepWalk('2026-12-10', 5000), stepWalk('2026-12-10', 3500, 0, 18), stepWalk('2026-12-11', 7999)], IST);
+    expect(steps.get('2026-12-10')).toEqual({ steps: 8500, estimated: false });
+    expect([...stepGoalDays(steps, 8000)]).toEqual(['2026-12-10']);
+  });
+  it('breaks the streak on a missed day but keeps today open until it ends', () => {
+    const steps = dailySteps(['2026-12-10', '2026-12-11', '2026-12-13'].map((d) => stepWalk(d, 9000)), IST);
+    const met = stepGoalDays(steps, 8000);
+    expect(streaks(met, '2026-12-13')).toEqual({ current: 1, best: 2, todayDone: true });
+    expect(streaks(met, '2026-12-14')).toEqual({ current: 1, best: 2, todayDone: false });
+    expect(streaks(met, '2026-12-15').current).toBe(0);
+  });
+  it('turns an older plan into a step target', () => {
+    expect(stepGoalFrom(null)).toBe(STEP_GOAL_DEFAULT);
+    expect(stepGoalFrom({ kind: 'steps', value: 10_000 })).toBe(10_000);
+    expect(stepGoalFrom({ kind: 'time', value: 30 * 60_000 })).toBe(3000);
+    expect(stepGoalFrom({ kind: 'distance', value: 5000 })).toBe(6500);
+    expect(stepGoalFrom({ kind: 'activities', value: 1 })).toBe(STEP_GOAL_DEFAULT);
+    expect(stepGoalFrom({ kind: 'steps', value: 10 })).toBe(1000);
   });
 });

@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Daily plan is now a step goal',
+    items: [
+      'Progress, Daily plan: set how many steps you want each day, such as 8,000',
+      'Steps from the walks, hikes, treks and runs you record count towards it, live while you record',
+      'A day counts for your streak only when it reaches the goal. A day that ends under it breaks the streak; today stays open until midnight',
+      'An older time or distance plan was turned into about the same number of steps. Challenges are gone',
+    ],
+  },
+  {
     title: 'Change the activity type',
     items: [
       'While recording: the ... button, Change activity type. Nothing recorded so far is lost',

@@ -1,3 +1,4 @@
+import { countsSteps } from './calories';
 import type { Sport } from './types';
 
 /** The few facts about a finished activity that goals, streaks, challenges and analytics need. */
@@ -9,6 +10,8 @@ export interface ActivityFact {
   gain: number;
   maxSpeed?: number;
   averageSpeed?: number;
+  /** Steps the phone's step sensor counted, or null/undefined when it didn't count them. */
+  steps?: number | null;
 }
 
 export interface DayTotal {
@@ -112,6 +115,78 @@ export function goalDays(acts: readonly ActivityFact[], goal: DailyGoal, offsetM
   const out = new Set<string>();
   for (const [k, t] of totals) if (goalProgress(t, goal) >= 1) out.add(k);
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Daily step goal.
+
+export const STEP_GOAL_DEFAULT = 8000;
+export const STEP_GOAL_MIN = 1000;
+export const STEP_GOAL_MAX = 50_000;
+export const STEP_GOAL_PRESETS = [3000, 5000, 7500, 10_000, 12_500, 15_000];
+
+/** Average step length in metres, for walks and runs saved without a step count. */
+const STRIDE_M = { walk: 0.75, run: 1.0 };
+
+/** One activity's steps: the step sensor's count when there is one, otherwise an estimate from the distance on foot. Other sports have none. */
+export function stepsOf(a: ActivityFact): { steps: number; estimated: boolean } {
+  if (!countsSteps(a.sport)) return { steps: 0, estimated: false };
+  if (a.steps != null && a.steps > 0) return { steps: Math.round(a.steps), estimated: false };
+  if (a.distance <= 0) return { steps: 0, estimated: false };
+  return { steps: Math.round(a.distance / (a.sport === 'running' ? STRIDE_M.run : STRIDE_M.walk)), estimated: true };
+}
+
+export interface DaySteps {
+  steps: number;
+  /** Some of the day's steps are estimated from distance. */
+  estimated: boolean;
+}
+
+/** Steps per local day, from walks, hikes, treks and runs. */
+export function dailySteps(acts: readonly ActivityFact[], offsetMinutes: number): Map<string, DaySteps> {
+  const out = new Map<string, DaySteps>();
+  for (const a of acts) {
+    const s = stepsOf(a);
+    if (s.steps <= 0) continue;
+    const k = dayKey(a.startedAt, offsetMinutes);
+    const t = out.get(k) ?? { steps: 0, estimated: false };
+    t.steps += s.steps;
+    t.estimated ||= s.estimated;
+    out.set(k, t);
+  }
+  return out;
+}
+
+/** The days the step goal was reached. */
+export function stepGoalDays(steps: ReadonlyMap<string, DaySteps>, target: number): Set<string> {
+  const out = new Set<string>();
+  if (target <= 0) return out;
+  for (const [k, t] of steps) if (t.steps >= target) out.add(k);
+  return out;
+}
+
+/** Keeps a step goal in range, rounded to 500 steps. */
+export function clampStepGoal(n: number): number {
+  if (!Number.isFinite(n)) return STEP_GOAL_DEFAULT;
+  return Math.min(STEP_GOAL_MAX, Math.max(STEP_GOAL_MIN, Math.round(n / 500) * 500));
+}
+
+/**
+ * A daily step target from a saved plan. A step plan keeps its number; an older time, distance or
+ * activity plan becomes about the same walking in steps (100 steps a minute, 0.75 m a step).
+ */
+export function stepGoalFrom(goal: { kind: string; value: number } | null | undefined): number {
+  if (!goal) return STEP_GOAL_DEFAULT;
+  switch (goal.kind) {
+    case 'steps':
+      return clampStepGoal(goal.value);
+    case 'time':
+      return clampStepGoal((goal.value / 60_000) * 100);
+    case 'distance':
+      return clampStepGoal(goal.value / STRIDE_M.walk);
+    default:
+      return STEP_GOAL_DEFAULT;
+  }
 }
 
 export type ChallengeKind = 'streak' | 'distance' | 'time' | 'climb' | 'count';

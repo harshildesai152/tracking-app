@@ -75,8 +75,11 @@ export interface AppSettings {
   lastMapCenter: { lat: number; lon: number } | null;
   /** Pause the timer by itself while standing still, and carry on when moving again. */
   autoPause: boolean;
-  /** The daily plan: what counts as a done day for the streak. Null until set. */
-  dailyGoal: { kind: 'time' | 'distance' | 'activities'; value: number; sports: Sport[] } | null;
+  /**
+   * The daily plan: a step target that makes a day count for the streak. Null until set.
+   * Older versions also saved time, distance or activity plans; the app turns those into steps when it opens.
+   */
+  dailyGoal: { kind: 'steps' | 'time' | 'distance' | 'activities'; value: number; sports: Sport[] } | null;
   /** A daily reminder for the plan, at this local time, on these days (1 = Sunday to 7 = Saturday; empty = every day). */
   dailyReminder: { on: boolean; hour: number; minute: number; days: number[]; extraDates?: string[]; skipDates?: string[] };
   /** Challenges the person joined, with the local day they joined (YYYY-MM-DD). */

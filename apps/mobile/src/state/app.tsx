@@ -1,9 +1,11 @@
-import { DEFAULT_SETTINGS, type AppSettings, type Repositories } from '@tracking/db';
-import { darkColors, lightColors, type ColorScheme } from '@tracking/ui-tokens';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { FOOT_SPORTS, stepGoalFrom } from '@tracking/core';
+import { type AppSettings, DEFAULT_SETTINGS, type Repositories } from '@tracking/db';
+import { type ColorScheme, darkColors, lightColors } from '@tracking/ui-tokens';
 import * as SystemUI from 'expo-system-ui';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Appearance, useColorScheme } from 'react-native';
 import { getRepos } from '../lib/db';
+import { applyDailyReminder } from '../lib/reminders';
 
 interface AppState {
   repos: Repositories;
@@ -29,7 +31,14 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
   useEffect(() => {
     getRepos()
       .then(async (r) => {
-        setSettings(await r.settings.getAll());
+        const s = await r.settings.getAll();
+        // The daily plan is steps only now: turn an older time, distance or activity plan into a step target.
+        if (s.dailyGoal && s.dailyGoal.kind !== 'steps') {
+          s.dailyGoal = { kind: 'steps', value: stepGoalFrom(s.dailyGoal), sports: FOOT_SPORTS };
+          await r.settings.set('dailyGoal', s.dailyGoal).catch(() => {});
+          if (s.dailyReminder.on) void applyDailyReminder(s).catch(() => {});
+        }
+        setSettings(s);
         setRepos(r);
       })
       .catch((e: Error) => setError(e.message));

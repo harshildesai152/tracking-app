@@ -1,22 +1,20 @@
 import {
-  CHALLENGES,
-  challengeProgress,
-  dailyTotals,
+  clampStepGoal,
+  countsSteps,
+  dailySteps,
   dayKey,
   FOOT_SPORTS,
-  forSports,
-  goalDays,
-  goalProgress,
   lastDays,
   pruneReminderDates,
   reminderOn,
+  STEP_GOAL_PRESETS,
+  stepGoalDays,
+  stepGoalFrom,
   streaks,
   toggleReminderDay,
   weekdayOf,
   type ActivityFact,
-  type ChallengeDef,
-  type DailyGoal,
-  type GoalKind,
+  type Sport,
 } from '@tracking/core';
 import type { Activity } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
@@ -24,11 +22,11 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { ActionMenu } from '../components/ActionMenu';
-import { ProgressBar, Ring } from '../components/Charts';
+import { Ring } from '../components/Charts';
 import { Screen } from '../components/Screen';
 import { CalendarKey, MonthCalendar } from '../components/MonthCalendar';
 import { Sheet, SheetRow } from '../components/Sheet';
-import { Button, Card, Chip, Icon, IconButton, ListRow, Notice, SectionTitle, Segmented, T, ToggleRow } from '../components/ui';
+import { Button, Card, Chip, Icon, IconButton, Notice, SectionTitle, T, ToggleRow } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { ensureNotificationPermission } from '../lib/recordingNotification';
 import { addReminderToCalendar, applyDailyReminder, calendarSupported, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, testDailyReminder, type ReminderHealth } from '../lib/reminders';
@@ -36,12 +34,10 @@ import { session } from '../lib/session';
 import { useApp } from '../state/app';
 import { useSession } from '../state/useSession';
 
-const TIME_PRESETS = [10, 20, 30, 45, 60].map((m) => m * 60_000);
-const DISTANCE_PRESETS = [1000, 2000, 3000, 5000, 10_000];
-const COUNT_PRESETS = [1, 2];
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const DEFAULT_GOAL: DailyGoal = { kind: 'time', value: 30 * 60_000, sports: FOOT_SPORTS };
+/** Steps as a short label under the week's dots, such as 8.2k. */
+const short = (n: number) => (n >= 1000 ? `${String(Math.floor(n / 100) / 10)}k` : String(Math.round(n)));
 
 export default function GoalsScreen() {
   return <GoalsView />;
@@ -61,30 +57,38 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
     repos.activities.list({ limit: 10_000 }).then((list: Activity[]) => setActs(list.filter((a) => a.status === 'finished')));
   }, [repos, dataVersion]);
 
-  const g = goal ?? DEFAULT_GOAL;
-  const totals = useMemo(() => dailyTotals(forSports(acts, g.sports), offset), [acts, g, offset]);
-  const met = useMemo(() => goalDays(acts, g, offset), [acts, g, offset]);
+  // The plan is a daily step target. Steps come from walks, hikes, treks and runs recorded in the app.
+  const target = stepGoalFrom(goal);
+  const g = { kind: 'steps' as const, value: target, sports: FOOT_SPORTS };
+  const steps = useMemo(() => dailySteps(acts, offset), [acts, offset]);
+  // Steps of a walk being recorded right now count towards today as they come in.
+  const liveSteps = live.activityId && live.recording && countsSteps(live.recording.sport) && live.recording.startedAt != null && dayKey(live.recording.startedAt, offset) === today ? live.steps ?? 0 : 0;
+  const todaySteps = (steps.get(today)?.steps ?? 0) + liveSteps;
+  const todayEstimated = steps.get(today)?.estimated ?? false;
+  const met = useMemo(() => {
+    const out = stepGoalDays(steps, target);
+    if (todaySteps >= target) out.add(today);
+    return out;
+  }, [steps, target, todaySteps, today]);
+  // Today stays open until midnight: the streak only breaks once a day ends under the goal.
   const streak = streaks(met, today);
-  const todayTotal = totals.get(today);
-  const progress = goalProgress(todayTotal, g);
+  const progress = target > 0 ? todaySteps / target : 0;
   const week = lastDays(today, 7);
+  const n = (v: number) => v.toLocaleString();
+  const left = Math.max(0, target - todaySteps);
 
-  const amount = (kind: GoalKind, v: number) => (kind === 'time' ? f.duration(v) : kind === 'distance' ? f.distance(v) : `${v} ${v === 1 ? 'activity' : 'activities'}`);
-  const done = g.kind === 'time' ? todayTotal?.time ?? 0 : g.kind === 'distance' ? todayTotal?.distance ?? 0 : todayTotal?.count ?? 0;
-  const left = Math.max(0, g.value - done);
-
-  const setGoal = async (next: DailyGoal) => {
+  const setTarget = async (value: number) => {
+    const next = { kind: 'steps' as const, value: clampStepGoal(value), sports: FOOT_SPORTS };
     await setSetting('dailyGoal', next);
     if (settings.dailyReminder.on) await applyDailyReminder({ ...settings, dailyGoal: next }, f.distance);
   };
-  const setKind = (kind: GoalKind) => setGoal({ ...g, kind, value: kind === 'time' ? 30 * 60_000 : kind === 'distance' ? 3000 : 1 });
 
   const reminder = settings.dailyReminder;
   const setReminder = async (patch: Partial<typeof reminder>) => {
     const next = { ...reminder, ...patch };
-    if (next.on && !goal) await setSetting('dailyGoal', g);
+    if (next.on && goal?.kind !== 'steps') await setSetting('dailyGoal', g);
     await setSetting('dailyReminder', next);
-    const ok = await applyDailyReminder({ ...settings, dailyGoal: goal ?? g, dailyReminder: next }, f.distance);
+    const ok = await applyDailyReminder({ ...settings, dailyGoal: g, dailyReminder: next }, f.distance);
     if (!ok && next.on) Alert.alert('Reminder not set', 'Daily reminders need the newest version of the app on Android.');
   };
   const clock = new Date(2000, 0, 1, reminder.hour, reminder.minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -103,7 +107,6 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
   const addToCalendar = () => {
     if (!addReminderToCalendar(settings, f.distance)) Alert.alert('No calendar app found', 'Install or turn on a calendar app on this phone, then try again.');
   };
-  const [challengesOpen, setChallengesOpen] = useState(false);
 
   // What the phone reports about the reminder; read again when you come back to the app,
   // such as after allowing notifications in Android settings.
@@ -136,8 +139,6 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
     setHealth(reminderHealth());
     if (!ok) Alert.alert('Test not available', 'Install the newest version of the app to send a test reminder.');
   };
-  const challengeValue = (def: ChallengeDef, v: number) =>
-    def.kind === 'streak' ? `${v} of ${def.target} days` : def.kind === 'distance' ? `${f.distance(v)} of ${f.distance(def.target)}` : def.kind === 'time' ? `${f.duration(v)} of ${f.duration(def.target)}` : def.kind === 'climb' ? `${f.elevation(v)} of ${f.elevation(def.target)}` : `${v} of ${def.target}`;
 
   const startWalk = async () => {
     if (live.activityId) {
@@ -145,7 +146,7 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
       return;
     }
     try {
-      const sport = g.sports.length ? (g.sports.includes(settings.defaultSport) ? settings.defaultSport : g.sports[0]!) : settings.recordSport ?? settings.defaultSport;
+      const sport: Sport = FOOT_SPORTS.includes(settings.defaultSport) ? settings.defaultSport : 'walking';
       await session.start(sport, null);
       router.push('/navigate');
     } catch (e) {
@@ -153,26 +154,18 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
     }
   };
 
-  const joined = settings.challenges;
-  const join = (def: ChallengeDef) => setSetting('challenges', [...joined.filter((j) => j.id !== def.id), { id: def.id, joined: today }]);
-  const leave = (def: ChallengeDef) =>
-    Alert.alert(`Leave "${def.title}"?`, 'Your progress in it is cleared. Your activities stay.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: () => void setSetting('challenges', joined.filter((j) => j.id !== def.id)) },
-    ]);
 
   return (
     <Screen
       title="Daily plan and streaks"
-      subtitle="From activities saved on this phone"
+      subtitle="Steps from walks, hikes and runs you record"
       back={back}
       right={
         <ActionMenu
           title="Daily plan"
           label="Daily plan options"
           actions={[
-            { key: 'plan', label: 'Change plan and reminder', icon: 'tune', onPress: () => setSettingsOpen(true) },
-            { key: 'challenges', label: 'Join or leave challenges', icon: 'flag', onPress: () => setChallengesOpen(true) },
+            { key: 'plan', label: 'Change step goal and reminder', icon: 'tune', onPress: () => setSettingsOpen(true) },
             reminder.on && calendarSupported()
               ? { key: 'calendar', label: "Add to my phone's calendar", icon: 'event', hint: 'A repeating event at your reminder time', onPress: () => addToCalendar() }
               : null,
@@ -184,9 +177,9 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
       <Card style={{ gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
           <Ring fraction={progress} color={progress >= 1 ? c.primary : c.tertiary}>
-            <T v="headlineSm">{`${Math.min(999, Math.round(progress * 100))}%`}</T>
+            <T v="headlineSm">{short(todaySteps)}</T>
             <T v="labelSm" tone="muted">
-              today
+              {`of ${short(target)}`}
             </T>
           </Ring>
           <View style={{ flex: 1, gap: spacing.xs }}>
@@ -200,36 +193,49 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         </View>
         <T v="bodyMd">
           {progress >= 1
-            ? `Today's plan is done: ${amount(g.kind, done)}. Nice work.`
+            ? `Goal reached: ${n(todaySteps)} steps today. Today counts for your streak.`
             : streak.current && !streak.todayDone
-              ? `${amount(g.kind, left)} more today keeps your ${streak.current}-day streak going.`
-              : `${amount(g.kind, left)} to go today.`}
+              ? `${n(left)} more steps today keeps your ${streak.current}-day streak going.`
+              : `${n(todaySteps)} of ${n(target)} steps today, ${n(left)} to go.`}
         </T>
+        {progress < 1 ? (
+          <T v="bodySm" tone="muted">
+            {`Today counts once you reach ${n(target)} steps. A day that ends under the goal breaks the streak.${todayEstimated ? ' Walks saved without a step count use an estimate from their distance.' : ''}`}
+          </T>
+        ) : todayEstimated ? (
+          <T v="bodySm" tone="muted">
+            Walks saved without a step count use an estimate from their distance.
+          </T>
+        ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {week.map((d) => {
             const ok = met.has(d);
             const isToday = d === today;
+            const daySteps = isToday ? todaySteps : steps.get(d)?.steps ?? 0;
             return (
-              <View key={d} style={{ alignItems: 'center', gap: 4 }}>
+              <View key={d} style={{ alignItems: 'center', gap: 4 }} accessible accessibilityLabel={`${DAY_NAMES[weekdayOf(d)]}: ${n(daySteps)} steps, ${ok ? 'goal reached' : isToday ? 'still open' : 'goal missed'}`}>
                 <T v="labelSm" tone="muted">
                   {DAY_LETTERS[weekdayOf(d)]}
                 </T>
                 <View style={[st.dot, { backgroundColor: ok ? c.primary : c.surfaceContainerHighest, borderColor: isToday ? c.onSurface : 'transparent' }]}>
-                  {ok ? <Icon name="check" size={16} color={c.onPrimary} /> : null}
+                  {ok ? <Icon name="check" size={16} color={c.onPrimary} /> : !isToday ? <Icon name="close" size={14} color={c.outline} /> : null}
                 </View>
+                <T v="labelSm" tone="muted">
+                  {daySteps ? short(daySteps) : '0'}
+                </T>
               </View>
             );
           })}
         </View>
-        {progress < 1 ? <Button label={live.activityId ? 'Go to the recording' : 'Start now'} icon="directions-walk" onPress={startWalk} /> : null}
+        {progress < 1 ? <Button label={live.activityId ? 'Go to the recording' : 'Start a walk'} icon="directions-walk" onPress={startWalk} /> : null}
       </Card>
 
-      <Pressable onPress={() => setSettingsOpen(true)} accessibilityRole="button" accessibilityLabel="Change plan and reminder">
+      <Pressable onPress={() => setSettingsOpen(true)} accessibilityRole="button" accessibilityLabel="Change step goal and reminder">
         <Card style={{ gap: spacing.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <Icon name="flag" size={20} color={c.primary} />
             <T v="titleMd" style={{ flex: 1 }}>
-              {goal ? `Every day: ${goalLabel(goal, f.distance)}` : `No plan yet, counting ${goalLabel(g, f.distance)}`}
+              {goal ? `Every day: ${goalLabel(g)}` : `No goal set yet, counting ${goalLabel(g)}`}
             </T>
             <Icon name="tune" size={22} color={c.onSurfaceVariant} />
           </View>
@@ -266,12 +272,13 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
           look={(d) => {
             const remind = reminder.on && d >= today && reminderOn(d, reminder);
             const did = met.has(d);
+            const daySteps = d === today ? todaySteps : steps.get(d)?.steps ?? 0;
             return {
               fill: did ? c.primary : remind ? c.secondaryContainer : undefined,
               text: did ? c.onPrimary : remind ? c.onSecondaryContainer : undefined,
               ring: d === today ? c.onSurface : undefined,
-              dot: !did && (totals.get(d)?.count ?? 0) > 0 ? c.tertiary : undefined,
-              label: [did ? 'plan done' : '', remind ? `reminder at ${clock}` : ''].filter(Boolean).join(', '),
+              dot: !did && daySteps > 0 ? c.tertiary : undefined,
+              label: [daySteps ? `${n(daySteps)} steps` : '', did ? 'goal reached' : '', remind ? `reminder at ${clock}` : ''].filter(Boolean).join(', '),
             };
           }}
           onPress={(d) => void toggleDay(d)}
@@ -279,9 +286,9 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         />
         <CalendarKey
           items={[
-            { color: c.primary, label: 'Plan done' },
+            { color: c.primary, label: 'Goal reached' },
             { color: c.secondaryContainer, label: 'Reminder' },
-            { color: c.tertiary, label: 'Some activity' },
+            { color: c.tertiary, label: 'Some steps' },
           ]}
         />
         <T v="bodySm" tone="muted">
@@ -289,68 +296,26 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         </T>
       </Card>
 
-      <SectionTitle>Challenges</SectionTitle>
-      {CHALLENGES.filter((def) => joined.some((j) => j.id === def.id)).map((def) => {
-        const j = joined.find((x) => x.id === def.id)!;
-        const p = challengeProgress(def, j.joined, acts, offset, today);
-        return (
-          <Card key={def.id} style={{ gap: spacing.sm }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <Icon name={p.done ? 'emoji-events' : 'flag'} size={22} color={p.done ? '#C99700' : c.primary} />
-              <T v="titleMd" style={{ flex: 1 }}>
-                {def.title}
-              </T>
-            </View>
-            <ProgressBar fraction={p.fraction} color={p.done ? c.primary : p.missed ? c.outline : c.tertiary} />
-            <T v="bodySm">{p.done ? `Done: ${challengeValue(def, p.value)}.` : p.missed ? `Ended at ${challengeValue(def, p.value)}. Join again to try once more.` : `${challengeValue(def, p.value)} • ${p.daysLeft} ${p.daysLeft === 1 ? 'day' : 'days'} left`}</T>
-          </Card>
-        );
-      })}
-      <ListRow
-        icon="flag"
-        title={joined.length ? 'Join or leave challenges' : 'Join a challenge'}
-        subtitle={`${CHALLENGES.length} challenges, such as walking every day for a week`}
-        onPress={() => setChallengesOpen(true)}
-      />
-
-      <Sheet open={challengesOpen} onClose={() => setChallengesOpen(false)} title="Challenges">
-        {CHALLENGES.map((def) => {
-          const j = joined.find((x) => x.id === def.id);
-          return (
-            <View key={def.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <View style={{ flex: 1 }}>
-                <T v="titleMd">{def.title}</T>
-                <T v="bodySm" tone="muted">
-                  {def.description}
-                </T>
-              </View>
-              {j ? <Chip label="Leave" onPress={() => leave(def)} /> : <Chip label="Join" icon="add" selected onPress={() => void join(def)} />}
-            </View>
-          );
-        })}
-      </Sheet>
-
-      <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Plan and reminder">
-        <SheetRow title="Daily plan">
-          <View style={{ width: '100%' }}>
-            <Segmented<GoalKind>
-              options={[
-                { key: 'time', label: 'Time' },
-                { key: 'distance', label: 'Distance' },
-                { key: 'activities', label: 'Activities' },
-              ]}
-              value={g.kind}
-              onChange={(k) => void setKind(k)}
-            />
-          </View>
-          {(g.kind === 'time' ? TIME_PRESETS : g.kind === 'distance' ? DISTANCE_PRESETS : COUNT_PRESETS).map((v) => (
-            <Chip key={v} label={amount(g.kind, v)} selected={!!goal && g.value === v} onPress={() => void setGoal({ ...g, value: v })} />
+      <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Step goal and reminder">
+        <SheetRow title="Daily step goal">
+          <IconButton icon="remove" label="500 steps fewer" onPress={() => void setTarget(target - 500)} />
+          <T v="headlineSm" style={{ minWidth: 96, textAlign: 'center' }}>
+            {n(target)}
+          </T>
+          <IconButton icon="add" label="500 steps more" onPress={() => void setTarget(target + 500)} />
+          {STEP_GOAL_PRESETS.map((v) => (
+            <Chip key={v} label={n(v)} selected={goal?.kind === 'steps' && target === v} onPress={() => void setTarget(v)} />
           ))}
         </SheetRow>
-        <SheetRow title="What counts">
-          <Chip label="On foot" icon="directions-walk" selected={g.sports.length > 0} onPress={() => void setGoal({ ...g, sports: FOOT_SPORTS })} />
-          <Chip label="Any activity" icon="all-inclusive" selected={g.sports.length === 0} onPress={() => void setGoal({ ...g, sports: [] })} />
-        </SheetRow>
+        <T v="bodySm" tone="muted">
+          Steps come from the walks, hikes, treks and runs you record in the app. A day counts for your streak once it reaches the goal.
+        </T>
+        {!settings.countSteps ? (
+          <>
+            <Notice icon="directions-walk">Step counting is off, so walks use an estimate from their distance.</Notice>
+            <Button label="Turn on step counting" icon="directions-walk" kind="outline" onPress={() => { setSettingsOpen(false); router.push('/settings/body'); }} />
+          </>
+        ) : null}
         <ToggleRow icon="alarm" title="Daily reminder" subtitle={reminder.on ? `${clock}, ${daysLabel(reminder.days)}` : 'Off'} value={reminder.on} onChange={(v) => void setReminder({ on: v })} />
         {reminder.on ? (
           <>
