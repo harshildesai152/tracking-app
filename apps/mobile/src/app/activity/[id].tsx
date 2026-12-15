@@ -1,4 +1,4 @@
-import { cadence, caloriesBurned, checkSport, countRounds, effortScore, ELEVATION_RULES, haversine, isMotorised, isVehicle, STATS_VERSION, trimPrivacyZone, type LatLng, type Sport, type TrackPoint } from '@tracking/core';
+import { cadence, caloriesBurned, checkSport, countRounds, effortScore, ELEVATION_RULES, groupSplits, haversine, isMotorised, isVehicle, splitGroupSize, STATS_VERSION, trimPrivacyZone, type LatLng, type Sport, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
 import { defaultName, FITNESS_SPEED_FACTOR } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
@@ -55,6 +55,7 @@ export default function ActivityDetail() {
   // Changing the activity type of a saved activity (added in 0.2.31).
   const [typeSheet, setTypeSheet] = useState(false);
   const [paceCursor, setPaceCursor] = useState<number | null>(null);
+  const [showSplits, setShowSplits] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -656,46 +657,76 @@ export default function ActivityDetail() {
               emptyText={an && !an.hasTime ? 'This activity has no times, so pace cannot be shown.' : 'Not enough movement to draw a profile.'}
               label={speedSport ? 'Speed over time' : 'Pace over time'}
             />
-            {an?.splits.length ? (
-              <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
-                <T v="titleMd">Splits</T>
-                <View style={st.tr}>
-                  <T v="labelMd" tone="muted" style={st.colKm}>
-                    {f.units === 'imperial' ? 'Mile' : 'Km'}
-                  </T>
-                  <T v="labelMd" tone="muted" style={st.colPace}>
-                    {speedSport ? 'Speed' : 'Pace'}
-                  </T>
-                  <View style={{ flex: 1 }} />
-                  <T v="labelMd" tone="muted" style={st.colEle}>
-                    Elev
-                  </T>
-                </View>
-                {an.splits.map((s) => {
-                  const fastest = an.splits.reduce((m, x) => Math.max(m, x.averageSpeed), 0.0001);
-                  const full = s.distance >= unitLen - 1;
+            {an?.splits.length
+              ? (() => {
+                  const group = splitGroupSize(an.splits.length);
+                  const rows = groupSplits(an.splits, group);
+                  const fastest = rows.reduce((m, x) => Math.max(m, x.averageSpeed), 0.0001);
+                  const unit = f.units === 'imperial' ? 'mi' : 'km';
+                  const label = (s: (typeof rows)[number]) => {
+                    const full = s.distance >= group * unitLen - 1;
+                    if (group === 1) return full ? String(s.index) : (s.distance / unitLen).toFixed(2);
+                    const start = (s.index - 1) * group;
+                    const end = full ? String(start + group) : (start + s.distance / unitLen).toFixed(1);
+                    return `${start}–${end}`;
+                  };
                   return (
-                    <View key={s.index} style={st.tr}>
-                      <T v="bodyMd" style={st.colKm}>
-                        {full ? String(s.index) : (s.distance / unitLen).toFixed(2)}
-                      </T>
-                      <T v="titleMd" style={st.colPace}>
-                        {s.averageSpeed > 0 ? (speedSport ? f.speed(s.averageSpeed) : paceLabel(s.averageSpeed, f.units)) : '–'}
-                      </T>
-                      <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: c.surfaceContainerHigh, overflow: 'hidden' }}>
-                        <View style={{ width: `${Math.max(4, (s.averageSpeed / fastest) * 100)}%`, height: '100%', borderRadius: 5, backgroundColor: color }} />
-                      </View>
-                      <T v="bodySm" tone="muted" style={st.colEle}>
-                        {s.elevationChange == null ? '–' : `${s.elevationChange >= 0 ? '+' : '−'}${f.elevation(Math.abs(s.elevationChange))}`}
-                      </T>
+                    <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
+                      <Pressable
+                        onPress={() => setShowSplits((v) => !v)}
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: showSplits }}
+                        accessibilityLabel={showSplits ? 'Hide splits' : 'Show splits'}
+                        style={st.tr}
+                      >
+                        <T v="titleMd" style={{ flex: 1 }}>
+                          Splits
+                        </T>
+                        <T v="labelMd" tone="muted">
+                          {showSplits ? 'Hide' : 'Show splits'}
+                        </T>
+                        <Icon name={showSplits ? 'keyboard-arrow-up' : 'keyboard-arrow-down'} size={22} color={c.onSurfaceVariant} />
+                      </Pressable>
+                      {showSplits ? (
+                        <>
+                          <View style={st.tr}>
+                            <T v="labelMd" tone="muted" style={group === 1 ? st.colKm : st.colRange}>
+                              {f.units === 'imperial' ? 'Mile' : 'Km'}
+                            </T>
+                            <T v="labelMd" tone="muted" style={st.colPace}>
+                              {speedSport ? 'Speed' : 'Pace'}
+                            </T>
+                            <View style={{ flex: 1 }} />
+                            <T v="labelMd" tone="muted" style={st.colEle}>
+                              Elev
+                            </T>
+                          </View>
+                          {rows.map((s) => (
+                            <View key={s.index} style={st.tr}>
+                              <T v="bodyMd" style={group === 1 ? st.colKm : st.colRange}>
+                                {label(s)}
+                              </T>
+                              <T v="titleMd" style={st.colPace}>
+                                {s.averageSpeed > 0 ? (speedSport ? f.speed(s.averageSpeed) : paceLabel(s.averageSpeed, f.units)) : '–'}
+                              </T>
+                              <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: c.surfaceContainerHigh, overflow: 'hidden' }}>
+                                <View style={{ width: `${Math.max(4, (s.averageSpeed / fastest) * 100)}%`, height: '100%', borderRadius: 5, backgroundColor: color }} />
+                              </View>
+                              <T v="bodySm" tone="muted" style={st.colEle}>
+                                {s.elevationChange == null ? '–' : `${s.elevationChange >= 0 ? '+' : '−'}${f.elevation(Math.abs(s.elevationChange))}`}
+                              </T>
+                            </View>
+                          ))}
+                          <T v="bodySm" tone="muted">
+                            {group > 1 ? `Each row covers ${group} ${unit}. ` : ''}
+                            {speedSport ? 'Split speed' : 'Split pace'} uses moving time, so stops do not slow it down.
+                          </T>
+                        </>
+                      ) : null}
                     </View>
                   );
-                })}
-                <T v="bodySm" tone="muted">
-                  Split pace uses moving time, so stops do not slow it down.
-                </T>
-              </View>
-            ) : null}
+                })()
+              : null}
           </View>
         ) : null}
 
@@ -824,6 +855,7 @@ const st = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
   tr: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   colKm: { width: 40 },
+  colRange: { width: 64 },
   colPace: { width: 96 },
   colEle: { width: 64, textAlign: 'right' },
   stop: { borderWidth: 1, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },

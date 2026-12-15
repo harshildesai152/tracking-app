@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activitySeries, bestEfforts, computeSplits, cumulativeClimb, sampleAt, thinSamples } from '../src/activity';
+import { activitySeries, bestEfforts, computeSplits, cumulativeClimb, groupSplits, sampleAt, splitGroupSize, thinSamples } from '../src/activity';
 import { gainLoss, smoothElevations } from '../src/elevation';
 import { destination } from '../src/geo';
 import { computeTrackStats } from '../src/stats';
@@ -95,6 +95,21 @@ describe('activity series', () => {
     const sp = computeSplits([line]);
     expect(sp).toHaveLength(2);
     expect(sp[1]!.distance).toBeCloseTo(500, 0);
+  });
+
+  it('groups splits into bigger rows for long trips', () => {
+    expect(splitGroupSize(12)).toBe(1);
+    expect(splitGroupSize(42)).toBe(5);
+    expect(splitGroupSize(165)).toBe(10);
+    const line = walk(ORIGIN, [[0, 2500]], 10).map((p, i) => ({ ...p, time: i * 5000 }));
+    const sp = computeSplits([line]);
+    const g = groupSplits(sp, 2);
+    expect(g).toHaveLength(2);
+    expect(g[0]!.index).toBe(1);
+    expect(g[0]!.distance).toBeCloseTo(2000, 0);
+    expect(g[0]!.movingTime).toBeCloseTo(sp[0]!.movingTime + sp[1]!.movingTime, 3);
+    expect(g[1]!.distance).toBeCloseTo(500, 0);
+    expect(groupSplits(sp, 1)).toEqual(sp);
   });
 
   it('finds the fastest kilometre', () => {

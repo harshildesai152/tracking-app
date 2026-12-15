@@ -209,6 +209,41 @@ export function computeSplits(
   return out;
 }
 
+/**
+ * How many 1 km (or 1 mile) splits to put in one row of the splits table, so a long trip
+ * stays short: one per row up to 20, then 5, then 10.
+ */
+export function splitGroupSize(count: number): number {
+  if (count <= 20) return 1;
+  if (count <= 60) return 5;
+  return 10;
+}
+
+/**
+ * Joins every `size` splits into one row: distances and times add up, speed is over the
+ * joined moving time, and elevation change is the net change across the row.
+ */
+export function groupSplits(splits: readonly Split[], size: number): Split[] {
+  if (size <= 1) return [...splits];
+  const out: Split[] = [];
+  for (let i = 0; i < splits.length; i += size) {
+    const part = splits.slice(i, i + size);
+    const distance = part.reduce((m, s) => m + s.distance, 0);
+    const elapsed = part.reduce((m, s) => m + s.elapsed, 0);
+    const movingTime = part.reduce((m, s) => m + s.movingTime, 0);
+    const eles = part.map((s) => s.elevationChange).filter((e): e is number => e !== null);
+    out.push({
+      index: out.length + 1,
+      distance,
+      elapsed,
+      movingTime,
+      averageSpeed: movingTime > 0 ? distance / (movingTime / 1000) : 0,
+      elevationChange: eles.length ? eles.reduce((m, e) => m + e, 0) : null,
+    });
+  }
+  return out;
+}
+
 export interface BestEffort {
   /** Target distance in metres. */
   distance: number;
