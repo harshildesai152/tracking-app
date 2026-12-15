@@ -64,6 +64,7 @@ class MusicPlayer {
   private subs: Array<{ remove(): void }> = [];
   private poll: ReturnType<typeof setInterval> | null = null;
   private watchExternal = false;
+  private externalSeen = 0;
   private durationSink: ((id: string, seconds: number) => void) | null = null;
 
   constructor() {
@@ -215,7 +216,11 @@ class MusicPlayer {
       if (np?.packageName && (!np.app || np.app === np.packageName)) np.app = KNOWN_APPS[np.packageName] ?? np.app;
       const patch: Partial<MusicState> = { external: np };
       // With "Other music app" remembered, the bar appears when another app starts playing.
-      if (this.watchExternal && this.snapshot.source === null && np && (np.found ? np.playing : false)) patch.source = 'external';
+      // Without notification access only "something is playing" is known, and a spoken voice cue can look the same,
+      // so that case waits until music has been playing for three checks in a row.
+      const heard = np ? (np.found ? Boolean(np.playing) : Boolean(np.anyPlaying)) : false;
+      this.externalSeen = heard ? this.externalSeen + 1 : 0;
+      if (this.watchExternal && this.snapshot.source === null && np && heard && (np.found || this.externalSeen >= 3)) patch.source = 'external';
       if (this.snapshot.source === 'external' || patch.source === 'external') patch.playing = np?.found ? Boolean(np.playing) : Boolean(np?.anyPlaying);
       this.set(patch);
     } catch {

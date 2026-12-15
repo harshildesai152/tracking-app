@@ -1,5 +1,5 @@
 import { latToTileY, lonToTileX, type BBox, type LatLng } from '@tracking/core';
-import { getJson, ProviderError, type ProviderContext } from './http';
+import { ProviderError, type ProviderContext } from './http';
 import { overpassQuery } from './overpassClient';
 
 /**

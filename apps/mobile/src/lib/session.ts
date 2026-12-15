@@ -163,7 +163,9 @@ class Session {
     this.lastSplit = { distance: Math.floor(snap.stats.distance / step) * step, elapsed: a.elapsed };
     this.set({ activityId: a.id, recording: snap, lineColor: a.lineColor });
     if (countsSteps(a.sport) && a.steps != null && (this.settings?.countSteps ?? true)) {
-      this.stepBase = a.steps;
+      // If the phone's counter kept running while the app restarted, carry on from it rather than counting twice.
+      const running = stepCounter.count();
+      this.stepBase = running == null ? a.steps : Math.max(0, a.steps - Math.round(running));
       this.stepsOn = stepCounter.start();
       if (this.stepsOn && a.status === 'paused') stepCounter.setPaused(true);
       this.set({ steps: a.steps });

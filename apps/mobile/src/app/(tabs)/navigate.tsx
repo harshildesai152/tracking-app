@@ -30,7 +30,6 @@ export default function NavigateScreen() {
   return s.activityId ? <Recording /> : <Idle />;
 }
 
-type Mode = 'car' | 'two-wheeler' | 'outdoor';
 
 /**
  * The grab bar at the top of a bottom panel. Tap it to fold the panel away and see the map,
