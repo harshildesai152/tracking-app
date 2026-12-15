@@ -97,6 +97,10 @@ export interface AppSettings {
   autoActive: { routeId: string; day: string; activityId: string } | null;
   /** Kept by the phone: route id to the day (YYYY-MM-DD) of the window that already recorded. */
   autoLastRun: Record<string, string>;
+  /** Share cards: open the share page after each saved recording. */
+  shareAfterRecording: boolean;
+  /** Share cards: last chosen style, line colour, text colour and which numbers show. */
+  shareLook: { style: string; line: string; ink: 'light' | 'dark'; title: boolean; brand: boolean; stats: string[] };
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -159,6 +163,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoRoutes: [],
   autoActive: null,
   autoLastRun: {},
+  shareAfterRecording: true,
+  shareLook: { style: 'panel', line: '#4F7B00', ink: 'light', title: true, brand: true, stats: ['distance', 'time', 'speed'] },
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

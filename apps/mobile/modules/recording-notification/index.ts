@@ -60,6 +60,10 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   openMusicAccessSettings?(): boolean;
   openAppSettings?(): boolean;
   openMusicPlayer?(): boolean;
+  /** Added in 0.2.30. Copies a PNG into Pictures/Tracking App; null on Android 9 and older or on failure. */
+  saveImageToGallery?(path: string, name: string): string | null;
+  /** Added in 0.2.30. Opens one app's share screen with a saved picture; false when it isn't installed. */
+  shareImageToApp?(contentUri: string, packageName: string): boolean;
 }
 
 /** What another music app is playing. Without notification access only `anyPlaying` is known. */

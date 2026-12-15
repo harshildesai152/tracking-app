@@ -324,8 +324,11 @@ function Recording() {
           setBusy(true);
           try {
             const id = await session.finish();
-            if (id) router.replace(`/activity/${id}`);
-            else Alert.alert('Nothing to save', 'Fewer than two GPS points were recorded, so no activity was saved.');
+            if (id) {
+              router.replace(`/activity/${id}`);
+              // Share cards (0.2.30): opens on top of the saved activity; can be turned off on that page.
+              if (settings.shareAfterRecording) setTimeout(() => router.push(`/share-activity?id=${id}`), 350);
+            } else Alert.alert('Nothing to save', 'Fewer than two GPS points were recorded, so no activity was saved.');
           } catch (e) {
             Alert.alert('Could not finish', (e as Error).message);
           } finally {

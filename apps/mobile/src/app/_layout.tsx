@@ -65,6 +65,7 @@ function Inner() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
           <Stack.Screen name="layers" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="share-activity" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="place/new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
         <MusicBar inTabs={false} />

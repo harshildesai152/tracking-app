@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Share your activity as a picture',
+    items: [
+      'After a recording, pick from 10 card styles: a map card, a colour card, and see-through cards that sit on top of a photo in a story',
+      'Share to Instagram or Facebook, save to your Pictures, copy a short text, or send it any other way',
+      'Customize changes the numbers shown, the line colour, the text colour, and whether the name shows',
+      'Also on any activity: open its menu and choose Share a picture card',
+    ],
+  },
+  {
     title: 'Auto recording',
     items: [
       'Settings, Auto recording: set trips like office to home with a start point, an end point and a time window, daily or on chosen days',

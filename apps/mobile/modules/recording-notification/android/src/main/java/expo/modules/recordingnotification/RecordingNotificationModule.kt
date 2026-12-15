@@ -152,6 +152,10 @@ class RecordingNotificationModule : Module() {
     Function("openAppSettings") { MediaControl.openAppSettings(context) }
     Function("openMusicPlayer") { MediaControl.openPlayer(context) }
 
+    // Share cards (added in 0.2.30).
+    Function("saveImageToGallery") { path: String, name: String -> ShareImage.save(context, path, name) }
+    Function("shareImageToApp") { contentUri: String, packageName: String -> ShareImage.shareTo(context, contentUri, packageName) }
+
     Function("stepSensorStatus") { StepCounter.status(context) }
     Function("startSteps") { StepCounter.start(context) }
     Function("setStepsPaused") { p: Boolean -> StepCounter.setPaused(p); Unit }

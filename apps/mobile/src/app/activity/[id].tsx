@@ -314,6 +314,7 @@ export default function ActivityDetail() {
         <ActionMenu
           title="Activity options"
           actions={[
+            { key: 'card', label: 'Share a picture card', icon: 'image', hint: 'For Instagram, Facebook, chats or your gallery', onPress: () => router.push(`/share-activity?id=${a.id}`) },
             { key: 'gpx', label: 'Share GPX file', icon: 'ios-share', hint: settings.privacyZone ? 'Your privacy zone is left out' : undefined, onPress: shareFile },
             { key: 'summary', label: 'Share a summary', icon: 'share', onPress: () => void Share.share({ message: summaryText }) },
             { key: 'collection', label: 'Add to a collection', icon: 'folder-open', onPress: () => setPicking(true) },
