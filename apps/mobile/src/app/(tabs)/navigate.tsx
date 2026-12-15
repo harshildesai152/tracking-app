@@ -33,36 +33,22 @@ export default function NavigateScreen() {
 type Mode = 'car' | 'two-wheeler' | 'outdoor';
 
 /**
- * The grab bar at the top of a bottom panel. Tap it, or swipe down or up on it,
- * to fold the panel away and see the map, or to bring it back.
+ * The grab bar at the top of a bottom panel. Tap it to fold the panel away and see the map,
+ * or to bring it back; the panel itself can also be dragged.
  */
-function SheetHandle({ collapsed, onToggle, label }: { collapsed: boolean; onToggle: (collapsed: boolean) => void; label: string }) {
+function Grabber({ collapsed, onToggle, label }: { collapsed: boolean; onToggle: (collapsed: boolean) => void; label: string }) {
   const { colors: c } = useApp();
-  const latest = useRef({ collapsed, onToggle });
-  latest.current = { collapsed, onToggle };
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
-        onPanResponderRelease: (_, g) => {
-          if (g.dy > 30 && !latest.current.collapsed) latest.current.onToggle(true);
-          else if (g.dy < -30 && latest.current.collapsed) latest.current.onToggle(false);
-        },
-      }),
-    [],
-  );
   return (
     <Pressable
-      {...pan.panHandlers}
       onPress={() => onToggle(!collapsed)}
       accessibilityRole="button"
       accessibilityLabel={collapsed ? `Show ${label}` : `Hide ${label}`}
+      accessibilityHint="Drag up or down to open or fold the panel"
       accessibilityState={{ expanded: !collapsed }}
       hitSlop={6}
-      style={st.handleArea}
+      style={st.dragArea}
     >
       <View style={[st.grabber, { backgroundColor: c.outlineVariant }]} />
-      <Icon name={collapsed ? 'keyboard-arrow-up' : 'keyboard-arrow-down'} size={22} color={c.onSurfaceVariant} />
     </Pressable>
   );
 }
@@ -72,14 +58,12 @@ const isVerticalDrag = (g: { dx: number; dy: number }) => Math.abs(g.dy) > 8 && 
 /**
  * Makes a bottom panel follow the finger. Drag anywhere on it up or down and it moves with you,
  * then settles open or folded when you let go, by how far and how fast you flicked.
- * Folded, only the top `peek` pixels of the panel stay on screen.
+ * `y` runs from 0 (open) to `span` pixels (folded); `span` is null until the panel has been measured.
  */
-function useDragSheet(collapsed: boolean, onChange: (collapsed: boolean) => void) {
+function useDragSheet(collapsed: boolean, onChange: (collapsed: boolean) => void, span: number | null) {
   const y = useRef(new Animated.Value(0)).current;
-  const [full, setFull] = useState(0);
-  const [peek, setPeek] = useState(0);
-  const offset = full && peek ? Math.max(0, full - peek) : 0;
-  const ready = full > 0 && peek > 0;
+  const ready = span != null;
+  const offset = span ?? 0;
   const latest = useRef({ collapsed, onChange, offset });
   latest.current = { collapsed, onChange, offset };
   const start = useRef(0);
@@ -129,7 +113,7 @@ function useDragSheet(collapsed: boolean, onChange: (collapsed: boolean) => void
   const fullOpacity = y.interpolate({ inputRange: [0, range * 0.6], outputRange: [1, 0], extrapolate: 'clamp' });
   const peekOpacity = y.interpolate({ inputRange: [range * 0.4, range], outputRange: [0, 1], extrapolate: 'clamp' });
 
-  return { y, pan, ready, settle, fullOpacity, peekOpacity, setFull, setPeek };
+  return { y, pan, ready, settle, fullOpacity, peekOpacity };
 }
 
 const TRACK_SPORTS: Sport[] = ['car', 'two-wheeler', ...OUTDOOR_SPORTS, 'transit'];
@@ -188,17 +172,19 @@ function Idle() {
   const [more, setMore] = useState(false);
   const map = useRef<TrailMapHandle>(null);
   const [collapsed, setCollapsed] = useState(settings.navPanelCollapsed);
-  const sheet = useDragSheet(collapsed, (v) => {
-    setCollapsed(v);
-    void setSetting('navPanelCollapsed', v);
-  });
   const [sheetHeight, setSheetHeight] = useState(0);
   // Where the panel's content starts, and how tall the folded summary row is: together they set how much stays on screen when folded.
   const [bodyTop, setBodyTop] = useState(0);
   const [miniHeight, setMiniHeight] = useState(0);
-  useEffect(() => {
-    if (bodyTop && miniHeight) sheet.setPeek(bodyTop + miniHeight + spacing.page);
-  }, [bodyTop, miniHeight, sheet.setPeek]);
+  const peek = bodyTop + miniHeight + spacing.page;
+  const sheet = useDragSheet(
+    collapsed,
+    (v) => {
+      setCollapsed(v);
+      void setSetting('navPanelCollapsed', v);
+    },
+    sheetHeight && bodyTop && miniHeight ? Math.max(0, sheetHeight - peek) : null,
+  );
   const [startCenter] = useState(settings.lastMapCenter ?? settings.homeAddress ?? undefined);
 
   const remember = useCallback(
@@ -265,22 +251,9 @@ function Idle() {
           st.sheet,
           { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingTop: 0, opacity: sheet.ready ? 1 : 0, transform: [{ translateY: sheet.y }] },
         ]}
-        onLayout={(e) => {
-          setSheetHeight(e.nativeEvent.layout.height);
-          sheet.setFull(e.nativeEvent.layout.height);
-        }}
+        onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}
       >
-        <Pressable
-          onPress={() => sheet.settle(!collapsed)}
-          accessibilityRole="button"
-          accessibilityLabel={collapsed ? 'Show tracking options' : 'Hide tracking options'}
-          accessibilityHint="Drag up or down to open or fold the panel"
-          accessibilityState={{ expanded: !collapsed }}
-          hitSlop={6}
-          style={st.dragArea}
-        >
-          <View style={[st.grabber, { backgroundColor: c.outlineVariant }]} />
-        </Pressable>
+        <Grabber collapsed={collapsed} onToggle={(v) => sheet.settle(v)} label="tracking options" />
         <View onLayout={(e) => setBodyTop(e.nativeEvent.layout.y)}>
           <Animated.View style={{ gap: spacing.md, opacity: sheet.fullOpacity }} pointerEvents={collapsed ? 'none' : 'auto'}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -339,7 +312,20 @@ function Recording() {
   const [following, setFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [sheetHeight, setSheetHeight] = useState(300);
+  // The panel folds by shrinking its middle part (the big timer and stats) down to the one-line summary.
+  // The parts above and below it, and both heights of the middle, are measured so the map buttons ride on the panel's top edge.
+  const [topHeight, setTopHeight] = useState(0);
+  const [bottomHeight, setBottomHeight] = useState(0);
+  const [fullHeight, setFullHeight] = useState(0);
+  const [miniHeight, setMiniHeight] = useState(0);
+  const span = fullHeight && miniHeight ? Math.max(0, fullHeight - miniHeight) : null;
+  const sheet = useDragSheet(collapsed, setCollapsed, span);
+  const bodyHeight = useMemo(
+    () => sheet.y.interpolate({ inputRange: [0, span || 1], outputRange: [fullHeight, span ? miniHeight : fullHeight], extrapolate: 'clamp' }),
+    [sheet.y, span, fullHeight, miniHeight],
+  );
+  const lift = useMemo(() => Animated.multiply(bodyHeight, -1), [bodyHeight]);
+  const sheetBase = topHeight + bottomHeight + spacing.page + 2 * spacing.md;
 
   // Zoom in on where you are as soon as recording starts, then keep the map on you.
   // The map may still be loading, and the first GPS fix can come a few seconds later, so this runs
@@ -533,23 +519,21 @@ function Recording() {
         </View>
       )}
 
-      <View style={[st.recenter, { bottom: sheetHeight + spacing.md + 60 }]}>
+      <Animated.View style={[st.recenter, { bottom: sheetBase + spacing.md + 60, transform: [{ translateY: lift }] }]}>
         <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
-      </View>
+      </Animated.View>
       {!following ? (
-        <View style={[st.recenter, { bottom: sheetHeight + spacing.md }]}>
+        <Animated.View style={[st.recenter, { bottom: sheetBase + spacing.md, transform: [{ translateY: lift }] }]}>
           <IconButton icon="my-location" label="Follow my position" filled onPress={() => {
             if (s.lastFix && map.current) map.current.centerOn(s.lastFix, 17).then(() => setFollowing(true));
             else setFollowing(true);
           }} />
-        </View>
+        </Animated.View>
       ) : null}
 
-      <View
-        style={[st.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingTop: 0 }]}
-        onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}
-      >
-        <SheetHandle collapsed={collapsed} onToggle={setCollapsed} label="recording details" />
+      <Animated.View {...sheet.pan.panHandlers} style={[st.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingTop: 0 }]}>
+        <View style={{ gap: spacing.md }} onLayout={(e) => setTopHeight(e.nativeEvent.layout.height)}>
+        <Grabber collapsed={collapsed} onToggle={(v) => sheet.settle(v)} label="recording details" />
         {s.noteAhead && !nav?.arrived ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.xs }} accessibilityLiveRegion="polite">
             <NoteBadge kind={s.noteAhead.note.kind} size={30} />
@@ -563,15 +547,15 @@ function Recording() {
             </View>
           </View>
         ) : null}
-        {collapsed ? (
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: spacing.md }}>
-            <T v="headlineSm">{formatClock(rec?.elapsed ?? 0)}</T>
-            <T v="titleMd" tone="muted">
-              {nav && s.route ? (nav.arrived ? 'Arrived' : `${f.distance(nav.remainingDistance)} left`) : f.distance(stats?.distance ?? 0)}
-            </T>
-          </View>
-        ) : (
-          <>
+        </View>
+        <Animated.View style={{ height: sheet.ready ? bodyHeight : undefined, overflow: 'hidden' }}>
+          <Animated.View
+            style={{ gap: spacing.md, opacity: sheet.ready ? sheet.fullOpacity : 1 }}
+            pointerEvents={collapsed ? 'none' : 'auto'}
+            importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
+            accessibilityElementsHidden={collapsed}
+            onLayout={(e) => setFullHeight(e.nativeEvent.layout.height)}
+          >
         <T v="displayLg" style={{ textAlign: 'center' }}>
           {formatClock(rec?.elapsed ?? 0)}
         </T>
@@ -628,8 +612,22 @@ function Recording() {
             </View>
           </View>
         ) : null}
-          </>
-        )}
+          </Animated.View>
+          {/* The folded summary sits over the top of the full details and fades in as the panel folds. */}
+          <Animated.View
+            style={[st.mini, { alignItems: 'baseline', justifyContent: 'center', gap: spacing.md, opacity: sheet.ready ? sheet.peekOpacity : 0 }]}
+            pointerEvents="none"
+            importantForAccessibility={collapsed ? 'auto' : 'no-hide-descendants'}
+            accessibilityElementsHidden={!collapsed}
+            onLayout={(e) => setMiniHeight(e.nativeEvent.layout.height)}
+          >
+            <T v="headlineSm">{formatClock(rec?.elapsed ?? 0)}</T>
+            <T v="titleMd" tone="muted">
+              {nav && s.route ? (nav.arrived ? 'Arrived' : `${f.distance(nav.remainingDistance)} left`) : f.distance(stats?.distance ?? 0)}
+            </T>
+          </Animated.View>
+        </Animated.View>
+        <View style={{ gap: spacing.md }} onLayout={(e) => setBottomHeight(e.nativeEvent.layout.height)}>
         {s.stops.length ? (
           <View style={st.controls}>
             <Chip label={`${s.stops.length} ${s.stops.length === 1 ? 'stop' : 'stops'}`} icon="place" onPress={() => router.push(`/stop/${s.stops[s.stops.length - 1]!.id}`)} />
@@ -686,7 +684,8 @@ function Recording() {
             { key: 'discard', label: 'Discard this activity', icon: 'delete-outline', danger: true, onPress: discard },
           ]}
         />
-      </View>
+        </View>
+      </Animated.View>
     </View>
   );
 }
@@ -717,7 +716,6 @@ const st = StyleSheet.create({
   recenter: { position: 'absolute', right: spacing.md },
   mode: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radii.lg, borderWidth: 2 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  handleArea: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: 0, marginBottom: -spacing.xs },
   grabber: { width: 40, height: 4, borderRadius: 2 },
   dragArea: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.sm, marginBottom: -spacing.sm },
   mini: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
