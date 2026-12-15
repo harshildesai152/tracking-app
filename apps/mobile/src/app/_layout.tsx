@@ -16,6 +16,7 @@ import { MusicAskSheet } from '../components/MusicAskSheet';
 import { MusicBar } from '../components/MusicBar';
 import { musicPlayer } from '../lib/music/player';
 import { refreshReminders } from '../lib/reminders';
+import { syncPhoneSteps } from '../lib/steps';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
 import { PlannerProvider } from '../state/planner';
@@ -40,6 +41,10 @@ function Inner() {
     // Sets the daily reminder again in case the phone dropped it, such as after the app was force-stopped.
     refreshReminders();
   }, []);
+  // All-day steps for the daily step goal: on when allowed, which also sets the phone's hourly reading again.
+  useEffect(() => {
+    syncPhoneSteps(settings.allDaySteps);
+  }, [settings.allDaySteps]);
   // Auto recording: Android lets the watch start only while the app is open, so check now,
   // whenever the app comes back, and each minute while it is open.
   useEffect(() => {

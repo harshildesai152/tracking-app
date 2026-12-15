@@ -5,6 +5,7 @@ import {
   dayKey,
   FOOT_SPORTS,
   lastDays,
+  mergeDaySteps,
   pruneReminderDates,
   reminderOn,
   STEP_GOAL_PRESETS,
@@ -31,6 +32,7 @@ import { useFormat } from '../lib/format';
 import { ensureNotificationPermission } from '../lib/recordingNotification';
 import { addReminderToCalendar, applyDailyReminder, calendarSupported, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, testDailyReminder, type ReminderHealth } from '../lib/reminders';
 import { session } from '../lib/session';
+import { ensureStepPermission, phoneSteps, stepStatus, syncPhoneSteps, type StepStatus } from '../lib/steps';
 import { useApp } from '../state/app';
 import { useSession } from '../state/useSession';
 
@@ -57,14 +59,54 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
     repos.activities.list({ limit: 10_000 }).then((list: Activity[]) => setActs(list.filter((a) => a.status === 'finished')));
   }, [repos, dataVersion]);
 
-  // The plan is a daily step target. Steps come from walks, hikes, treks and runs recorded in the app.
+  // All-day steps from the phone's step counter, read when the page opens, when the app comes back and each minute.
+  const allDayWanted = settings.allDaySteps && phoneSteps.supported();
+  const [stepState, setStepState] = useState<StepStatus>(() => stepStatus());
+  const [phone, setPhone] = useState<Record<string, number>>(() => (allDayWanted ? phoneSteps.days() : {}));
+  const [since, setSince] = useState<number | null>(() => phoneSteps.since());
+  useEffect(() => {
+    if (!allDayWanted) {
+      setPhone({});
+      return;
+    }
+    const read = async () => {
+      setStepState(stepStatus());
+      if (!phoneSteps.isOn()) return;
+      setPhone(await phoneSteps.sample());
+      setSince(phoneSteps.since());
+    };
+    void read();
+    const sub = AppState.addEventListener('change', (st2) => st2 === 'active' && void read());
+    const t = setInterval(() => AppState.currentState === 'active' && void read(), 60_000);
+    return () => {
+      sub.remove();
+      clearInterval(t);
+    };
+  }, [allDayWanted, dataVersion]);
+  const allowAllDay = async () => {
+    const st2 = await ensureStepPermission();
+    setStepState(st2);
+    if (st2 === 'ok') {
+      syncPhoneSteps(true);
+      setPhone(await phoneSteps.sample());
+      setSince(phoneSteps.since());
+    } else if (st2 === 'denied') void Linking.openSettings();
+  };
+  const allDayCounting = allDayWanted && stepState === 'ok';
+
+  // The plan is a daily step target. Steps come from the phone's step counter all day, and from
+  // walks, hikes, treks and runs recorded in the app; a day takes the larger of the two, never both.
   const target = stepGoalFrom(goal);
   const g = { kind: 'steps' as const, value: target, sports: FOOT_SPORTS };
-  const steps = useMemo(() => dailySteps(acts, offset), [acts, offset]);
+  const recorded = useMemo(() => dailySteps(acts, offset), [acts, offset]);
+  const steps = useMemo(() => mergeDaySteps(recorded, phone), [recorded, phone]);
   // Steps of a walk being recorded right now count towards today as they come in.
   const liveSteps = live.activityId && live.recording && countsSteps(live.recording.sport) && live.recording.startedAt != null && dayKey(live.recording.startedAt, offset) === today ? live.steps ?? 0 : 0;
-  const todaySteps = (steps.get(today)?.steps ?? 0) + liveSteps;
-  const todayEstimated = steps.get(today)?.estimated ?? false;
+  const recordedToday = (recorded.get(today)?.steps ?? 0) + liveSteps;
+  const phoneToday = Math.round(phone[today] ?? 0);
+  const todaySteps = Math.max(recordedToday, phoneToday);
+  const todayEstimated = recordedToday > phoneToday && (recorded.get(today)?.estimated ?? false);
+  const sinceToday = allDayCounting && since != null && dayKey(since, offset) === today;
   const met = useMemo(() => {
     const out = stepGoalDays(steps, target);
     if (todaySteps >= target) out.add(today);
@@ -158,7 +200,7 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
   return (
     <Screen
       title="Daily plan and streaks"
-      subtitle="Steps from walks, hikes and runs you record"
+      subtitle={allDayCounting ? 'Steps from your phone all day' : 'Steps from walks, hikes and runs you record'}
       back={back}
       right={
         <ActionMenu
@@ -200,7 +242,7 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         </T>
         {progress < 1 ? (
           <T v="bodySm" tone="muted">
-            {`Today counts once you reach ${n(target)} steps. A day that ends under the goal breaks the streak.${todayEstimated ? ' Walks saved without a step count use an estimate from their distance.' : ''}`}
+            {`Today counts once you reach ${n(target)} steps. A day that ends under the goal breaks the streak.${todayEstimated ? ' Walks saved without a step count use an estimate from their distance.' : ''}${sinceToday && since != null ? ` All-day counting started at ${new Date(since).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} today, so earlier steps aren't in it.` : ''}`}
           </T>
         ) : todayEstimated ? (
           <T v="bodySm" tone="muted">
@@ -229,6 +271,13 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         </View>
         {progress < 1 ? <Button label={live.activityId ? 'Go to the recording' : 'Start a walk'} icon="directions-walk" onPress={startWalk} /> : null}
       </Card>
+
+      {allDayWanted && stepState === 'denied' ? (
+        <Card style={{ gap: spacing.sm }}>
+          <Notice icon="directions-walk">Allow physical activity access, so all the steps you take during the day count, not only walks you record.</Notice>
+          <Button label="Count all my steps" icon="directions-walk" kind="tonal" onPress={() => void allowAllDay()} />
+        </Card>
+      ) : null}
 
       <Pressable onPress={() => setSettingsOpen(true)} accessibilityRole="button" accessibilityLabel="Change step goal and reminder">
         <Card style={{ gap: spacing.sm }}>
@@ -307,8 +356,22 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
             <Chip key={v} label={n(v)} selected={goal?.kind === 'steps' && target === v} onPress={() => void setTarget(v)} />
           ))}
         </SheetRow>
+        {phoneSteps.supported() ? (
+          <ToggleRow
+            icon="directions-walk"
+            title="Count all-day steps"
+            subtitle={stepState === 'missing' ? 'This phone has no step sensor' : "From the phone's step counter, not only walks you record"}
+            value={settings.allDaySteps}
+            onChange={(v) => {
+              void setSetting('allDaySteps', v);
+              if (v && stepState === 'denied') void allowAllDay();
+            }}
+          />
+        ) : null}
         <T v="bodySm" tone="muted">
-          Steps come from the walks, hikes, treks and runs you record in the app. A day counts for your streak once it reaches the goal.
+          {allDayCounting
+            ? 'Every step your phone counts during the day goes towards the goal. Recorded walks are already in that count, so they are not added twice. A day counts for your streak once it reaches the goal.'
+            : 'Steps come from the walks, hikes, treks and runs you record in the app. A day counts for your streak once it reaches the goal.'}
         </T>
         {!settings.countSteps ? (
           <>

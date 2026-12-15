@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
@@ -161,6 +162,13 @@ class RecordingNotificationModule : Module() {
     Function("setStepsPaused") { p: Boolean -> StepCounter.setPaused(p); Unit }
     Function("stepCount") { StepCounter.count() }
     Function("stopSteps") { StepCounter.stop() }
+
+    // All-day steps for the daily step goal (added in 0.2.38).
+    Function("setDailyStepsOn") { on: Boolean -> DailySteps.setOn(context, on); Unit }
+    Function("dailyStepsOn") { DailySteps.isOn(context) }
+    Function("dailySteps") { DailySteps.days(context) }
+    Function("dailyStepsSince") { DailySteps.since(context) }
+    AsyncFunction("sampleDailySteps") { promise: Promise -> DailySteps.sample(context) { promise.resolve(DailySteps.days(context)) } }
 
     Function("show") { options: ShowOptions ->
       last = options

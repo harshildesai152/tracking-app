@@ -24,7 +24,7 @@ export async function ensureStepPermission(): Promise<StepStatus> {
   try {
     await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION, {
       title: 'Count your steps?',
-      message: "Tracking App uses your phone's step sensor to count steps while you record a walk, hike or run. The count stays on this phone.",
+      message: "Tracking App uses your phone's step sensor to count your steps for your daily step goal and while you record a walk, hike or run. The count stays on this phone.",
       buttonPositive: 'Allow',
       buttonNegative: 'Not now',
     });
@@ -65,3 +65,57 @@ export const stepCounter = {
     }
   },
 };
+
+/**
+ * All-day steps from the phone's step counter, for the daily step goal. The phone reads the
+ * counter now and then (when the app opens, about every hour and just before midnight) and keeps
+ * the steps per local day. Every call is safe on builds and phones without it.
+ */
+export const phoneSteps = {
+  supported(): boolean {
+    return Platform.OS === 'android' && typeof RecordingNotification?.setDailyStepsOn === 'function';
+  },
+  isOn(): boolean {
+    try {
+      return RecordingNotification?.dailyStepsOn?.() ?? false;
+    } catch {
+      return false;
+    }
+  },
+  setOn(on: boolean) {
+    try {
+      RecordingNotification?.setDailyStepsOn?.(on);
+    } catch {
+      // Not available on this build.
+    }
+  },
+  days(): Record<string, number> {
+    try {
+      return RecordingNotification?.dailySteps?.() ?? {};
+    } catch {
+      return {};
+    }
+  },
+  since(): number | null {
+    try {
+      return RecordingNotification?.dailyStepsSince?.() ?? null;
+    } catch {
+      return null;
+    }
+  },
+  async sample(): Promise<Record<string, number>> {
+    try {
+      return (await RecordingNotification?.sampleDailySteps?.()) ?? phoneSteps.days();
+    } catch {
+      return phoneSteps.days();
+    }
+  },
+};
+
+/** Turns all-day counting on or off to match the setting, when the phone can count steps. */
+export function syncPhoneSteps(want: boolean): void {
+  if (!phoneSteps.supported()) return;
+  const on = want && stepStatus() === 'ok';
+  if (on) phoneSteps.setOn(true);
+  else if (!want && phoneSteps.isOn()) phoneSteps.setOn(false);
+}

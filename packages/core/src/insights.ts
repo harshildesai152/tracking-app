@@ -157,6 +157,20 @@ export function dailySteps(acts: readonly ActivityFact[], offsetMinutes: number)
   return out;
 }
 
+/**
+ * Each day's steps from recorded activities and from the phone's all-day step counter. The phone's
+ * count already holds the steps of recorded walks, so a day takes whichever is larger rather than both.
+ */
+export function mergeDaySteps(recorded: ReadonlyMap<string, DaySteps>, phone: Readonly<Record<string, number>>): Map<string, DaySteps> {
+  const out = new Map<string, DaySteps>(recorded);
+  for (const [k, v] of Object.entries(phone)) {
+    const n = Math.round(v);
+    const r = out.get(k);
+    if (n > 0 && (!r || n > r.steps)) out.set(k, { steps: n, estimated: false });
+  }
+  return out;
+}
+
 /** The days the step goal was reached. */
 export function stepGoalDays(steps: ReadonlyMap<string, DaySteps>, target: number): Set<string> {
   const out = new Set<string>();

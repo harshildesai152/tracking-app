@@ -12,6 +12,7 @@ import {
   goalDays,
   hourHistogram,
   inRange,
+  mergeDaySteps,
   monthGrid,
   monthlyBuckets,
   presetRange,
@@ -179,6 +180,13 @@ describe('daily step goal', () => {
     expect(streaks(met, '2026-12-13')).toEqual({ current: 1, best: 2, todayDone: true });
     expect(streaks(met, '2026-12-14')).toEqual({ current: 1, best: 2, todayDone: false });
     expect(streaks(met, '2026-12-15').current).toBe(0);
+  });
+  it('takes the larger of the phone count and recorded walks for a day, never both', () => {
+    const recorded = dailySteps([stepWalk('2026-12-10', 4000), stepWalk('2026-12-11', null, 3000)], IST);
+    const merged = mergeDaySteps(recorded, { '2026-12-10': 9000.4, '2026-12-11': 1200, '2026-12-12': 500 });
+    expect(merged.get('2026-12-10')).toEqual({ steps: 9000, estimated: false });
+    expect(merged.get('2026-12-11')).toEqual({ steps: 4000, estimated: true });
+    expect(merged.get('2026-12-12')).toEqual({ steps: 500, estimated: false });
   });
   it('turns an older plan into a step target', () => {
     expect(stepGoalFrom(null)).toBe(STEP_GOAL_DEFAULT);

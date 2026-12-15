@@ -189,15 +189,20 @@ object DailyReminders {
   }
 }
 
-/** Receives the alarm for one reminder, and the phone's restart to set them again. */
+/** Receives the alarm for one reminder or a step reading, and the phone's restart to set them again. */
 class DailyReminderReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
       DailyReminders.ACTION_FIRE -> intent.getStringExtra("id")?.let { DailyReminders.fire(context, it) }
+      DailySteps.ACTION_SAMPLE -> DailySteps.onAlarm(context, this)
       Intent.ACTION_BOOT_COMPLETED,
       Intent.ACTION_MY_PACKAGE_REPLACED,
       Intent.ACTION_TIME_CHANGED,
-      Intent.ACTION_TIMEZONE_CHANGED,
+      Intent.ACTION_TIMEZONE_CHANGED -> {
+        DailyReminders.rescheduleAll(context)
+        // Read the step counter again: it starts from 0 after a restart.
+        DailySteps.onAlarm(context, this)
+      }
       "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> DailyReminders.rescheduleAll(context)
     }
   }

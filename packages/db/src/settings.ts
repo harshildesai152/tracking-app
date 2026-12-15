@@ -86,6 +86,8 @@ export interface AppSettings {
   challenges: Array<{ id: string; joined: string }>;
   /** Count steps with the phone's step sensor while recording on foot. */
   countSteps: boolean;
+  /** Count all the steps the phone's step counter sees during the day towards the daily step goal, not only recorded walks. */
+  allDaySteps: boolean;
   /** Body weight in kg, for calories. Null until entered; calories then use an average weight. */
   weightKg: number | null;
   /** Show the music bar at the bottom of every screen while music is playing or paused. */
@@ -163,6 +165,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyReminder: { on: false, hour: 18, minute: 0, days: [] },
   challenges: [],
   countSteps: true,
+  allDaySteps: true,
   weightKg: null,
   musicMiniPlayer: true,
   musicMode: 'ask',
