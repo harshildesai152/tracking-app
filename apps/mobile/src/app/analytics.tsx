@@ -110,7 +110,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
             icon={MODE_INFO[mode].icon}
             title={`No ${MODE_INFO[mode].label.toLowerCase()} activities yet`}
             body={`Charts for your ${MODE_INFO[mode].empty} start here once you record one.`}
-            action={<Button label="Change app mode" compact onPress={() => router.push('/profile')} />}
+            action={<Button label="Change app mode" compact onPress={() => router.push('/settings')} />}
           />
         ) : (
           <Empty icon="insights" title="Nothing to show yet" body="Record or import an activity and your charts start here." />

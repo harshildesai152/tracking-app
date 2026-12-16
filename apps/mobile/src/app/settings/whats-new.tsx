@@ -5,6 +5,13 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'App mode moved to Settings',
+    items: [
+      'Fitness, Travel or Both is now set at the top of Settings, to keep the Profile page simpler',
+      'It works the same as before across the whole app',
+    ],
+  },
+  {
     title: 'Replay shows the whole track',
     items: [
       'The replay map always draws the full line from A to B. When the road match covered only part of a walk, only that part showed before',
@@ -16,7 +23,7 @@ const CHANGES: Array<{ title: string; items: string[] }> = [
   {
     title: 'App mode: Fitness or Travel',
     items: [
-      'Set it once on the Profile page, under your name: Fitness, Travel or Both',
+      'Set it once: Fitness, Travel or Both',
       'Fitness is walking, running, hiking, trekking and every kind of cycling. Travel is car, two-wheeler and train or bus',
       'The whole app follows it: recording and planning offer only that mode\'s types, and Saved, Progress, Route history, Timeline, Statistics and Profile show only those activities',
       'While recording, Change activity type still offers every type, so a wrong pick can always be fixed',

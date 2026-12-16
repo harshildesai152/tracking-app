@@ -273,7 +273,7 @@ function Idle() {
             </View>
             {settings.trackMode !== 'all' ? (
               <T v="bodySm" tone="muted" style={{ marginTop: -spacing.sm }}>
-                {`${settings.trackMode === 'travel' ? 'Travel' : 'Fitness'} mode. Change the app mode in Profile.`}
+                {`${settings.trackMode === 'travel' ? 'Travel' : 'Fitness'} mode. Change the app mode in Settings.`}
               </T>
             ) : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>

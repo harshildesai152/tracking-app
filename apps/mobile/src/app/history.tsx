@@ -278,7 +278,7 @@ export default function HistoryScreen() {
 ) : list.length === 0 && activities.length ? (
           <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setFilter(DEFAULT_FILTER)} />} />
         ) : list.length === 0 && allActs?.length && settings.trackMode !== 'all' ? (
-          <Empty icon={MODE_INFO[settings.trackMode].icon} title={`No ${MODE_INFO[settings.trackMode].label.toLowerCase()} routes yet`} body={`Your recorded ${MODE_INFO[settings.trackMode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/profile')} />} />
+          <Empty icon={MODE_INFO[settings.trackMode].icon} title={`No ${MODE_INFO[settings.trackMode].label.toLowerCase()} routes yet`} body={`Your recorded ${MODE_INFO[settings.trackMode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/settings')} />} />
         ) : list.length === 0 ? (
           <Empty icon="route" title="No recorded routes yet" body="Routes you record from the Record tab are kept here, ready to show on the map or follow again." />
         ) : (

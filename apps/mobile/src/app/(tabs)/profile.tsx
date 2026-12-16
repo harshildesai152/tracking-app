@@ -12,7 +12,6 @@ import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Icon, IconButton, ListRow, T, type IconName } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
-import { AppModeCard } from '../../components/ModeSwitch';
 import { inMode, SPORT_INFO } from '../../lib/sports';
 import { useApp, useColors } from '../../state/app';
 
@@ -180,8 +179,6 @@ export default function ProfileScreen() {
             Everything here is stored on this phone.
           </T>
         </View>
-
-        <AppModeCard />
 
         <View style={[st.tabs, { borderBottomColor: c.outlineVariant }]}>
           {(['overview', 'timeline', 'photos'] as const).map((k) => {

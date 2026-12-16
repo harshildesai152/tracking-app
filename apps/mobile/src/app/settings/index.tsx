@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
 import { Screen } from '../../components/Screen';
+import { AppModeCard } from '../../components/ModeSwitch';
 import { LinkRow, SettingsGroup } from '../../components/SettingsGroup';
 import { T } from '../../components/ui';
 import { getOrsKey } from '../../lib/providers';
@@ -28,6 +29,8 @@ export default function SettingsScreen() {
           </T>
         </View>
       </View>
+
+      <AppModeCard />
 
       <SettingsGroup title="Your activity">
         <LinkRow icon="bar-chart" title="Statistics" subtitle="Monthly and yearly totals, personal records" href="/stats" />

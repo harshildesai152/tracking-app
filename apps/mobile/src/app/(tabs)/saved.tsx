@@ -132,12 +132,12 @@ export default function SavedScreen() {
         ) : routesInMode.length ? (
           <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setRouteFilter(DEFAULT_FILTER)} />} />
         ) : routes.length && mode !== 'all' ? (
-          <Empty icon={MODE_INFO[mode].icon} title={`No ${MODE_INFO[mode].label.toLowerCase()} routes`} body={`Saved routes for ${MODE_INFO[mode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/profile')} />} />
+          <Empty icon={MODE_INFO[mode].icon} title={`No ${MODE_INFO[mode].label.toLowerCase()} routes`} body={`Saved routes for ${MODE_INFO[mode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/settings')} />} />
         ) : (
           <Empty icon="route" title="No saved routes" body="Plan a route, open a trail from Discover, or import a GPX file." action={<Button label="Plan a route" compact onPress={() => router.push('/plan')} />} />
         ))}
 
-      {tab === 'done' && (doneShown.length ? doneShown.map((a) => <ActivityRow key={a.id} a={a} />) : doneSearched.length ? <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setDoneFilter(DEFAULT_FILTER)} />} /> : activities.length && mode !== 'all' ? <Empty icon={MODE_INFO[mode].icon} title={`No ${MODE_INFO[mode].label.toLowerCase()} activities yet`} body={`Your recorded ${MODE_INFO[mode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/profile')} />} /> : <Empty icon="hiking" title="No completed activities" body="Recorded and imported activities show here." />)}
+      {tab === 'done' && (doneShown.length ? doneShown.map((a) => <ActivityRow key={a.id} a={a} />) : doneSearched.length ? <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setDoneFilter(DEFAULT_FILTER)} />} /> : activities.length && mode !== 'all' ? <Empty icon={MODE_INFO[mode].icon} title={`No ${MODE_INFO[mode].label.toLowerCase()} activities yet`} body={`Your recorded ${MODE_INFO[mode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/settings')} />} /> : <Empty icon="hiking" title="No completed activities" body="Recorded and imported activities show here." />)}
 
       {tab === 'collections' && (
         <>

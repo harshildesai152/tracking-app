@@ -51,7 +51,7 @@ const CAPTION: Record<TrackMode, string> = {
   all: 'The whole app shows fitness and travel together, and recording offers every type.',
 };
 
-/** The one place to set the app mode, on the Profile page. */
+/** The one place to set the app mode, on the Settings page. */
 export function AppModeCard() {
   const { colors: c, settings } = useApp();
   return (
