@@ -25,6 +25,7 @@ import { trackLines } from '../../lib/trackLines';
 import { useLiveOrHome } from '../../lib/useLiveOrHome';
 import { inMode, OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
+import { useGroupRide } from '../../state/useGroupRide';
 import { useSession } from '../../state/useSession';
 
 export default function NavigateScreen() {
@@ -51,6 +52,23 @@ function Grabber({ collapsed, onToggle, label }: { collapsed: boolean; onToggle:
     >
       <View style={[st.grabber, { backgroundColor: c.outlineVariant }]} />
     </Pressable>
+  );
+}
+
+/** The map button that opens the group ride. Shown when group rides are on in Settings. */
+function GroupButton() {
+  const { settings, colors: c } = useApp();
+  const g = useGroupRide();
+  if (!settings.groupRides) return null;
+  const inGroup = !!g.active;
+  return (
+    <IconButton
+      icon="groups"
+      label={inGroup ? `Group ride, ${g.members.length} members` : 'Group ride'}
+      filled
+      color={inGroup ? c.primary : undefined}
+      onPress={() => router.push('/group')}
+    />
   );
 }
 
@@ -258,8 +276,9 @@ function Idle() {
         initialZoom={startCenter ? 14 : 12}
         pins={mode === 'home' && home ? [{ id: 'home', at: home, color: c.primary, label: `Home: ${home.label}`, children: <HomePin color={c.primary} /> }] : []}
       />
-      <View style={[st.recenter, { top: insets.top + 12, bottom: undefined }]}>
+      <View style={[st.recenter, { top: insets.top + 12, bottom: undefined, gap: spacing.sm }]}>
         <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
+        <GroupButton />
       </View>
       {sheetHeight && sheet.ready ? (
         <Animated.View style={[st.recenter, { bottom: sheetHeight + spacing.md, transform: [{ translateY: sheet.y }] }]}>
@@ -571,7 +590,8 @@ function Recording() {
         </View>
       )}
 
-      <Animated.View style={[st.recenter, { bottom: sheetBase + spacing.md + 60, transform: [{ translateY: lift }] }]}>
+      <Animated.View style={[st.recenter, { bottom: sheetBase + spacing.md + 60, gap: spacing.sm, transform: [{ translateY: lift }] }]}>
+        <GroupButton />
         <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
       </Animated.View>
       {!following ? (
@@ -730,6 +750,9 @@ function Recording() {
                     setNoteDraft({ at: { lat: s.lastFix.lat, lon: s.lastFix.lon }, kind: 'water', text: '' });
                   },
                 }
+              : null,
+            settings.groupRides
+              ? { key: 'group', label: 'Group ride', hint: 'Start or join a group and see your friends', icon: 'groups', onPress: () => router.push('/group') }
               : null,
             { key: 'music', label: 'Music', hint: 'Play your songs or control your music app', icon: 'library-music', onPress: () => openMusic(settings.musicMode) },
             { key: 'voice', label: s.voice ? 'Mute voice' : 'Turn voice on', icon: s.voice ? 'volume-off' : 'volume-up', onPress: () => session.setVoice(!s.voice) },

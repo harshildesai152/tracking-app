@@ -1,0 +1,270 @@
+import { GROUP_MAX_MEMBERS, cleanRiderName, formatGroupCode, normalizeGroupCode, riderColor } from '@tracking/core';
+import { radii, spacing } from '@tracking/ui-tokens';
+import * as Clipboard from 'expo-clipboard';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, Share, StyleSheet, View } from 'react-native';
+import { InfoTip } from '../components/InfoTip';
+import { Screen } from '../components/Screen';
+import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, T, ToggleRow } from '../components/ui';
+import { groupErrorText, groupRide } from '../lib/groupRide';
+import { useApp } from '../state/app';
+import { useGroupRide } from '../state/useGroupRide';
+
+const GONE_TEXT = {
+  ended: 'The leader ended the group ride, and its positions were deleted.',
+  removed: 'The leader removed you from the group.',
+  expired: 'The group ride ended after 24 hours, and its positions were deleted.',
+} as const;
+
+export default function GroupScreen() {
+  const g = useGroupRide();
+  const { settings } = useApp();
+  const params = useLocalSearchParams<{ code?: string }>();
+
+  if (!groupRide.available) {
+    return (
+      <Screen title="Group ride">
+        <Empty icon="groups" title="Not set up yet" body="Group rides are not switched on in this version of the app." />
+      </Screen>
+    );
+  }
+  if (!settings.groupConsentAt) return <Consent />;
+  if (!g.active) return <StartOrJoin initialCode={typeof params.code === 'string' ? params.code : ''} />;
+  return <InGroup />;
+}
+
+function Consent() {
+  const { setSetting, colors: c } = useApp();
+  const rows: Array<{ icon: 'share-location' | 'cloud' | 'bluetooth' | 'delete-outline' | 'no-accounts'; text: string }> = [
+    { icon: 'share-location', text: 'While you record, your position and trail go to the people in your group every few seconds.' },
+    { icon: 'cloud', text: 'Over mobile internet they pass through Google Firebase, so riders far apart still see each other.' },
+    { icon: 'bluetooth', text: 'Without internet, phones close to each other can pass positions directly.' },
+    { icon: 'delete-outline', text: 'Sharing stops when you stop recording or leave. Groups and their positions are deleted when the ride ends, or after 24 hours.' },
+    { icon: 'no-accounts', text: 'No account, email or phone number is needed.' },
+  ];
+  return (
+    <Screen
+      title="Group ride"
+      footer={
+        <View style={{ gap: spacing.sm }}>
+          <Button label="I agree, continue" icon="check" onPress={() => void setSetting('groupConsentAt', Date.now())} />
+          <Button label="Not now" kind="ghost" onPress={() => router.back()} />
+        </View>
+      }
+    >
+      <View style={{ gap: spacing.xs }}>
+        <T v="headlineMd">Ride together</T>
+        <T tone="muted">See each other live on the map, near or far.</T>
+      </View>
+      <Card style={{ gap: spacing.md }}>
+        {rows.map((r) => (
+          <View key={r.icon} style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }}>
+            <View style={[st.bubble, { backgroundColor: c.primaryContainer }]}>
+              <Icon name={r.icon} size={20} color={c.onPrimaryContainer} />
+            </View>
+            <T style={{ flex: 1 }}>{r.text}</T>
+          </View>
+        ))}
+      </Card>
+      <T v="bodySm" tone="muted">
+        You can take this back at any time in Settings, Visibility and privacy.
+      </T>
+    </Screen>
+  );
+}
+
+function StartOrJoin({ initialCode }: { initialCode: string }) {
+  const { settings, setSetting } = useApp();
+  const g = useGroupRide();
+  const [name, setName] = useState(settings.groupName || settings.profileName || '');
+  const [code, setCode] = useState(initialCode);
+  const [watchOnly, setWatchOnly] = useState(false);
+  const [busy, setBusy] = useState<'start' | 'join' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const valid = normalizeGroupCode(code) !== null;
+
+  const saveName = () => {
+    const n = cleanRiderName(name, '');
+    if (n !== settings.groupName) void setSetting('groupName', n);
+    return cleanRiderName(name);
+  };
+
+  const start = async () => {
+    setBusy('start');
+    setError(null);
+    try {
+      await groupRide.start(saveName());
+    } catch (e) {
+      setError(groupErrorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const join = async () => {
+    setBusy('join');
+    setError(null);
+    try {
+      await groupRide.join(code, saveName(), watchOnly ? 'viewer' : 'rider');
+    } catch (e) {
+      setError(groupErrorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Screen
+      title="Group ride"
+      right={
+        <InfoTip title="How group rides work">
+          {`One person starts a group and shares its code. Up to ${GROUP_MAX_MEMBERS} people join with the code. Everyone who records sees the others on the map. Groups end by themselves after 24 hours.`}
+        </InfoTip>
+      }
+    >
+      {g.gone ? <Notice>{GONE_TEXT[g.gone]}</Notice> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <Field label="Your name in the group" value={name} onChangeText={setName} placeholder="Rider" maxLength={24} autoCapitalize="words" />
+      <Card style={{ gap: spacing.md }}>
+        <T v="titleLg">Start a group</T>
+        <T tone="muted">You get a code to send to the others.</T>
+        <Button label="Start a group" icon="group-add" onPress={() => void start()} loading={busy === 'start'} disabled={busy !== null} />
+      </Card>
+      <Card style={{ gap: spacing.md }}>
+        <T v="titleLg">Join a group</T>
+        <Field
+          label="Group code"
+          value={code}
+          onChangeText={(t) => setCode(t.toUpperCase())}
+          placeholder="K7QM-4TZP"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={11}
+        />
+        <ToggleRow icon="visibility" title="Only watch" subtitle="See the group without sharing your position" value={watchOnly} onChange={setWatchOnly} />
+        <Button label="Join" icon="login" kind="tonal" onPress={() => void join()} loading={busy === 'join'} disabled={!valid || busy !== null} />
+      </Card>
+    </Screen>
+  );
+}
+
+function InGroup() {
+  const g = useGroupRide();
+  const { colors: c } = useApp();
+  const a = g.active!;
+  const [busy, setBusy] = useState(false);
+  const code = formatGroupCode(a.code);
+
+  useEffect(() => groupRide.dismissGone(), []);
+
+  const share = () =>
+    void Share.share({
+      message: `Join my group ride in Tracking App. Open Record, tap the group button and enter the code ${code}`,
+    });
+
+  const leave = () => {
+    const owner = a.owner;
+    Alert.alert(
+      owner ? 'End the ride for everyone?' : 'Leave the group?',
+      owner ? 'The group and everyone’s positions are deleted.' : 'Your positions are deleted from the group.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: owner ? 'End ride' : 'Leave',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              await (owner ? groupRide.end() : groupRide.leave());
+            } catch (e) {
+              Alert.alert('Could not finish', groupErrorText(e));
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <Screen
+      title="Group ride"
+      subtitle={`${g.members.length} of ${GROUP_MAX_MEMBERS} members`}
+      footer={<Button label={a.owner ? 'End ride for everyone' : 'Leave group'} icon={a.owner ? 'stop' : 'logout'} kind={a.owner ? 'danger' : 'outline'} onPress={leave} loading={busy} />}
+    >
+      {g.error ? <Notice tone="error">{g.error}</Notice> : null}
+      {!g.connected ? <Notice tone="warning" icon="cloud-off">No internet right now. The group updates again when you have signal.</Notice> : null}
+      <Card style={{ gap: spacing.sm, alignItems: 'center' }}>
+        <T v="labelLg" tone="muted">
+          Group code
+        </T>
+        <View accessible accessibilityLabel={`Group code ${a.code.split('').join(' ')}`}>
+          <T v="displayLg" style={{ letterSpacing: 3 }} selectable>
+            {code}
+          </T>
+        </View>
+        <View style={{ flexDirection: 'row', gap: spacing.sm, alignSelf: 'stretch' }}>
+          <Button label="Copy" icon="content-copy" kind="tonal" style={{ flex: 1 }} onPress={() => void Clipboard.setStringAsync(code)} />
+          <Button label="Share" icon="share" style={{ flex: 1 }} onPress={share} />
+        </View>
+      </Card>
+      <Notice>Live positions on the map arrive in the next update of the app.</Notice>
+      <View style={{ gap: spacing.sm }}>
+        <T v="titleLg">Members</T>
+        <Card style={{ gap: 0, paddingVertical: spacing.xs }}>
+          {g.members.map((m, i) => {
+            const me = m.uid === a.uid;
+            const leader = g.meta?.owner === m.uid;
+            const on = me ? g.connected : g.presence[m.uid] === true;
+            return (
+              <View key={m.uid} style={[st.member, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.outlineVariant }]}>
+                <View style={[st.dot, { backgroundColor: riderColor(m.slot) }]} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T v="titleMd" numberOfLines={1}>
+                    {me ? `${m.name} (you)` : m.name}
+                  </T>
+                  <T v="bodySm" tone="muted">
+                    {on ? 'Online' : 'Offline'}
+                  </T>
+                </View>
+                {leader ? <Pill label="Leader" tone="primary" /> : null}
+                {m.role === 'viewer' ? <Pill label="Watching" icon="visibility" tone="muted" /> : null}
+                {a.owner && !me ? (
+                  <IconButton
+                    icon="person-remove"
+                    label={`Remove ${m.name}`}
+                    size={36}
+                    onPress={() =>
+                      Alert.alert(`Remove ${m.name}?`, 'Their positions are deleted from the group.', [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Remove', style: 'destructive', onPress: () => void groupRide.remove(m.uid).catch((e) => Alert.alert('Could not remove', groupErrorText(e))) },
+                      ])
+                    }
+                  />
+                ) : null}
+              </View>
+            );
+          })}
+        </Card>
+      </View>
+      {a.owner && g.meta ? (
+        <Card style={{ paddingVertical: 0 }}>
+          <ToggleRow
+            icon="lock-open"
+            title="Let new riders join"
+            subtitle={g.meta.locked ? 'Closed: the code no longer works' : 'Anyone with the code can join'}
+            value={!g.meta.locked}
+            onChange={(v) => void groupRide.setLocked(!v).catch((e) => Alert.alert('Could not change this', groupErrorText(e)))}
+          />
+        </Card>
+      ) : null}
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  bubble: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  member: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
+  dot: { width: 16, height: 16, borderRadius: radii.full, borderWidth: 2, borderColor: '#FFFFFF' },
+});

@@ -179,6 +179,15 @@ describe('leaving and ending', () => {
     await assertSucceeds(g('bob').update({ 'live/bob': null, 'trail/bob': null, 'presence/bob': null }));
     await assertSucceeds(g('bob').update({ 'members/bob': null, 'slots/1': null }));
   });
+  it('a viewer who never sent anything can leave in the same way', async () => {
+    await join('vera', 2, 'viewer');
+    await assertSucceeds(g('vera').update({ 'live/vera': null, 'trail/vera': null, 'presence/vera': null }));
+    await assertSucceeds(g('vera').update({ 'members/vera': null, 'slots/2': null }));
+  });
+  it('the leader can remove a rider who never sent anything', async () => {
+    await join('carl', 3);
+    await assertSucceeds(g('alice').update({ 'live/carl': null, 'trail/carl': null, 'members/carl': null, 'slots/3': null }));
+  });
   it('a rider cannot delete someone else', async () => {
     await assertFails(g('bob', 'members/alice').remove());
     await assertFails(g('bob', 'live/alice').remove());

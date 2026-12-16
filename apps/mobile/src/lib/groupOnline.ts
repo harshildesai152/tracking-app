@@ -319,6 +319,19 @@ export async function leaveGroup(code: string): Promise<void> {
   }
 }
 
+/** The leader removes a member and their positions. */
+export async function removeMember(code: string, uid: string): Promise<void> {
+  const { db } = services();
+  try {
+    const slots = ((await get(ref(db, groupPath(code, 'slots')))).val() ?? {}) as Record<string, unknown>;
+    const out: Record<string, null> = { [`live/${uid}`]: null, [`trail/${uid}`]: null, [`members/${uid}`]: null };
+    for (const [k, v] of Object.entries(slots)) if (v === uid) out[`slots/${k}`] = null;
+    await update(ref(db, groupPath(code)), out);
+  } catch (e) {
+    throw toError(e);
+  }
+}
+
 /** The leader ends the ride: the whole group and every position is deleted. */
 export async function endGroup(code: string): Promise<void> {
   const { db } = services();

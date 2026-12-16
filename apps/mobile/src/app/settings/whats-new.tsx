@@ -5,6 +5,16 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Group rides (part 1)',
+    items: [
+      'A new group button on the Record map starts a group ride or joins one with an 8 letter code',
+      'Share or copy the code. Up to 8 people per group, and friends can join to only watch',
+      'The leader can stop new people joining, remove someone, or end the ride for everyone',
+      'Group rides ask for your consent first. You can turn them off or withdraw consent in Visibility and privacy',
+      'Recording on your own works exactly as before. Live positions on the map come in the next update',
+    ],
+  },
+  {
     title: 'A simpler, cleaner app (part 3)',
     items: [
       'Settings pages have shorter text, with the longer explanations behind (i) at the top: auto recording, body and calories, map keys, offline map preferences, privacy zone, recording and GPS, and route planning',

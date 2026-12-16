@@ -17,6 +17,7 @@ import { MusicBar } from '../components/MusicBar';
 import { musicPlayer } from '../lib/music/player';
 import { refreshReminders } from '../lib/reminders';
 import { syncPhoneSteps } from '../lib/steps';
+import { groupRide } from '../lib/groupRide';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
 import { PlannerProvider } from '../state/planner';
@@ -37,6 +38,8 @@ function Inner() {
   }, [repos]);
   useEffect(() => {
     void session.restore();
+    // Picks a group ride back up if one was open when the app closed. Does nothing otherwise.
+    void groupRide.restore();
     void SplashScreen.hideAsync();
     // Sets the daily reminder again in case the phone dropped it, such as after the app was force-stopped.
     refreshReminders();

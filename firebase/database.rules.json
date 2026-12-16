@@ -71,7 +71,7 @@
         "trail": {
           ".read": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists()",
           "$uid": {
-            ".write": "auth != null && !newData.exists() && data.exists() && ($uid === auth.uid || root.child('groups').child($code).child('meta/owner').val() === auth.uid)",
+            ".write": "auth != null && !newData.exists() && ($uid === auth.uid || root.child('groups').child($code).child('meta/owner').val() === auth.uid)",
             "$seq": {
               ".write": "auth != null && !data.exists() && newData.exists() && root.child('groups').child($code).child('meta/expiresAt').val() > now && root.child('groups').child($code).child('members').child(auth.uid).child('role').val() === 'rider' && root.child('groups').child($code).child('members').child($uid).child('role').val() === 'rider'",
               ".validate": "$seq.matches(/^[0-9]{1,16}$/) && newData.hasChildren(['la', 'lo', 't'])",

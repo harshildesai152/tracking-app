@@ -112,6 +112,18 @@ export interface AppSettings {
   shareLook: { style: string; line: string; ink: 'light' | 'dark'; title: boolean; brand: boolean; stats: string[] };
   /** Which activities lists, charts and history show: fitness (on foot and bike), travel (car, two-wheeler, train or bus) or both. */
   trackMode: 'all' | 'fitness' | 'travel';
+  /** Live group rides (added in build 56): show the group button on the Record tab. */
+  groupRides: boolean;
+  /** When the rider agreed to share their position in group rides, or null if never or withdrawn. */
+  groupConsentAt: number | null;
+  /** Name shown to the group. Empty uses the profile name. */
+  groupName: string;
+  /** The phone-to-phone link: on by itself when the signal drops, always on, or never. */
+  groupNearby: 'auto' | 'always' | 'off';
+  /** Kept by the phone: the group this phone is in now, if any. */
+  groupActive: { code: string; uid: string; slot: number; role: 'rider' | 'viewer'; owner: boolean; joinedAt: number } | null;
+  /** Kept by the phone: codes of groups it was in, so expired ones can be deleted from the server. */
+  groupKnown: string[];
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -180,6 +192,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sportCheckKept: [],
   shareLook: { style: 'panel', line: '#4F7B00', ink: 'light', title: true, brand: true, stats: ['distance', 'time', 'speed'] },
   trackMode: 'all',
+  groupRides: true,
+  groupConsentAt: null,
+  groupName: '',
+  groupNearby: 'auto',
+  groupActive: null,
+  groupKnown: [],
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */
