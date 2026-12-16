@@ -5,6 +5,14 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Group rides (part 4)',
+    items: [
+      'Phones close by pass positions on, so a rider 2 phones away still shows up without internet',
+      'A rider with no signal still reaches the whole group when another rider close by has internet',
+      'Riders far away reach phones close by the same way, through the rider who has internet',
+    ],
+  },
+  {
     title: 'Group rides (part 3)',
     items: [
       'Phones close by: riders within about 100 m pass positions straight to each other over Bluetooth and Wi-Fi, with no internet',

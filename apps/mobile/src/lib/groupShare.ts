@@ -9,6 +9,7 @@
 import { GROUP_SEND_NEARBY_MS, GroupSender } from '@tracking/core';
 import { groupRide } from './groupRide';
 import { nearbyLink } from './groupNearby';
+import { startGroupRelay } from './groupRelay';
 import * as online from './groupOnline';
 import { session } from './session';
 
@@ -69,10 +70,7 @@ function sync() {
 export function startGroupSharing(): void {
   if (started) return;
   started = true;
-  nearbyLink.onPosition = (p) => {
-    const me = groupRide.snapshot.active?.uid;
-    if (me && p.rider !== me) groupRide.take(p, 'nearby');
-  };
+  startGroupRelay();
   groupRide.subscribe(sync);
   session.subscribe(sync);
   sync();

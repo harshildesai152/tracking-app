@@ -208,10 +208,16 @@ class GroupRide {
     });
   }
 
-  /** Takes in a position from either link. */
-  take(p: GroupPosition, via: GroupLink) {
+  /** Called with every position that moved a rider forward, from either link. */
+  onAdvance: ((p: GroupPosition, via: GroupLink) => void) | null = null;
+
+  /** Takes in a position from either link. True when it is the rider's newest. */
+  take(p: GroupPosition, via: GroupLink): boolean {
+    if (!this.state.active) return false;
     const r = applyPosition(this.state.riders, p, via, Date.now());
     if (r.changed) this.set({ riders: r.state });
+    if (r.advanced) this.onAdvance?.(p, via);
+    return r.advanced;
   }
 
   /**
