@@ -10,6 +10,7 @@ import { MenuSheet } from '../../components/ActionMenu';
 import { HomePin } from '../../components/HomePin';
 import { SportHint, SportSheet } from '../../components/SportPicker';
 import { openMusic } from '../../lib/music/open';
+import { useChartColors } from '../../components/Charts';
 import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type MapLine, type TrailMapHandle } from '../../components/TrailMap';
@@ -125,37 +126,46 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     onClose();
     router.push(href as never);
   };
-  const links: Array<{ key: string; label: string; icon: IconName; href: string }> = [
-    { key: 'history', label: 'Route history', icon: 'layers', href: '/history' },
-    { key: 'timeline', label: 'Timeline', icon: 'timeline', href: '/timeline' },
-    { key: 'saved', label: 'Saved routes', icon: 'bookmarks', href: '/saved' },
-    { key: 'plan', label: 'Plan a route', icon: 'route', href: '/plan' },
-    { key: 'layers', label: 'Map layers', icon: 'map', href: '/layers' },
-    { key: 'settings', label: 'Recording settings', icon: 'tune', href: '/settings/recording' },
-    { key: 'music', label: 'Music', icon: 'library-music', href: '/music' },
+  const palette = useChartColors();
+  const links: Array<{ key: string; label: string; hint: string; icon: IconName; href: string }> = [
+    { key: 'history', label: 'Route history', hint: 'Show and follow your recorded routes', icon: 'layers', href: '/history' },
+    { key: 'timeline', label: 'Timeline', hint: 'Your activities by day', icon: 'timeline', href: '/timeline' },
+    { key: 'layers', label: 'Map layers', hint: 'Change how the map looks', icon: 'map', href: '/layers' },
+    { key: 'settings', label: 'Recording settings', hint: 'GPS, auto pause and more', icon: 'tune', href: '/settings/recording' },
+    { key: 'music', label: 'Music', hint: 'Play songs while you move', icon: 'library-music', href: '/music' },
   ];
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={st.backdrop} onPress={onClose} accessibilityLabel="Close more options" />
       <View style={[st.moreSheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
         <View style={[st.grabber, { backgroundColor: c.outlineVariant, alignSelf: 'center' }]} />
-        <T v="titleMd">Line colour</T>
-        <LineColorPicker value={settings.recordLineColor} onChange={(col) => void setSetting('recordLineColor', col)} />
-        <View style={st.linkGrid}>
-          {links.map((l) => (
-            <Pressable
-              key={l.key}
-              onPress={() => (l.key === 'music' ? (onClose(), openMusic(settings.musicMode)) : go(l.href))}
-              accessibilityRole="button"
-              accessibilityLabel={l.label}
-              style={({ pressed }) => [st.linkTile, { backgroundColor: pressed ? c.surfaceContainerHigh : c.surfaceContainer }]}
-            >
-              <Icon name={l.icon} size={24} color={c.primary} />
-              <T v="labelMd" style={{ textAlign: 'center' }}>
-                {l.label}
-              </T>
-            </Pressable>
-          ))}
+        <View style={[st.moreCard, { backgroundColor: c.surfaceContainer }]}>
+          <LineColorPicker value={settings.recordLineColor} onChange={(col) => void setSetting('recordLineColor', col)} />
+        </View>
+        <View style={[st.moreCard, { backgroundColor: c.surfaceContainer, paddingVertical: spacing.xs }]}>
+          {links.map((l, i) => {
+            const tint = palette[i % palette.length]!;
+            return (
+              <Pressable
+                key={l.key}
+                onPress={() => (l.key === 'music' ? (onClose(), openMusic(settings.musicMode)) : go(l.href))}
+                accessibilityRole="button"
+                accessibilityLabel={l.label}
+                style={({ pressed }) => [st.linkRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.outlineVariant }, pressed && { opacity: 0.6 }]}
+              >
+                <View style={[st.linkBubble, { backgroundColor: `${tint}26` }]}>
+                  <Icon name={l.icon} size={20} color={tint} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T v="labelLg">{l.label}</T>
+                  <T v="bodySm" tone="muted" numberOfLines={1}>
+                    {l.hint}
+                  </T>
+                </View>
+                <Icon name="chevron-right" size={22} color={c.onSurfaceVariant} />
+              </Pressable>
+            );
+          })}
         </View>
       </View>
     </Modal>
@@ -735,8 +745,9 @@ const st = StyleSheet.create({
   mini: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' },
   moreSheet: { borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, borderWidth: StyleSheet.hairlineWidth, padding: spacing.md, paddingTop: spacing.sm, gap: spacing.md },
-  linkGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  linkTile: { width: '31.5%', alignItems: 'center', gap: 6, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, borderRadius: radii.lg },
+  moreCard: { borderRadius: radii.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.md },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm + 2 },
+  linkBubble: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   colorDot: { width: 36, height: 36, borderRadius: 18, borderWidth: 2 },
   miniIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });

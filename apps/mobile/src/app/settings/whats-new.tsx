@@ -5,6 +5,13 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Cleaner map options',
+    items: [
+      'The options sheet on the record map has a new look: line colour on top, then a short list with coloured icons',
+      'Line colour shows once, and Saved routes and Plan a route are no longer in this sheet. Both stay in the bottom bar',
+    ],
+  },
+  {
     title: 'Tidier Statistics and Settings',
     items: [
       'Statistics shows Records and Activities as two tabs, so you switch between them instead of scrolling',
