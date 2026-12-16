@@ -7,7 +7,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { ActivityRow } from '../../components/RouteRow';
 import { Screen } from '../../components/Screen';
-import { Button, Card, Chip, Empty, Icon, ListRow, Notice, SectionTitle, T } from '../../components/ui';
+import { MenuSheet } from '../../components/ActionMenu';
+import { InfoTip } from '../../components/InfoTip';
+import { Button, Card, Chip, Empty, Icon, IconButton, type IconName, ListRow, Notice, SectionTitle, T } from '../../components/ui';
 import { WeatherCard } from '../../components/WeatherCard';
 import { useFormat } from '../../lib/format';
 import { routeFromLine } from '../../lib/importLine';
@@ -18,6 +20,12 @@ import { useApp } from '../../state/app';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
 
 type Filter = 'all' | TrailSummary['sport'];
+const TRAIL_FILTERS: ReadonlyArray<readonly [Filter, string, IconName]> = [
+  ['all', 'All trails', 'layers'],
+  ['hiking', 'Hiking', 'hiking'],
+  ['cycling', 'Cycling', 'directions-bike'],
+  ['mountain-biking', 'Mountain biking', 'terrain'],
+];
 
 export default function DiscoverScreen() {
   const { repos, settings, dataVersion, dataChanged, colors: c } = useApp();
@@ -29,6 +37,7 @@ export default function DiscoverScreen() {
   const [loadingTrails, setLoadingTrails] = useState(false);
   const [opening, setOpening] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
   const [recent, setRecent] = useState<Activity[]>([]);
 
   useEffect(() => {
@@ -102,28 +111,39 @@ export default function DiscoverScreen() {
       back={false}
       title="Discover"
       subtitle={settings.profileName ? `Hi ${settings.profileName}` : 'Trails and weather near you'}
-      right={<Chip label="SOS" icon="sos" iconColor={c.error} onPress={() => router.push('/sos')} />}
+      right={<IconButton icon="sos" label="SOS and emergency card" color={c.error} onPress={() => router.push('/sos')} />}
     >
       {locError ? <Notice tone="warning">{locError}</Notice> : null}
       <WeatherCard at={here} />
 
-      <SectionTitle right={here && settings.allowOnlineServices ? <Chip label="Refresh" icon="refresh" onPress={findTrails} /> : undefined}>Marked trails nearby</SectionTitle>
+      <SectionTitle
+        right={
+          settings.allowOnlineServices ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <InfoTip title="Marked trails nearby">Named hiking and cycling trails within 15 km of you, from OpenStreetMap. Tap one to see it on the map and follow it.</InfoTip>
+              <IconButton icon="filter-list" label="Filter trails" size={36} onPress={() => setFilterOpen(true)} />
+              {here ? <IconButton icon="refresh" label="Refresh trails" size={36} onPress={findTrails} /> : null}
+            </View>
+          ) : undefined
+        }
+      >
+        Marked trails nearby
+      </SectionTitle>
       {!settings.allowOnlineServices ? (
-        <Notice>Trail search uses OpenStreetMap online. Turn on online services in Settings to see trails near you.</Notice>
+        <Notice>Turn on online services in Settings to see trails near you.</Notice>
       ) : (
         <>
-          <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
-            {(
-              [
-                ['all', 'All'],
-                ['hiking', 'Hiking'],
-                ['cycling', 'Cycling'],
-                ['mountain-biking', 'MTB'],
-              ] as const
-            ).map(([k, l]) => (
-              <Chip key={k} label={l} selected={filter === k} onPress={() => setFilter(k)} />
-            ))}
-          </View>
+          {filter !== 'all' ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Chip label={TRAIL_FILTERS.find(([k]) => k === filter)![1]} icon="close" selected onPress={() => setFilter('all')} />
+            </View>
+          ) : null}
+          <MenuSheet
+            open={filterOpen}
+            onClose={() => setFilterOpen(false)}
+            title="Show trails for"
+            actions={TRAIL_FILTERS.map(([k, l, icon]) => ({ key: k, label: l, icon: filter === k ? 'check-circle' : icon, onPress: () => setFilter(k) }))}
+          />
           {trailError ? (
             <>
               <Notice tone="warning">{trails?.length ? `${trailError} Showing the trails found earlier.` : trailError}</Notice>
@@ -150,12 +170,12 @@ export default function DiscoverScreen() {
         </>
       )}
 
-      <SectionTitle right={<Chip label="Stats" icon="bar-chart" onPress={() => router.push('/stats')} />}>Your recent activities</SectionTitle>
+      <SectionTitle right={<IconButton icon="bar-chart" label="Statistics" size={36} onPress={() => router.push('/stats')} />}>Your recent activities</SectionTitle>
       {recent.length ? (
         recent.map((a) => <ActivityRow key={a.id} a={a} />)
       ) : (
         <Card>
-          <Empty icon="hiking" title="No activities yet" body="Record your first outing from the Navigate tab." action={<Button label="Start recording" compact onPress={() => router.push('/navigate')} />} />
+          <Empty icon="hiking" title="No activities yet" body="Tap Record below to track your first outing." action={<Button label="Start recording" compact onPress={() => router.push('/navigate')} />} />
         </Card>
       )}
     </Screen>

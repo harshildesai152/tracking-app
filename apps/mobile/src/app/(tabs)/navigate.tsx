@@ -3,10 +3,11 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Animated, Modal, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { RecordingNotification } from '../../../modules/recording-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuSheet } from '../../components/ActionMenu';
+import { InfoTip } from '../../components/InfoTip';
 import { HomePin } from '../../components/HomePin';
 import { SportHint, SportSheet } from '../../components/SportPicker';
 import { openMusic } from '../../lib/music/open';
@@ -189,6 +190,7 @@ function Idle() {
   }, [settings.trackMode, sport, setSetting]);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
+  const [sportOpen, setSportOpen] = useState(false);
   const map = useRef<TrailMapHandle>(null);
   const [collapsed, setCollapsed] = useState(settings.navPanelCollapsed);
   const [sheetHeight, setSheetHeight] = useState(0);
@@ -279,18 +281,33 @@ function Idle() {
               <T v="titleLg" style={{ flex: 1 }}>
                 What are you tracking?
               </T>
+              {settings.trackMode !== 'all' ? (
+                <InfoTip title={`${settings.trackMode === 'travel' ? 'Travel' : 'Fitness'} mode`}>
+                  {settings.trackMode === 'travel'
+                    ? 'Only car, two-wheeler and train or bus trips can be recorded. You can change the app mode in Settings.'
+                    : 'Only walks, runs, hikes and rides can be recorded. You can change the app mode in Settings.'}
+                </InfoTip>
+              ) : null}
               <IconButton icon="more-vert" label="More options" onPress={() => setMore(true)} />
             </View>
-            {settings.trackMode !== 'all' ? (
-              <T v="bodySm" tone="muted" style={{ marginTop: -spacing.sm }}>
-                {`${settings.trackMode === 'travel' ? 'Travel' : 'Fitness'} mode. Change the app mode in Settings.`}
-              </T>
-            ) : null}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-              {TRACK_SPORTS.filter((k) => inMode(k, settings.trackMode)).map((k) => (
-                <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={k === sport} onPress={() => pick(k)} />
-              ))}
-            </ScrollView>
+            {/* One button for the type; the full list opens in a pop-up. */}
+            <Pressable
+              onPress={() => setSportOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Activity type: ${SPORT_INFO[sport].label}. Tap to change`}
+              style={({ pressed }) => [st.sportButton, { backgroundColor: c.surfaceContainer, opacity: pressed ? 0.8 : 1 }]}
+            >
+              <View style={[st.miniIcon, { backgroundColor: c.primaryContainer }]}>
+                <Icon name={SPORT_INFO[sport].icon} size={22} color={c.onPrimaryContainer} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T v="titleMd">{SPORT_INFO[sport].label}</T>
+                <T v="bodySm" tone="muted">
+                  Tap to change
+                </T>
+              </View>
+              <Icon name="expand-more" size={24} color={c.onSurfaceVariant} />
+            </Pressable>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
               <Pressable onPress={() => setMore(true)} accessibilityRole="button" accessibilityLabel="Change the line colour" hitSlop={8} style={[st.colorDot, { backgroundColor: settings.recordLineColor, borderColor: c.outlineVariant }]} />
               <Button label={startLabel} icon="fiber-manual-record" onPress={start} loading={busy} style={{ flex: 1 }} />
@@ -323,6 +340,17 @@ function Idle() {
         </View>
       </Animated.View>
       <MoreSheet open={more} onClose={() => setMore(false)} />
+      <MenuSheet
+        open={sportOpen}
+        onClose={() => setSportOpen(false)}
+        title="What are you tracking?"
+        actions={TRACK_SPORTS.filter((k) => inMode(k, settings.trackMode)).map((k) => ({
+          key: k,
+          label: SPORT_INFO[k].label,
+          icon: k === sport ? 'check-circle' : SPORT_INFO[k].icon,
+          onPress: () => pick(k),
+        }))}
+      />
     </View>
   );
 }
@@ -745,6 +773,7 @@ const st = StyleSheet.create({
   mini: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' },
   moreSheet: { borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, borderWidth: StyleSheet.hairlineWidth, padding: spacing.md, paddingTop: spacing.sm, gap: spacing.md },
+  sportButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.sm, paddingRight: spacing.md, borderRadius: radii.lg },
   moreCard: { borderRadius: radii.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.md },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm + 2 },
   linkBubble: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },

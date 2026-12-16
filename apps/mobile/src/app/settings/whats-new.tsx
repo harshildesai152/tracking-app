@@ -5,6 +5,16 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'A simpler, cleaner app (part 1)',
+    items: [
+      'The bottom bar has 5 tabs: Discover, Plan, Record, Saved and You. Progress is a card at the top of You and opens the same page',
+      'Longer explanations now sit behind a small (i) icon, so screens stay tidy',
+      'Discover: SOS is a small red icon at the top, and the trail type is one filter icon',
+      'Record: one button shows what you are tracking and opens the list of types',
+      'Plan: the route type is one button, Undo and Another loop are in the ⋮ menu, and Surface and Way types open from Route details',
+    ],
+  },
+  {
     title: 'Cleaner map options',
     items: [
       'The options sheet on the record map has a new look: line colour on top, then a short list with coloured icons',

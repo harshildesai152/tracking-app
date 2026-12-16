@@ -190,6 +190,27 @@ export default function ProfileScreen() {
           </T>
         </View>
 
+        {/* Progress left the bottom bar; it opens from here, the same page as before. */}
+        <Pressable
+          onPress={() => router.push('/progress')}
+          accessibilityRole="button"
+          accessibilityLabel="Open progress: daily plan, streaks and analytics"
+          style={({ pressed }) => [st.progressCard, { backgroundColor: c.primaryContainer, opacity: pressed ? 0.85 : 1 }]}
+        >
+          <View style={[st.progressIcon, { backgroundColor: c.surfaceContainerLowest }]}>
+            <Icon name="insights" size={24} color={c.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T v="titleMd" style={{ color: c.onPrimaryContainer }}>
+              Progress
+            </T>
+            <T v="bodySm" style={{ color: c.onPrimaryContainer }}>
+              Daily plan, streaks and analytics
+            </T>
+          </View>
+          <Icon name="chevron-right" size={26} color={c.onPrimaryContainer} />
+        </Pressable>
+
         <View style={[st.tabs, { borderBottomColor: c.outlineVariant }]}>
           {(['overview', 'timeline', 'photos'] as const).map((k) => {
             const on = tab === k;
@@ -303,6 +324,8 @@ export default function ProfileScreen() {
 }
 
 const st = StyleSheet.create({
+  progressCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radii.xl },
+  progressIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 96, height: 96, borderRadius: 48, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   edit: { position: 'absolute', right: -2, bottom: -2, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radii.base, borderWidth: 1 },

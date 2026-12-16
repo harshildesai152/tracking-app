@@ -64,13 +64,14 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="navigate"
         options={{
-          title: s.activityId ? 'Recording' : 'Navigate',
+          title: s.activityId ? 'Recording' : 'Record',
           tabBarIcon: s.activityId ? icon('fiber-manual-record', colors.error) : icon('near-me'),
         }}
       />
       <Tabs.Screen name="saved" options={{ title: 'Saved', tabBarIcon: icon('bookmarks') }} />
-      <Tabs.Screen name="progress" options={{ title: 'Progress', tabBarIcon: icon('insights') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person') }} />
+      {/* Progress keeps its page, opened from the card on You, so the bar has five tabs. */}
+      <Tabs.Screen name="progress" options={{ title: 'Progress', href: null }} />
+      <Tabs.Screen name="profile" options={{ title: 'You', tabBarIcon: icon('person') }} />
     </Tabs>
   );
 }

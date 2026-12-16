@@ -6,9 +6,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ElevationChart } from '../../components/ElevationChart';
+import { MenuSheet } from '../../components/ActionMenu';
 import { HomePin } from '../../components/HomePin';
+import { InfoTip } from '../../components/InfoTip';
 import { PlaceCard, type PlaceCardAction } from '../../components/PlaceCard';
 import { PlanMenu } from '../../components/PlanMenu';
+import { Sheet } from '../../components/Sheet';
 import { SurfaceBar } from '../../components/SurfaceBar';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Icon, IconButton, Notice, Pill, SectionTitle, StatRow, T } from '../../components/ui';
@@ -33,6 +36,8 @@ export default function PlanScreen() {
   const [offlineReady, setOfflineReady] = useState(false);
   const [busy, setBusy] = useState<'save' | 'nav' | 'offline' | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sportOpen, setSportOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [picked, setPicked] = useState<{ at: LatLng; name: string | null; address: string | null; loading: boolean } | null>(null);
   const pickSeq = useRef(0);
   const weatherAt = p.waypoints[0] ?? me;
@@ -242,10 +247,12 @@ export default function PlanScreen() {
   ];
 
   const menuItems = [
+    { key: 'undo', label: 'Undo', icon: 'undo' as const, onPress: p.undo, disabled: !p.canUndo },
+    { key: 'redo', label: 'Redo', icon: 'redo' as const, onPress: p.redo, disabled: !p.canRedo },
     { key: 'reverse', label: 'Reverse route', icon: 'swap-vert' as const, onPress: p.reverse, disabled: p.waypoints.length < 2 },
     { key: 'loop', label: 'Round trip', icon: 'loop' as const, onPress: p.toggleLoop, disabled: p.waypoints.length < 2 && !p.loop, checked: p.loop },
     { key: 'list', label: 'Edit stops', icon: 'edit-location-alt' as const, onPress: () => router.push('/planner/waypoints'), disabled: !p.waypoints.length },
-    { key: 'redo', label: 'Redo', icon: 'redo' as const, onPress: p.redo, disabled: !p.canRedo },
+    ...(p.roundTrip ? [{ key: 'another', label: 'Another loop', icon: 'refresh' as const, onPress: () => p.setRoundTrip({ ...p.roundTrip!, seed: p.roundTrip!.seed + 1 }) }] : []),
     { key: 'climbs', label: 'Climbs on this route', icon: 'trending-up' as const, onPress: () => router.push('/climbs'), disabled: !route },
     { key: 'pois', label: 'Water, huts and more', icon: 'water-drop' as const, onPress: () => router.push('/pois'), disabled: !route },
     { key: 'offline', label: 'Save and download offline', icon: 'download-for-offline' as const, onPress: () => void onOffline(), disabled: !route },
@@ -275,16 +282,9 @@ export default function PlanScreen() {
           </View>
           <View style={s.row}>
             {weather && forecast ? <Pill icon={weather.icon as never} label={`${f.temp(forecast.current.temperature)} • ${weather.label}`} /> : null}
-            <IconButton icon="undo" label="Undo" onPress={p.undo} size={36} disabled={!p.canUndo} />
             <IconButton icon="more-vert" label="Route menu" onPress={() => setMenuOpen(true)} size={36} />
           </View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-          {sports.map((sp) => {
-            const info = SPORT_INFO[sp];
-            return <Chip key={sp} label={info.short} icon={info.icon} selected={p.sport === sp} onPress={() => p.setSport(sp)} iconColor={c[info.tone]} />;
-          })}
-        </ScrollView>
         <View style={[s.abBox, { backgroundColor: c.surfaceContainerLow, borderColor: c.outlineVariant }]}>
           <View style={s.abDots}>
             <View style={[s.dot, { backgroundColor: c.primary }]} />
@@ -309,8 +309,17 @@ export default function PlanScreen() {
               </T>
             </Pressable>
           </View>
-          <IconButton icon="swap-vert" label="Reverse route" onPress={p.reverse} size={36} disabled={p.waypoints.length < 2} />
         </View>
+        <Pressable
+          onPress={() => setSportOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Route type: ${SPORT_INFO[p.sport].label}. Tap to change`}
+          style={({ pressed }) => [s.sportButton, { backgroundColor: c.surfaceContainer, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Icon name={SPORT_INFO[p.sport].icon} size={18} color={c[SPORT_INFO[p.sport].tone]} />
+          <T v="labelLg">{SPORT_INFO[p.sport].label}</T>
+          <Icon name="expand-more" size={20} color={c.onSurfaceVariant} />
+        </Pressable>
       </View>
 
       <View style={{ flex: 1 }}>
@@ -365,6 +374,31 @@ export default function PlanScreen() {
         ) : null}
       </View>
       <PlanMenu open={menuOpen} onClose={() => setMenuOpen(false)} items={menuItems} />
+      <MenuSheet
+        open={sportOpen}
+        onClose={() => setSportOpen(false)}
+        title="Route type"
+        actions={sports.map((sp) => ({
+          key: sp,
+          label: SPORT_INFO[sp].label,
+          icon: sp === p.sport ? 'check-circle' : SPORT_INFO[sp].icon,
+          onPress: () => p.setSport(sp),
+        }))}
+      />
+      <Sheet open={detailsOpen} onClose={() => setDetailsOpen(false)} title="Route details">
+        {route?.surfaces.length ? (
+          <View style={{ gap: spacing.sm }}>
+            <SectionTitle>Surface</SectionTitle>
+            <SurfaceBar items={route.surfaces} />
+          </View>
+        ) : null}
+        {route?.wayTypes.length ? (
+          <View style={{ gap: spacing.sm }}>
+            <SectionTitle>Way types</SectionTitle>
+            <SurfaceBar items={route.wayTypes} />
+          </View>
+        ) : null}
+      </Sheet>
 
       <View style={[s.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
         <View style={[s.handle, { backgroundColor: c.outlineVariant }]} />
@@ -408,22 +442,10 @@ export default function PlanScreen() {
                 </SectionTitle>
                 <ElevationChart points={route.coordinates} />
               </View>
-              {route.surfaces.length ? (
-                <View style={{ gap: spacing.sm }}>
-                  <SectionTitle>Surface</SectionTitle>
-                  <SurfaceBar items={route.surfaces} />
-                </View>
-              ) : null}
-              {route.wayTypes.length ? (
-                <View style={{ gap: spacing.sm }}>
-                  <SectionTitle>Way types</SectionTitle>
-                  <SurfaceBar items={route.wayTypes} />
-                </View>
-              ) : null}
-              {p.routes.length > 1 || p.roundTrip ? (
+              {route.surfaces.length || route.wayTypes.length || p.routes.length > 1 ? (
                 <View style={s.rowWrap}>
+                  {route.surfaces.length || route.wayTypes.length ? <Chip label="Route details" icon="terrain" onPress={() => setDetailsOpen(true)} /> : null}
                   {p.routes.length > 1 ? <Chip label={`Compare ${p.routes.length} options`} icon="compare-arrows" onPress={() => router.push('/planner/compare')} /> : null}
-                  {p.roundTrip ? <Chip label="Another loop" icon="refresh" onPress={() => p.setRoundTrip({ ...p.roundTrip!, seed: p.roundTrip!.seed + 1 })} /> : null}
                 </View>
               ) : null}
               <View style={s.actions}>
@@ -437,9 +459,6 @@ export default function PlanScreen() {
                 />
                 <Button label="Start" icon="navigation" onPress={onNavigate} loading={busy === 'nav'} style={{ flex: 1 }} />
               </View>
-              <T v="bodySm" tone="muted">
-                Climbs, places along the way and offline download are in the menu at the top.
-              </T>
               {route.provider === 'valhalla' ? (
                 <Pressable onPress={() => void Linking.openURL(OSM_FIX_THE_MAP)} accessibilityRole="link" accessibilityLabel="Report a map error on OpenStreetMap">
                   <T v="bodySm" tone="muted">
@@ -454,10 +473,15 @@ export default function PlanScreen() {
             </>
           ) : !p.error && !p.loading ? (
             <View style={{ gap: spacing.md }}>
-              <T v="titleLg">{p.waypoints.length === 1 ? 'Add a destination, or make a loop' : 'Plan a route'}</T>
-              <T tone="muted">
-                Tap the map to pick a place, then choose Start here or Route to here. Pick more places to add them to the end or along the way. Search finds places by name.
-              </T>
+              <View style={s.row}>
+                <T v="titleLg" style={{ flexShrink: 1 }}>
+                  {p.waypoints.length === 1 ? 'Add a destination, or make a loop' : 'Plan a route'}
+                </T>
+                <InfoTip title="How to plan a route">
+                  Tap the map to pick a place, then choose Start here or Route to here. Pick more places to add them to the end or along the way. Search finds places by name. Undo, Reverse, Round trip, climbs and offline download are in the ⋮ menu at the top.
+                </InfoTip>
+              </View>
+              <T tone="muted">Tap the map or search for a place.</T>
               {p.waypoints.length === 1 ? (
                 <View style={s.rowWrap}>
                   {[5000, 10_000, 20_000, 40_000].map((len) => (
@@ -476,6 +500,7 @@ export default function PlanScreen() {
 }
 
 const s = StyleSheet.create({
+  sportButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.xs, paddingVertical: spacing.xs + 2, paddingHorizontal: spacing.md, borderRadius: radii.full },
   header: { paddingHorizontal: spacing.page, paddingBottom: spacing.md, gap: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, zIndex: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
