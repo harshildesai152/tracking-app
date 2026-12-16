@@ -7,7 +7,6 @@ import { Screen } from '../components/Screen';
 import { Sheet, SheetRow } from '../components/Sheet';
 import { Timeline } from '../components/Timeline';
 import { Chip, Empty, Notice, T, ToggleRow, type IconName } from '../components/ui';
-import { ModeSwitch } from '../components/ModeSwitch';
 import { inMode } from '../lib/sports';
 import { useApp } from '../state/app';
 
@@ -50,7 +49,6 @@ export default function TimelineScreen() {
 
   return (
     <Screen title="Timeline" subtitle="Your recorded activities, newest first">
-      <ModeSwitch />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Chip label={changed ? `Filter (${changed})` : 'Filter'} icon="tune" selected={changed > 0} onPress={() => setOpen(true)} />
         <T v="bodySm" tone="muted" style={{ flex: 1 }} numberOfLines={1}>

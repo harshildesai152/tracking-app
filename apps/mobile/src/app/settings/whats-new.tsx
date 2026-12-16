@@ -5,11 +5,12 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
-    title: 'Fitness and Travel, one switch',
+    title: 'App mode: Fitness or Travel',
     items: [
-      'A Fitness, Travel or Both switch at the top of Saved, Progress, Route history, Timeline, Statistics and Profile',
+      'Set it once on the Profile page, under your name: Fitness, Travel or Both',
       'Fitness is walking, running, hiking, trekking and every kind of cycling. Travel is car, two-wheeler and train or bus',
-      'It is one setting: change it on any page and every list, chart and history in the app follows',
+      'The whole app follows it: recording and planning offer only that mode\'s types, and Saved, Progress, Route history, Timeline, Statistics and Profile show only those activities',
+      'While recording, Change activity type still offers every type, so a wrong pick can always be fixed',
       'Travel keeps your trips apart, so Route history shows only them, ready to navigate the same way again',
       'Both shows everything together, as before',
     ],

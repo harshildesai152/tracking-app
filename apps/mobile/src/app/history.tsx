@@ -15,7 +15,6 @@ import { routeFromLine, thinLine } from '../lib/importLine';
 import { activityColor } from '../lib/routeColor';
 import { inMode, MODE_INFO, SPORT_INFO } from '../lib/sports';
 import { navigateAlong } from '../lib/navigateAgain';
-import { ModeSwitch } from '../components/ModeSwitch';
 import { useApp } from '../state/app';
 
 const kindOf = (a: Activity) => (isVehicle(a.sport) || a.sport === 'transit' ? a.sport : 'outdoor');
@@ -247,7 +246,6 @@ export default function HistoryScreen() {
         ) : null}
       </View>
       <ScrollView contentContainerStyle={{ padding: spacing.page, gap: spacing.md, paddingBottom: spacing.section * 2 }}>
-        {joining ? null : <ModeSwitch />}
         {joining ? (
           <ToggleRow title="Turn routes round to fit" subtitle="Follows a route backwards when its end is nearer the last route's end" value={flip} onChange={setFlip} icon="swap-horiz" />
         ) : (
@@ -280,7 +278,7 @@ export default function HistoryScreen() {
 ) : list.length === 0 && activities.length ? (
           <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setFilter(DEFAULT_FILTER)} />} />
         ) : list.length === 0 && allActs?.length && settings.trackMode !== 'all' ? (
-          <Empty icon={MODE_INFO[settings.trackMode].icon} title={`No ${MODE_INFO[settings.trackMode].label.toLowerCase()} routes yet`} body={`Your recorded ${MODE_INFO[settings.trackMode].empty} show here.`} action={<Button label="Show both" compact onPress={() => setSetting('trackMode', 'all')} />} />
+          <Empty icon={MODE_INFO[settings.trackMode].icon} title={`No ${MODE_INFO[settings.trackMode].label.toLowerCase()} routes yet`} body={`Your recorded ${MODE_INFO[settings.trackMode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/profile')} />} />
         ) : list.length === 0 ? (
           <Empty icon="route" title="No recorded routes yet" body="Routes you record from the Record tab are kept here, ready to show on the map or follow again." />
         ) : (

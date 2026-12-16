@@ -1,4 +1,4 @@
-import { radii } from '@tracking/ui-tokens';
+import { radii, spacing } from '@tracking/ui-tokens';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { MODE_INFO, type TrackMode } from '../lib/sports';
 import { useApp } from '../state/app';
@@ -40,6 +40,27 @@ export function ModeSwitch() {
 }
 
 const st = StyleSheet.create({
+  card: { gap: spacing.sm, padding: spacing.md, borderRadius: radii.lg, borderWidth: 1 },
   wrap: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radii.xl, borderWidth: StyleSheet.hairlineWidth },
   part: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, borderRadius: radii.lg },
 });
+
+const CAPTION: Record<TrackMode, string> = {
+  fitness: 'The whole app shows only walks, runs, hikes and rides, and recording offers only those types.',
+  travel: 'The whole app shows only car, two-wheeler, train and bus trips, and recording offers only those types.',
+  all: 'The whole app shows fitness and travel together, and recording offers every type.',
+};
+
+/** The one place to set the app mode, on the Profile page. */
+export function AppModeCard() {
+  const { colors: c, settings } = useApp();
+  return (
+    <View style={[st.card, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
+      <T v="titleMd">App mode</T>
+      <ModeSwitch />
+      <T v="bodySm" tone="muted">
+        {CAPTION[settings.trackMode]}
+      </T>
+    </View>
+  );
+}

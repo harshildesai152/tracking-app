@@ -17,7 +17,7 @@ import { currentPosition } from '../../lib/location';
 import { providerContext } from '../../lib/providers';
 import { activeRouteFrom, savePlanned } from '../../lib/routes';
 import { session } from '../../lib/session';
-import { SPORT_INFO, SPORT_ORDER } from '../../lib/sports';
+import { inMode, SPORT_INFO, SPORT_ORDER } from '../../lib/sports';
 import { useLiveOrHome } from '../../lib/useLiveOrHome';
 import { useWeather } from '../../lib/useWeather';
 import { useApp } from '../../state/app';
@@ -38,7 +38,15 @@ export default function PlanScreen() {
   const weatherAt = p.waypoints[0] ?? me;
   const { forecast } = useWeather(weatherAt);
 
-  const sports = useMemo(() => [...settings.sports, ...SPORT_ORDER.filter((s) => !settings.sports.includes(s))], [settings.sports]);
+  // Only the types of the app mode (Fitness, Travel or Both), in the usual order.
+  const sports = useMemo(
+    () => [...settings.sports, ...SPORT_ORDER.filter((s) => !settings.sports.includes(s))].filter((s) => inMode(s, settings.trackMode)),
+    [settings.sports, settings.trackMode],
+  );
+  useEffect(() => {
+    // A new plan starts with a type from the app mode; a saved route being edited keeps its own type.
+    if (!p.editingId && !inMode(p.sport, settings.trackMode) && sports[0]) p.setSport(sports[0]);
+  }, [settings.trackMode, p.sport, p.editingId, sports]);
 
   // Opens on the live position when location is on, and on the saved home address when it is off.
   // A route already on the map stays in view.

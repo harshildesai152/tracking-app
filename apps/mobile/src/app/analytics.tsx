@@ -37,7 +37,6 @@ import { clockLabel } from '../lib/activityAnalysis';
 import { useFormat } from '../lib/format';
 import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
 import { inMode, MODE_INFO, RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
-import { ModeSwitch } from '../components/ModeSwitch';
 import { useApp } from '../state/app';
 
 type Metric = 'distance' | 'time' | 'count' | 'gain';
@@ -59,7 +58,7 @@ export default function AnalyticsScreen() {
 
 /** The page itself; the Progress tab shows it with a switch on top and no back button. */
 export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: boolean }) {
-  const { repos, colors: c, dataVersion, settings, setSetting } = useApp();
+  const { repos, colors: c, dataVersion, settings } = useApp();
   const mode = settings.trackMode;
   const f = useFormat();
   const palette = useChartColors();
@@ -106,13 +105,12 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
     return (
       <Screen title="Analytics" back={back}>
         {top}
-        {everything.length ? <ModeSwitch /> : null}
         {everything.length && mode !== 'all' ? (
           <Empty
             icon={MODE_INFO[mode].icon}
             title={`No ${MODE_INFO[mode].label.toLowerCase()} activities yet`}
             body={`Charts for your ${MODE_INFO[mode].empty} start here once you record one.`}
-            action={<Button label="Show both" compact onPress={() => setSetting('trackMode', 'all')} />}
+            action={<Button label="Change app mode" compact onPress={() => router.push('/profile')} />}
           />
         ) : (
           <Empty icon="insights" title="Nothing to show yet" body="Record or import an activity and your charts start here." />
@@ -171,7 +169,6 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   return (
     <Screen title="Analytics" subtitle="From activities saved on this phone" back={back}>
       {top}
-      <ModeSwitch />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Chip label={filtered ? 'Filter (on)' : 'Filter'} icon="filter-list" selected={filtered} onPress={() => setFilterOpen(true)} />
         <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>

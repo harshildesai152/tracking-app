@@ -11,7 +11,6 @@ import { Button, Card, Chip, Empty, ListRow, SectionTitle, Segmented, StatRow, T
 import { useFormat } from '../lib/format';
 import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
 import { inMode, RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
-import { ModeSwitch } from '../components/ModeSwitch';
 import { useApp } from '../state/app';
 
 type Metric = 'distance' | 'gain' | 'time';
@@ -60,7 +59,6 @@ export default function StatsScreen() {
 
   return (
     <Screen title="Statistics" subtitle="From activities saved on this phone">
-      <ModeSwitch />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Chip label={filtered ? 'Filter (on)' : 'Filter'} icon="filter-list" selected={filtered} onPress={() => setFilterOpen(true)} />
         <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>

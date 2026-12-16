@@ -167,11 +167,8 @@ function Idle() {
   const insets = useSafeAreaInsets();
   const initial = settings.recordSport ?? settings.defaultSport;
   const [sport, setSport] = useState<Sport>(initial);
-  // When the Fitness or Travel switch moves to the other side, start with a type from that side.
-  const lastMode = useRef(settings.trackMode);
+  // The app mode decides which types can be recorded; a type from the other side moves to this side's first.
   useEffect(() => {
-    if (lastMode.current === settings.trackMode) return;
-    lastMode.current = settings.trackMode;
     if (!inMode(sport, settings.trackMode)) {
       const next = TRACK_SPORTS.find((k) => inMode(k, settings.trackMode));
       if (next) {
@@ -274,8 +271,13 @@ function Idle() {
               </T>
               <IconButton icon="more-vert" label="More options" onPress={() => setMore(true)} />
             </View>
+            {settings.trackMode !== 'all' ? (
+              <T v="bodySm" tone="muted" style={{ marginTop: -spacing.sm }}>
+                {`${settings.trackMode === 'travel' ? 'Travel' : 'Fitness'} mode. Change the app mode in Profile.`}
+              </T>
+            ) : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-              {(settings.trackMode === 'all' ? TRACK_SPORTS : [...TRACK_SPORTS.filter((k) => inMode(k, settings.trackMode)), ...TRACK_SPORTS.filter((k) => !inMode(k, settings.trackMode))]).map((k) => (
+              {TRACK_SPORTS.filter((k) => inMode(k, settings.trackMode)).map((k) => (
                 <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={k === sport} onPress={() => pick(k)} />
               ))}
             </ScrollView>

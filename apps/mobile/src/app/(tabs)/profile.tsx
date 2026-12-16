@@ -12,7 +12,7 @@ import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Icon, IconButton, ListRow, T, type IconName } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
-import { ModeSwitch } from '../../components/ModeSwitch';
+import { AppModeCard } from '../../components/ModeSwitch';
 import { inMode, SPORT_INFO } from '../../lib/sports';
 import { useApp, useColors } from '../../state/app';
 
@@ -181,6 +181,8 @@ export default function ProfileScreen() {
           </T>
         </View>
 
+        <AppModeCard />
+
         <View style={[st.tabs, { borderBottomColor: c.outlineVariant }]}>
           {(['overview', 'timeline', 'photos'] as const).map((k) => {
             const on = tab === k;
@@ -194,7 +196,6 @@ export default function ProfileScreen() {
           })}
         </View>
 
-        {tab === 'overview' || tab === 'timeline' ? <ModeSwitch /> : null}
         {tab === 'overview' ? (
           <>
             <View style={st.grid}>
