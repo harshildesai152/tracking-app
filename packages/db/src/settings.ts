@@ -110,6 +110,8 @@ export interface AppSettings {
   sportCheckKept: string[];
   /** Share cards: last chosen style, line colour, text colour and which numbers show. */
   shareLook: { style: string; line: string; ink: 'light' | 'dark'; title: boolean; brand: boolean; stats: string[] };
+  /** Which activities lists, charts and history show: fitness (on foot and bike), travel (car, two-wheeler, train or bus) or both. */
+  trackMode: 'all' | 'fitness' | 'travel';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -177,6 +179,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sportCheck: true,
   sportCheckKept: [],
   shareLook: { style: 'panel', line: '#4F7B00', ink: 'light', title: true, brand: true, stats: ['distance', 'time', 'speed'] },
+  trackMode: 'all',
 };
 
 /** How much faster or slower than the model's average the user moves, by fitness level. */

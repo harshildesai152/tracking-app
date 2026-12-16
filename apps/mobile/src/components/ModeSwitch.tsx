@@ -1,0 +1,45 @@
+import { radii } from '@tracking/ui-tokens';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { MODE_INFO, type TrackMode } from '../lib/sports';
+import { useApp } from '../state/app';
+import { Icon, T } from './ui';
+
+const ORDER: TrackMode[] = ['fitness', 'travel', 'all'];
+
+/**
+ * The one Fitness or Travel switch. It is a single setting, so changing it on any page changes
+ * what every list, chart and history in the app shows.
+ */
+export function ModeSwitch() {
+  const { colors: c, settings, setSetting } = useApp();
+  const mode = settings.trackMode;
+  const fill = (m: TrackMode) => (m === 'fitness' ? c.primary : m === 'travel' ? c.tertiary : c.onSurfaceVariant);
+  const ink = (m: TrackMode) => (m === 'fitness' ? c.onPrimary : m === 'travel' ? c.onTertiary : c.surface);
+  return (
+    <View style={[st.wrap, { backgroundColor: c.surfaceContainer, borderColor: c.outlineVariant }]} accessibilityRole="tablist">
+      {ORDER.map((m) => {
+        const on = m === mode;
+        return (
+          <Pressable
+            key={m}
+            onPress={() => void setSetting('trackMode', m)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={m === 'all' ? 'Show fitness and travel together' : `Show only ${MODE_INFO[m].label.toLowerCase()}`}
+            style={[st.part, m === 'all' && { flex: 0.8 }, on && { backgroundColor: fill(m) }]}
+          >
+            <Icon name={MODE_INFO[m].icon} size={17} color={on ? ink(m) : c.onSurfaceVariant} />
+            <T v="labelLg" style={{ color: on ? ink(m) : c.onSurfaceVariant }} numberOfLines={1}>
+              {MODE_INFO[m].label}
+            </T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  wrap: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radii.xl, borderWidth: StyleSheet.hairlineWidth },
+  part: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, borderRadius: radii.lg },
+});

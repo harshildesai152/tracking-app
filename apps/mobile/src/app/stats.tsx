@@ -10,14 +10,16 @@ import { Screen } from '../components/Screen';
 import { Button, Card, Chip, Empty, ListRow, SectionTitle, Segmented, StatRow, T } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
-import { RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
+import { inMode, RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
+import { ModeSwitch } from '../components/ModeSwitch';
 import { useApp } from '../state/app';
 
 type Metric = 'distance' | 'gain' | 'time';
 const LIST_STEP = 20;
 
 export default function StatsScreen() {
-  const { repos, dataVersion } = useApp();
+  const { repos, dataVersion, settings } = useApp();
+  const mode = settings.trackMode;
   const f = useFormat();
   const [all, setAll] = useState<Activity[]>([]);
   const [choice, setChoice] = useState<RangeChoice>({ preset: 'all' });
@@ -29,8 +31,11 @@ export default function StatsScreen() {
   const today = dayKey(Date.now(), offset);
 
   useEffect(() => {
-    repos.activities.list({ limit: 10_000 }).then((list) => setAll(list.filter((a) => a.status === 'finished')));
-  }, [repos, dataVersion]);
+    repos.activities.list({ limit: 10_000 }).then((list) => setAll(list.filter((a) => a.status === 'finished' && inMode(a.sport, mode))));
+  }, [repos, dataVersion, mode]);
+  useEffect(() => {
+    if (sport !== 'all' && !inMode(sport, mode)) setSport('all');
+  }, [mode, sport]);
   useEffect(() => setShown(LIST_STEP), [choice, sport]);
 
   const first = useMemo(
@@ -55,6 +60,7 @@ export default function StatsScreen() {
 
   return (
     <Screen title="Statistics" subtitle="From activities saved on this phone">
+      <ModeSwitch />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Chip label={filtered ? 'Filter (on)' : 'Filter'} icon="filter-list" selected={filtered} onPress={() => setFilterOpen(true)} />
         <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>

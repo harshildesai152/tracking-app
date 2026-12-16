@@ -5,6 +5,16 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Fitness and Travel, one switch',
+    items: [
+      'A Fitness, Travel or Both switch at the top of Saved, Progress, Route history, Timeline, Statistics and Profile',
+      'Fitness is walking, running, hiking, trekking and every kind of cycling. Travel is car, two-wheeler and train or bus',
+      'It is one setting: change it on any page and every list, chart and history in the app follows',
+      'Travel keeps your trips apart, so Route history shows only them, ready to navigate the same way again',
+      'Both shows everything together, as before',
+    ],
+  },
+  {
     title: 'A richer Analytics page',
     items: [
       'A bigger summary at the top with a trend line, activities, active days and your day streak',

@@ -32,11 +32,12 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BarChart, CompareChart, Donut, GradientBackdrop, HBars, Heatmap, LineChart, Sparkline, useChartColors } from '../components/Charts';
 import { RangeFilter } from '../components/RangeFilter';
 import { Screen } from '../components/Screen';
-import { Card, Chip, Empty, Icon, ListRow, T, type IconName } from '../components/ui';
+import { Button, Card, Chip, Empty, Icon, ListRow, T, type IconName } from '../components/ui';
 import { clockLabel } from '../lib/activityAnalysis';
 import { useFormat } from '../lib/format';
 import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
-import { RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
+import { inMode, MODE_INFO, RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
+import { ModeSwitch } from '../components/ModeSwitch';
 import { useApp } from '../state/app';
 
 type Metric = 'distance' | 'time' | 'count' | 'gain';
@@ -58,13 +59,19 @@ export default function AnalyticsScreen() {
 
 /** The page itself; the Progress tab shows it with a switch on top and no back button. */
 export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: boolean }) {
-  const { repos, colors: c, dataVersion } = useApp();
+  const { repos, colors: c, dataVersion, settings, setSetting } = useApp();
+  const mode = settings.trackMode;
   const f = useFormat();
   const palette = useChartColors();
-  const [all, setAll] = useState<Activity[]>([]);
+  const [everything, setAll] = useState<Activity[]>([]);
+  // Only the side of the Fitness or Travel switch that is on.
+  const all = useMemo(() => everything.filter((a) => inMode(a.sport, mode)), [everything, mode]);
   const [choice, setChoice] = useState<RangeChoice>(DEFAULT);
   const [metric, setMetric] = useState<Metric>('distance');
   const [sport, setSport] = useState<Sport | 'all'>('all');
+  useEffect(() => {
+    if (sport !== 'all' && !inMode(sport, mode)) setSport('all');
+  }, [mode, sport]);
   const [filterOpen, setFilterOpen] = useState(false);
   const [heroWidth, setHeroWidth] = useState(0);
   const offset = -new Date().getTimezoneOffset();
@@ -99,7 +106,17 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
     return (
       <Screen title="Analytics" back={back}>
         {top}
-        <Empty icon="insights" title="Nothing to show yet" body="Record or import an activity and your charts start here." />
+        {everything.length ? <ModeSwitch /> : null}
+        {everything.length && mode !== 'all' ? (
+          <Empty
+            icon={MODE_INFO[mode].icon}
+            title={`No ${MODE_INFO[mode].label.toLowerCase()} activities yet`}
+            body={`Charts for your ${MODE_INFO[mode].empty} start here once you record one.`}
+            action={<Button label="Show both" compact onPress={() => setSetting('trackMode', 'all')} />}
+          />
+        ) : (
+          <Empty icon="insights" title="Nothing to show yet" body="Record or import an activity and your charts start here." />
+        )}
       </Screen>
     );
 
@@ -154,6 +171,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   return (
     <Screen title="Analytics" subtitle="From activities saved on this phone" back={back}>
       {top}
+      <ModeSwitch />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Chip label={filtered ? 'Filter (on)' : 'Filter'} icon="filter-list" selected={filtered} onPress={() => setFilterOpen(true)} />
         <T v="bodySm" tone="muted" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>
@@ -282,7 +300,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
           { label: 'Moving time', icon: 'schedule' as IconName, now: week.thisWeek.time, before: week.lastWeek.time, text: (v: number) => f.duration(v) },
           { label: 'Climbing', icon: 'terrain' as IconName, now: week.thisWeek.gain, before: week.lastWeek.gain, text: (v: number) => f.elevation(v) },
           { label: 'Effort points', icon: 'bolt' as IconName, now: week.thisWeek.effort, before: week.lastWeek.effort, text: (v: number) => String(Math.round(v)) },
-        ].map((row) => {
+        ].filter((row) => mode !== 'travel' || (row.label !== 'Effort points' && row.label !== 'Climbing')).map((row) => {
           const max = Math.max(row.now, row.before, 1e-9);
           return (
             <View key={row.label} style={{ gap: 4 }}>
@@ -307,6 +325,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
             </View>
           );
         })}
+        {mode === 'travel' ? null : (
         <View style={[st.note, { backgroundColor: c.surfaceContainerLow }]}>
           <Icon name="flag" size={16} color={c.primary} />
           <T v="bodySm" style={{ flex: 1 }}>
@@ -319,8 +338,11 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
                   : `${Math.max(1, Math.round(week.lastWeek.effort - week.thisWeek.effort))} effort points to go to match last week.`}
           </T>
         </View>
+        )}
       </Card>
 
+      {mode === 'travel' ? null : (
+      <>
       <Section icon="monitor-heart" color={palette[2]!} title="Fitness" subtitle="How your training load is building" />
       <Card style={{ gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
@@ -373,6 +395,8 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
           {`Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike). Fitness is your usual weekly effort over about 6 weeks, fatigue is roughly your effort in the last week, and form is fitness minus fatigue.${sport === 'all' ? '' : ` Only ${SPORT_INFO[sport].label.toLowerCase()} counts while that sport is chosen in Filter.`}`}
         </T>
       </Card>
+      </>
+      )}
 
       <Section icon="show-chart" color={palette[6]!} title="Trends" subtitle={`${meta.label} over ${periodWords}`} />
       <ChartCard icon={meta.icon} color={palette[0]!} title={`${meta.label} per ${UNIT_WORD[unit]}`} subtitle="Tap a bar to see its value. The line is your average.">

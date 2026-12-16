@@ -21,7 +21,7 @@ import { MANEUVER_ICON } from '../../lib/maneuverIcon';
 import { session } from '../../lib/session';
 import { trackLines } from '../../lib/trackLines';
 import { useLiveOrHome } from '../../lib/useLiveOrHome';
-import { OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
+import { inMode, OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
 
@@ -167,6 +167,19 @@ function Idle() {
   const insets = useSafeAreaInsets();
   const initial = settings.recordSport ?? settings.defaultSport;
   const [sport, setSport] = useState<Sport>(initial);
+  // When the Fitness or Travel switch moves to the other side, start with a type from that side.
+  const lastMode = useRef(settings.trackMode);
+  useEffect(() => {
+    if (lastMode.current === settings.trackMode) return;
+    lastMode.current = settings.trackMode;
+    if (!inMode(sport, settings.trackMode)) {
+      const next = TRACK_SPORTS.find((k) => inMode(k, settings.trackMode));
+      if (next) {
+        setSport(next);
+        void setSetting('recordSport', next);
+      }
+    }
+  }, [settings.trackMode, sport, setSetting]);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const map = useRef<TrailMapHandle>(null);
@@ -262,7 +275,7 @@ function Idle() {
               <IconButton icon="more-vert" label="More options" onPress={() => setMore(true)} />
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-              {TRACK_SPORTS.map((k) => (
+              {(settings.trackMode === 'all' ? TRACK_SPORTS : [...TRACK_SPORTS.filter((k) => inMode(k, settings.trackMode)), ...TRACK_SPORTS.filter((k) => !inMode(k, settings.trackMode))]).map((k) => (
                 <Chip key={k} label={SPORT_INFO[k].label} icon={SPORT_INFO[k].icon} selected={k === sport} onPress={() => pick(k)} />
               ))}
             </ScrollView>

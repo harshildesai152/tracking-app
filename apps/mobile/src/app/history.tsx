@@ -1,5 +1,5 @@
 import { applyFilter, colorForDistance, DEFAULT_FILTER, DISTANCE_BANDS, partColor, isVehicle, joinTracks, splitJoined, type LatLng, type ListFilter, type TrackPoint } from '@tracking/core';
-import type { Activity, Repositories } from '@tracking/db';
+import type { Activity } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,33 +13,21 @@ import { Button, Empty, Icon, Segmented, T, ToggleRow } from '../components/ui';
 import { relativeDay, useFormat } from '../lib/format';
 import { routeFromLine, thinLine } from '../lib/importLine';
 import { activityColor } from '../lib/routeColor';
-import { activeRouteFrom } from '../lib/routes';
-import { session } from '../lib/session';
-import { SPORT_INFO } from '../lib/sports';
+import { inMode, MODE_INFO, SPORT_INFO } from '../lib/sports';
+import { navigateAlong } from '../lib/navigateAgain';
+import { ModeSwitch } from '../components/ModeSwitch';
 import { useApp } from '../state/app';
 
 const kindOf = (a: Activity) => (isVehicle(a.sport) || a.sport === 'transit' ? a.sport : 'outdoor');
 
-/** Saves a recorded line as a route, or reuses the one saved from it before, then starts navigation. */
-async function navigateAlong(repos: Repositories, points: TrackPoint[], name: string, sport: Activity['sport'], joined?: { starts: number[]; names: string[] }, saved?: () => void) {
-  if (points.length < 2) throw new Error('This route has no GPS line to follow.');
-  const existing = (await repos.routes.list({ limit: 10_000 })).find((r) => r.source === 'recorded' && r.name === name);
-  let route = existing ? await repos.routes.get(existing.id) : null;
-  if (!route) {
-    const id = await repos.routes.create(await routeFromLine(points, { name, sport, source: 'recorded', lookUpElevation: false, joined }));
-    route = await repos.routes.get(id);
-    saved?.();
-  }
-  if (!route) throw new Error('The route could not be saved.');
-  await session.start(sport, activeRouteFrom(route));
-  router.push('/navigate');
-}
 
 export default function HistoryScreen() {
   const { repos, settings, setSetting, dataVersion, dataChanged, colors: c } = useApp();
   const f = useFormat();
   const map = useRef<TrailMapHandle>(null);
-  const [activities, setActivities] = useState<Activity[] | null>(null);
+  const [allActs, setActivities] = useState<Activity[] | null>(null);
+  // Only the activities of the Fitness or Travel switch; the others keep their place on the map for later.
+  const activities = useMemo(() => (allActs ? allActs.filter((a) => inMode(a.sport, settings.trackMode)) : null), [allActs, settings.trackMode]);
   const [filter, setFilter] = useState<ListFilter>(DEFAULT_FILTER);
   const [tracks, setTracks] = useState<Record<string, TrackPoint[][]>>({});
   const [joining, setJoining] = useState(false);
@@ -109,7 +97,8 @@ export default function HistoryScreen() {
     }
   }, [allPoints]);
 
-  const setShown = (ids: string[]) => setSetting('historyShown', [...new Set(ids)]);
+  const setShown = (ids: string[]) =>
+    setSetting('historyShown', [...new Set([...settings.historyShown.filter((id) => allActs?.some((a) => a.id === id) && !byId.has(id)), ...ids])]);
   const toggle = (id: string, on: boolean) => setShown(on ? [...shown, id] : shown.filter((x) => x !== id));
   const pickForJoin = (id: string) => setOrder((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
 
@@ -258,6 +247,7 @@ export default function HistoryScreen() {
         ) : null}
       </View>
       <ScrollView contentContainerStyle={{ padding: spacing.page, gap: spacing.md, paddingBottom: spacing.section * 2 }}>
+        {joining ? null : <ModeSwitch />}
         {joining ? (
           <ToggleRow title="Turn routes round to fit" subtitle="Follows a route backwards when its end is nearer the last route's end" value={flip} onChange={setFlip} icon="swap-horiz" />
         ) : (
@@ -281,7 +271,7 @@ export default function HistoryScreen() {
               { key: 'two-wheeler', label: 'Two-wheeler' },
               { key: 'transit', label: 'Train or bus' },
               { key: 'outdoor', label: 'On foot and bike' },
-            ]}
+            ].filter((k) => settings.trackMode === 'all' || (settings.trackMode === 'travel') === (k.key !== 'outdoor'))}
           />
         ) : null}
 
@@ -289,6 +279,8 @@ export default function HistoryScreen() {
           <ActivityIndicator color={c.primary} />
 ) : list.length === 0 && activities.length ? (
           <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setFilter(DEFAULT_FILTER)} />} />
+        ) : list.length === 0 && allActs?.length && settings.trackMode !== 'all' ? (
+          <Empty icon={MODE_INFO[settings.trackMode].icon} title={`No ${MODE_INFO[settings.trackMode].label.toLowerCase()} routes yet`} body={`Your recorded ${MODE_INFO[settings.trackMode].empty} show here.`} action={<Button label="Show both" compact onPress={() => setSetting('trackMode', 'all')} />} />
         ) : list.length === 0 ? (
           <Empty icon="route" title="No recorded routes yet" body="Routes you record from the Record tab are kept here, ready to show on the map or follow again." />
         ) : (

@@ -7,6 +7,8 @@ import { Screen } from '../components/Screen';
 import { Sheet, SheetRow } from '../components/Sheet';
 import { Timeline } from '../components/Timeline';
 import { Chip, Empty, Notice, T, ToggleRow, type IconName } from '../components/ui';
+import { ModeSwitch } from '../components/ModeSwitch';
+import { inMode } from '../lib/sports';
 import { useApp } from '../state/app';
 
 type Filter = 'all' | 'car' | 'two-wheeler' | 'outdoor';
@@ -28,11 +30,15 @@ export default function TimelineScreen() {
   const [maps, setMaps] = useState(true);
   const [period, setPeriod] = useState<Period>('all');
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    // A filter from the other side of the Fitness or Travel switch would hide everything.
+    if (filter !== 'all' && settings.trackMode !== 'all' && (settings.trackMode === 'fitness') !== (filter === 'outdoor')) setFilter('all');
+  }, [settings.trackMode, filter]);
   const changed = (filter === 'all' ? 0 : 1) + (period === 'all' ? 0 : 1);
 
   useEffect(() => {
-    repos.activities.list({ limit: 1000 }).then(setActivities);
-  }, [repos, dataVersion]);
+    repos.activities.list({ limit: 1000 }).then((list) => setActivities(list.filter((a) => inMode(a.sport, settings.trackMode))));
+  }, [repos, dataVersion, settings.trackMode]);
 
   const list = useMemo(
     () => {
@@ -44,6 +50,7 @@ export default function TimelineScreen() {
 
   return (
     <Screen title="Timeline" subtitle="Your recorded activities, newest first">
+      <ModeSwitch />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Chip label={changed ? `Filter (${changed})` : 'Filter'} icon="tune" selected={changed > 0} onPress={() => setOpen(true)} />
         <T v="bodySm" tone="muted" style={{ flex: 1 }} numberOfLines={1}>
@@ -52,7 +59,7 @@ export default function TimelineScreen() {
       </View>
       <Sheet open={open} onClose={() => setOpen(false)} title="Filter the timeline">
         <SheetRow title="Type">
-          {FILTERS.map((x) => (
+          {FILTERS.filter((x) => x.key === 'all' || settings.trackMode === 'all' || (settings.trackMode === 'fitness') === (x.key === 'outdoor')).map((x) => (
             <Chip key={x.key} label={x.label} {...(x.icon ? { icon: x.icon } : {})} selected={filter === x.key} onPress={() => setFilter(x.key)} />
           ))}
         </SheetRow>

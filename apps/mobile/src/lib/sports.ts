@@ -1,4 +1,4 @@
-import type { Sport } from '@tracking/core';
+import { isMotorised, type Sport } from '@tracking/core';
 import type { IconName } from '../components/ui';
 
 export const SPORT_INFO: Record<Sport, { label: string; short: string; icon: IconName; tone: 'primary' | 'secondary' | 'tertiary' }> = {
@@ -28,3 +28,21 @@ export const isCycling = (s: Sport) => s === 'road-cycling' || s === 'gravel-cyc
 
 /** Show speed (km/h) instead of pace (min/km). */
 export const usesSpeed = (s: Sport) => isCycling(s) || s === 'car' || s === 'two-wheeler' || s === 'transit';
+
+/** Fitness or travel: the one switch that sorts activities across the app (added in 0.2.34). */
+export type TrackMode = 'all' | 'fitness' | 'travel';
+
+/** Car, two-wheeler and train or bus are travel; everything on foot or by bike is fitness. */
+export const isTravel = (s: Sport) => isMotorised(s);
+
+/** Whether an activity of this type shows while the switch is on this mode. */
+export const inMode = (s: Sport, mode: TrackMode) => mode === 'all' || (mode === 'travel') === isTravel(s);
+
+/** Recording types for a mode, in the usual order. */
+export const modeSports = (mode: TrackMode): Sport[] => RECORD_SPORTS.filter((s) => inMode(s, mode));
+
+export const MODE_INFO: Record<TrackMode, { label: string; icon: IconName; empty: string }> = {
+  fitness: { label: 'Fitness', icon: 'directions-run', empty: 'walks, runs, hikes and rides' },
+  travel: { label: 'Travel', icon: 'commute', empty: 'car, two-wheeler, train and bus trips' },
+  all: { label: 'Both', icon: 'apps', empty: 'activities' },
+};

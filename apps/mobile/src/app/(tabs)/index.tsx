@@ -13,6 +13,7 @@ import { useFormat } from '../../lib/format';
 import { routeFromLine } from '../../lib/importLine';
 import { currentPosition } from '../../lib/location';
 import { providerContext } from '../../lib/providers';
+import { inMode } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
 
@@ -31,8 +32,12 @@ export default function DiscoverScreen() {
   const [recent, setRecent] = useState<Activity[]>([]);
 
   useEffect(() => {
-    repos.activities.list({ limit: 3 }).then((a) => setRecent(a.filter((x) => x.status === 'finished')));
-  }, [repos, dataVersion]);
+    // Follows the Fitness or Travel switch; Both shows the last three as before.
+    const mode = settings.trackMode;
+    repos.activities
+      .list({ limit: mode === 'all' ? 3 : 60 })
+      .then((a) => setRecent(a.filter((x) => x.status === 'finished' && inMode(x.sport, mode)).slice(0, 3)));
+  }, [repos, dataVersion, settings.trackMode]);
 
   const locate = useCallback(async () => {
     setLocError(null);

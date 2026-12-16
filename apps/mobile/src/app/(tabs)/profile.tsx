@@ -12,7 +12,8 @@ import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Icon, IconButton, ListRow, T, type IconName } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
-import { SPORT_INFO } from '../../lib/sports';
+import { ModeSwitch } from '../../components/ModeSwitch';
+import { inMode, SPORT_INFO } from '../../lib/sports';
 import { useApp, useColors } from '../../state/app';
 
 type Tab = 'overview' | 'timeline' | 'photos';
@@ -60,10 +61,10 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<Tab>('overview');
-  const [totals, setTotals] = useState<Totals | null>(null);
+  const [allTotals, setTotals] = useState<Totals | null>(null);
   const [counts, setCounts] = useState({ routes: 0, places: 0, done: 0 });
   const [collections, setCollections] = useState<Collection[]>([]);
-  const [activities, setActivities] = useState<Activity[]>([]);
+  const [allActivities, setActivities] = useState<Activity[]>([]);
   const [photos, setPhotos] = useState<ActivityPhoto[]>([]);
   const [tracks, setTracks] = useState<Array<{ id: string; points: LatLng[] }>>([]);
   const statsMap = useRef<TrailMapHandle>(null);
@@ -77,6 +78,19 @@ export default function ProfileScreen() {
     repos.activities.allTracks(6).then(setTracks);
   }, [repos, dataVersion]);
 
+  // The Fitness or Travel switch: Both keeps the all-time totals; one side adds up its own activities.
+  const mode = settings.trackMode;
+  const activities = useMemo(() => allActivities.filter((a) => inMode(a.sport, mode)), [allActivities, mode]);
+  const totals = useMemo<Totals | null>(
+    () =>
+      mode === 'all'
+        ? allTotals
+        : activities.reduce<Totals>(
+            (t, a) => ({ activities: t.activities + 1, distance: t.distance + a.distance, movingTime: t.movingTime + a.movingTime, elapsed: t.elapsed + a.elapsed, gain: t.gain + a.gain }),
+            { activities: 0, distance: 0, movingTime: 0, elapsed: 0, gain: 0 },
+          ),
+    [mode, allTotals, activities],
+  );
   const allPoints = useMemo(() => tracks.flatMap((t) => t.points), [tracks]);
   useEffect(() => {
     if (allPoints.length && tab === 'overview') setTimeout(() => statsMap.current?.fitTo(allPoints, 32), 400);
@@ -180,6 +194,7 @@ export default function ProfileScreen() {
           })}
         </View>
 
+        {tab === 'overview' || tab === 'timeline' ? <ModeSwitch /> : null}
         {tab === 'overview' ? (
           <>
             <View style={st.grid}>
