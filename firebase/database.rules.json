@@ -1,0 +1,88 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "groups": {
+      "$code": {
+        ".validate": "$code.matches(/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/)",
+        ".write": "auth != null && !newData.exists() && data.exists() && (data.child('meta/owner').val() === auth.uid || data.child('meta/expiresAt').val() < now)",
+
+        "meta": {
+          ".read": "auth != null",
+          ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.parent().child('members').child(auth.uid).exists()) || (data.exists() && newData.exists() && data.child('owner').val() === auth.uid && newData.child('owner').val() === data.child('owner').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('expiresAt').val() === data.child('expiresAt').val()))",
+          ".validate": "newData.hasChildren(['owner', 'createdAt', 'expiresAt', 'locked'])",
+          "owner": { ".validate": "newData.isString()" },
+          "createdAt": { ".validate": "newData.isNumber() && (data.exists() || newData.val() === now)" },
+          "expiresAt": { ".validate": "newData.isNumber() && newData.val() > newData.parent().child('createdAt').val() && newData.val() <= newData.parent().child('createdAt').val() + 86400000" },
+          "locked": { ".validate": "newData.isBoolean()" },
+          "$other": { ".validate": false }
+        },
+
+        "slots": {
+          ".read": "auth != null",
+          "$slot": {
+            ".validate": "$slot.matches(/^[0-7]$/) && newData.isString()",
+            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && newData.parent().parent().child('members').child(auth.uid).child('slot').val() === $slot && (newData.parent().parent().child('meta/owner').val() === auth.uid || (root.child('groups').child($code).child('meta').exists() && root.child('groups').child($code).child('meta/locked').val() === false && root.child('groups').child($code).child('meta/expiresAt').val() > now))) || (data.exists() && !newData.exists() && (data.val() === auth.uid || root.child('groups').child($code).child('meta/owner').val() === auth.uid)))"
+          }
+        },
+
+        "members": {
+          ".read": "auth != null && data.child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && (($uid === auth.uid && newData.exists() && newData.parent().parent().child('slots').child(newData.child('slot').val() + '').val() === auth.uid) || (!newData.exists() && ($uid === auth.uid || root.child('groups').child($code).child('meta/owner').val() === auth.uid)))",
+            ".validate": "newData.hasChildren(['name', 'slot', 'role', 'joinedAt'])",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+            "slot": { ".validate": "newData.isString() && newData.val().matches(/^[0-7]$/) && (!data.exists() || data.val() === newData.val())" },
+            "role": { ".validate": "newData.val() === 'rider' || newData.val() === 'viewer'" },
+            "joinedAt": { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "presence": {
+          ".read": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && (!newData.exists() || root.child('groups').child($code).child('members').child(auth.uid).exists())",
+            ".validate": "newData.hasChildren(['online', 'at'])",
+            "online": { ".validate": "newData.isBoolean()" },
+            "at": { ".validate": "newData.isNumber() && newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "live": {
+          ".read": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && ((newData.exists() && root.child('groups').child($code).child('meta/expiresAt').val() > now && root.child('groups').child($code).child('members').child(auth.uid).child('role').val() === 'rider' && root.child('groups').child($code).child('members').child($uid).child('role').val() === 'rider' && (!data.exists() || newData.child('s').val() > data.child('s').val())) || (!newData.exists() && ($uid === auth.uid || root.child('groups').child($code).child('meta/owner').val() === auth.uid)))",
+            ".validate": "newData.hasChildren(['s', 'la', 'lo', 't', 'by', 'at']) && (newData.child('by').val() === auth.uid)",
+            "s": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "la": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+            "lo": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+            "t": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "sp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 150" },
+            "hd": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 360" },
+            "ac": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "by": { ".validate": "newData.isString()" },
+            "at": { ".validate": "newData.isNumber() && newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "trail": {
+          ".read": "auth != null && root.child('groups').child($code).child('members').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && !newData.exists() && data.exists() && ($uid === auth.uid || root.child('groups').child($code).child('meta/owner').val() === auth.uid)",
+            "$seq": {
+              ".write": "auth != null && !data.exists() && newData.exists() && root.child('groups').child($code).child('meta/expiresAt').val() > now && root.child('groups').child($code).child('members').child(auth.uid).child('role').val() === 'rider' && root.child('groups').child($code).child('members').child($uid).child('role').val() === 'rider'",
+              ".validate": "$seq.matches(/^[0-9]{1,16}$/) && newData.hasChildren(['la', 'lo', 't'])",
+              "la": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+              "lo": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+              "t": { ".validate": "newData.isNumber() && newData.val() > 0" },
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      }
+    }
+  }
+}

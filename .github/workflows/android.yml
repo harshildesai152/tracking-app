@@ -48,10 +48,14 @@ jobs:
         working-directory: apps/mobile
         env:
           APP_BUILD_NUMBER: ${{ github.run_number }}
+          FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG }}
         run: npx expo prebuild --platform android --no-install
 
       - name: Build the app file (APK)
         working-directory: apps/mobile/android
+        env:
+          APP_BUILD_NUMBER: ${{ github.run_number }}
+          FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG }}
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 
       - name: Publish the app file as a release
