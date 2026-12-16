@@ -5,6 +5,16 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'A simpler, cleaner app (part 2)',
+    items: [
+      'Saved: search opens from the search icon at the top, and empty pages have shorter text',
+      'Daily plan: how streaks, steps and the calendar work is behind (i), and the battery tip is in the reminder (i)',
+      'Analytics: the fitness and fatigue explanation is behind (i)',
+      'You: a smaller header with your photo, name and sport in one row',
+      'Activity page: three main numbers on top, with More stats for climb, steps and calories. Notes on moving time, calories and elevation are behind (i)',
+    ],
+  },
+  {
     title: 'A simpler, cleaner app (part 1)',
     items: [
       'The bottom bar has 5 tabs: Discover, Plan, Record, Saved and You. Progress is a card at the top of You and opens the same page',

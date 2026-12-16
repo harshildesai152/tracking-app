@@ -10,6 +10,7 @@ import { CollectionPicker } from '../../components/CollectionPicker';
 import { Sheet } from '../../components/Sheet';
 import { SportHint, SportSheet } from '../../components/SportPicker';
 import { PhotoViewer } from '../../components/PhotoViewer';
+import { InfoTip } from '../../components/InfoTip';
 import { ProfileChart } from '../../components/ProfileChart';
 import { Screen } from '../../components/Screen';
 import { Letter } from '../../components/TrackMap';
@@ -56,6 +57,7 @@ export default function ActivityDetail() {
   const [typeSheet, setTypeSheet] = useState(false);
   const [paceCursor, setPaceCursor] = useState<number | null>(null);
   const [showSplits, setShowSplits] = useState(false);
+  const [moreStats, setMoreStats] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -429,12 +431,27 @@ export default function ActivityDetail() {
         ) : null}
 
         <View style={[st.grid, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
-          <BigStat label="Moving time" value={clockLabel(a.movingTime)} />
-          <BigStat label="Length" value={f.distance(a.distance)} />
-          <BigStat label={speedSport ? 'Avg speed' : 'Pace'} value={avg} />
-          <BigStat label="Elevation gain" value={f.elevation(a.gain)} />
-          {a.steps != null ? <BigStat label="Steps" value={a.steps.toLocaleString()} /> : null}
-          {kcal ? <BigStat label={kcal.defaultWeight ? 'Calories (about)' : 'Calories'} value={`${kcal.kcal.toLocaleString()} kcal`} /> : null}
+          <BigStat label="Moving time" value={clockLabel(a.movingTime)} third />
+          <BigStat label="Length" value={f.distance(a.distance)} third />
+          <BigStat label={speedSport ? 'Avg speed' : 'Pace'} value={avg} third />
+          {moreStats ? (
+            <>
+              <BigStat label="Elevation gain" value={f.elevation(a.gain)} third />
+              {a.steps != null ? <BigStat label="Steps" value={a.steps.toLocaleString()} third /> : null}
+              {kcal ? <BigStat label={kcal.defaultWeight ? 'Calories (about)' : 'Calories'} value={`${kcal.kcal.toLocaleString()} kcal`} third /> : null}
+            </>
+          ) : null}
+          <Pressable
+            onPress={() => setMoreStats(!moreStats)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: moreStats }}
+            style={({ pressed }) => [st.moreStats, { borderTopColor: c.outlineVariant, opacity: pressed ? 0.6 : 1 }]}
+          >
+            <T v="labelLg" tone="primary">
+              {moreStats ? 'Fewer stats' : 'More stats'}
+            </T>
+            <Icon name={moreStats ? 'expand-less' : 'expand-more'} size={20} color={c.primary} />
+          </Pressable>
         </View>
 
         <Button label="Navigate this track again" icon="navigation" onPress={navigateAgain} loading={busy === 'nav'} disabled={all.length < 2} />
@@ -460,7 +477,18 @@ export default function ActivityDetail() {
               </View>
             ) : null}
             <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLowest }]}>
-              <T v="titleMd">More numbers</T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                <T v="titleMd">More numbers</T>
+                <InfoTip title="How these are worked out">
+                  {`Moving time counts only while you moved faster than about ${isMotorised(a.sport) ? '5 km/h' : '2 km/h'}.${
+                    kcal
+                      ? kcal.defaultWeight
+                        ? ` Calories are for an average ${f.units === 'imperial' ? '154 lb' : '70 kg'} person. Add your weight in Settings, Body, steps and calories, for your own number.`
+                        : ' Calories use your weight, speed and climbing, so they are a close estimate.'
+                      : ''
+                  } Effort points feed the fitness trend in Analytics.`}
+                </InfoTip>
+              </View>
               <View>
                 <StatLine label="Stopped time" hint="Waiting or resting" value={clockLabel(stopped)} first />
                 <StatLine label="Total time" value={clockLabel(a.elapsed)} />
@@ -472,16 +500,8 @@ export default function ActivityDetail() {
                 {a.matchedDistance != null ? <StatLine label="Distance on roads" value={f.distance(a.matchedDistance)} /> : null}
                 {rounds ? <StatLine label="Rounds of the loop" value={String(rounds.count)} hint={`About ${f.distance(rounds.roundLength)} each`} /> : null}
                 {perMinute ? <StatLine label="Steps per minute" value={String(perMinute)} /> : null}
-                {!isMotorised(a.sport) ? <StatLine label="Effort points" hint="Feeds the fitness trend in Analytics" value={String(Math.round(effortScore(a)))} /> : null}
+                {!isMotorised(a.sport) ? <StatLine label="Effort points" value={String(Math.round(effortScore(a)))} /> : null}
               </View>
-              <T v="bodySm" tone="muted">
-                {`Moving time counts only while you moved faster than about ${isMotorised(a.sport) ? '5 km/h' : '2 km/h'}.`}
-                {kcal
-                  ? kcal.defaultWeight
-                    ? ` Calories are for an average ${f.units === 'imperial' ? '154 lb' : '70 kg'} person. Add your weight in Settings, Body, steps and calories, for your own number.`
-                    : ' Calories use your weight, speed and climbing, so they are a close estimate.'
-                  : ''}
-              </T>
             </View>
             {an?.efforts.length ? (
               <Card>
@@ -600,25 +620,34 @@ export default function ActivityDetail() {
               <BigStat label="Highest point" value={a.maxEle != null ? f.elevation(a.maxEle) : '–'} />
               <BigStat label="Lowest point" value={a.minEle != null ? f.elevation(a.minEle) : '–'} />
             </View>
-            {a.gain === 0 && a.maxEle != null && a.minEle != null && a.maxEle - a.minEle > 0 ? (
-              <T v="bodySm" tone="muted">
-                {`Height changed by only ${f.elevation(a.maxEle - a.minEle)}. Changes under ${ELEVATION_RULES[a.elevationSource].threshold} m are within ${a.elevationSource === 'gps' ? 'GPS' : 'measuring'} error, so they add no uphill.`}
-              </T>
-            ) : null}
             {a.elevationSource === 'map' ? (
               <Card>
-                <T v="bodySm" tone="muted">
-                  Elevation comes from Open-Meteo's elevation model.
-                </T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <T v="bodySm" tone="muted" style={{ flex: 1 }}>
+                    Heights from map data
+                  </T>
+                  <InfoTip title="Elevation">
+                    {`Elevation comes from Open-Meteo's elevation model.${a.gain === 0 && a.maxEle != null && a.minEle != null && a.maxEle - a.minEle > 0 ? ` Height changed by only ${f.elevation(a.maxEle - a.minEle)}. Changes under ${ELEVATION_RULES[a.elevationSource].threshold} m are within measuring error, so they add no uphill.` : ''}`}
+                  </InfoTip>
+                </View>
                 <Button label="Use my phone's GPS altitude" icon="undo" kind="outline" onPress={revertElevation} loading={busy === 'ele'} />
               </Card>
             ) : an?.hasElevation && settings.allowOnlineServices ? (
               <Card>
-                <T v="bodySm" tone="muted">
-                  {`A climb counts once it passes ${ELEVATION_RULES[a.elevationSource].threshold} m, and GPS altitude is smoothed so its noise does not add fake climbing. For heights above sea level that match maps, correct them with map data.`}
-                </T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <T v="bodySm" tone="muted" style={{ flex: 1 }}>
+                    Heights from your phone's GPS
+                  </T>
+                  <InfoTip title="Elevation">
+                    {`A climb counts once it passes ${ELEVATION_RULES[a.elevationSource].threshold} m, and GPS altitude is smoothed so its noise does not add fake climbing. For heights above sea level that match maps, correct them with map data.${a.gain === 0 && a.maxEle != null && a.minEle != null && a.maxEle - a.minEle > 0 ? ` Height changed by only ${f.elevation(a.maxEle - a.minEle)}, which is within ${a.elevationSource === 'gps' ? 'GPS' : 'measuring'} error, so it adds no uphill.` : ''}`}
+                  </InfoTip>
+                </View>
                 <Button label="Correct elevation" icon="terrain" kind="outline" onPress={correctElevation} loading={busy === 'ele'} />
               </Card>
+            ) : a.gain === 0 && a.maxEle != null && a.minEle != null && a.maxEle - a.minEle > 0 ? (
+              <T v="bodySm" tone="muted">
+                {`Height changed by only ${f.elevation(a.maxEle - a.minEle)}, within ${a.elevationSource === 'gps' ? 'GPS' : 'measuring'} error, so no uphill was added.`}
+              </T>
             ) : null}
           </View>
         ) : null}
@@ -811,13 +840,15 @@ function StatLine({ label, value, hint, first }: { label: string; value: string;
   );
 }
 
-function BigStat({ label, value }: { label: string; value: string }) {
+function BigStat({ label, value, third }: { label: string; value: string; third?: boolean }) {
   return (
-    <View style={st.big}>
-      <T v="labelMd" tone="muted">
+    <View style={[st.big, third && st.third]}>
+      <T v="labelMd" tone="muted" numberOfLines={1}>
         {label}
       </T>
-      <T v="headlineSm">{value}</T>
+      <T v="headlineSm" numberOfLines={1}>
+        {value}
+      </T>
     </View>
   );
 }
@@ -850,6 +881,8 @@ const st = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.base },
   grid: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.lg, paddingVertical: spacing.sm },
   big: { width: '50%', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: 2 },
+  third: { width: '33.33%', paddingHorizontal: spacing.md },
+  moreStats: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingTop: spacing.sm, marginTop: spacing.xs, borderTopWidth: StyleSheet.hairlineWidth },
   section: { gap: spacing.md },
   effortRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 4 },
   table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },

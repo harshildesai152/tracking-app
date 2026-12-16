@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionMenu } from '../../components/ActionMenu';
+import { InfoTip } from '../../components/InfoTip';
 import { openMusic } from '../../lib/music/open';
 import { Timeline } from '../../components/Timeline';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
@@ -143,51 +144,56 @@ export default function ProfileScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + spacing.sm, paddingHorizontal: spacing.page, paddingBottom: spacing.section * 2, gap: spacing.lg }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm }}>
-          <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} filled />
-          <ActionMenu
-            filled
-            title="Profile"
-            label="More profile options"
-            actions={[
-              { key: 'share', label: 'Share my totals', icon: 'ios-share', onPress: shareSummary },
-              { key: 'theme', label: dark ? 'Switch to light theme' : 'Switch to dark theme', icon: dark ? 'light-mode' : 'dark-mode', onPress: () => void setSetting('theme', dark ? 'light' : 'dark') },
-              { key: 'body', label: 'Body, steps and calories', icon: 'directions-walk', onPress: () => router.push('/settings/body') },
-              { key: 'music', label: 'Music', icon: 'library-music', onPress: () => openMusic(settings.musicMode) },
-            ]}
-          />
-        </View>
-
-        <View style={{ gap: spacing.sm }}>
-          <Pressable onPress={changePhoto} accessibilityRole="button" accessibilityLabel="Change profile photo" style={{ alignSelf: 'flex-start' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <Pressable onPress={changePhoto} accessibilityRole="button" accessibilityLabel="Change profile photo">
             <View style={[st.avatar, { backgroundColor: c.primaryContainer }]}>
               {settings.profilePhoto ? (
                 <Image source={{ uri: settings.profilePhoto }} style={StyleSheet.absoluteFill} />
               ) : (
-                <T v="displayLg" style={{ color: c.onPrimaryContainer }}>
+                <T v="headlineLg" style={{ color: c.onPrimaryContainer }}>
                   {(settings.profileName.trim()[0] ?? '?').toUpperCase()}
                 </T>
               )}
             </View>
             <View style={[st.edit, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
-              <Icon name="edit" size={16} color={c.onSurface} />
+              <Icon name="edit" size={13} color={c.onSurface} />
             </View>
           </Pressable>
-          <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Change your name in Settings">
-            <T v="headlineLg">{name}</T>
-            {!settings.profileName ? (
-              <T v="bodySm" tone="muted">
-                Tap to add your name
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Change your name in Settings">
+              <T v="headlineSm" numberOfLines={1}>
+                {name}
               </T>
-            ) : null}
-          </Pressable>
-          <View style={[st.tag, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLowest }]}>
-            <Icon name={sport.icon} size={16} color={c.onSurface} />
-            <T v="labelMd">{sport.label}</T>
+              {!settings.profileName ? (
+                <T v="bodySm" tone="muted">
+                  Tap to add your name
+                </T>
+              ) : null}
+            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View style={[st.tag, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLowest }]}>
+                <Icon name={sport.icon} size={14} color={c.onSurface} />
+                <T v="labelMd">{sport.label}</T>
+              </View>
+              <InfoTip title="Your data" size={18}>
+                Everything here is stored on this phone.
+              </InfoTip>
+            </View>
           </View>
-          <T v="bodySm" tone="muted">
-            Everything here is stored on this phone.
-          </T>
+          <View style={{ flexDirection: 'row', gap: spacing.xs, alignSelf: 'flex-start' }}>
+            <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} filled />
+            <ActionMenu
+              filled
+              title="Profile"
+              label="More profile options"
+              actions={[
+                { key: 'share', label: 'Share my totals', icon: 'ios-share', onPress: shareSummary },
+                { key: 'theme', label: dark ? 'Switch to light theme' : 'Switch to dark theme', icon: dark ? 'light-mode' : 'dark-mode', onPress: () => void setSetting('theme', dark ? 'light' : 'dark') },
+                { key: 'body', label: 'Body, steps and calories', icon: 'directions-walk', onPress: () => router.push('/settings/body') },
+                { key: 'music', label: 'Music', icon: 'library-music', onPress: () => openMusic(settings.musicMode) },
+              ]}
+            />
+          </View>
         </View>
 
         {/* Progress left the bottom bar; it opens from here, the same page as before. */}
@@ -326,9 +332,9 @@ export default function ProfileScreen() {
 const st = StyleSheet.create({
   progressCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radii.xl },
   progressIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 96, height: 96, borderRadius: 48, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  edit: { position: 'absolute', right: -2, bottom: -2, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
-  tag: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radii.base, borderWidth: 1 },
+  avatar: { width: 64, height: 64, borderRadius: 32, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  edit: { position: 'absolute', right: -4, bottom: -4, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.base, borderWidth: 1 },
   tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
   tab: { flex: 1, alignItems: 'center', paddingVertical: spacing.md, borderBottomWidth: 3, borderBottomColor: 'transparent' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

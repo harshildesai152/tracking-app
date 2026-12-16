@@ -29,6 +29,7 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { InfoTip } from '../components/InfoTip';
 import { BarChart, CompareChart, Donut, GradientBackdrop, HBars, Heatmap, LineChart, Sparkline, useChartColors } from '../components/Charts';
 import { RangeFilter } from '../components/RangeFilter';
 import { Screen } from '../components/Screen';
@@ -343,9 +344,12 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
       <Section icon="monitor-heart" color={palette[2]!} title="Fitness" subtitle="How your training load is building" />
       <Card style={{ gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
-          <T v="titleMd" style={{ flex: 1 }}>
-            Fitness and fatigue
-          </T>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <T v="titleMd">Fitness and fatigue</T>
+            <InfoTip title="Fitness and fatigue">
+              {`Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike). Fitness is your usual weekly effort over about 6 weeks, fatigue is roughly your effort in the last week, and form is fitness minus fatigue.${sport === 'all' ? '' : ` Only ${SPORT_INFO[sport].label.toLowerCase()} counts while that sport is chosen in Filter.`}`}
+            </InfoTip>
+          </View>
           <View style={[st.pill, { backgroundColor: form === 'tired' ? c.errorContainer : c.primaryContainer }]}>
             <T v="labelMd" style={{ color: form === 'tired' ? c.onErrorContainer : c.onPrimaryContainer }}>
               {FORM_LABEL[form].title}
@@ -388,9 +392,6 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
             beforeDashed={false}
           />
         ) : null}
-        <T v="bodySm" tone="muted">
-          {`Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike). Fitness is your usual weekly effort over about 6 weeks, fatigue is roughly your effort in the last week, and form is fitness minus fatigue.${sport === 'all' ? '' : ` Only ${SPORT_INFO[sport].label.toLowerCase()} counts while that sport is chosen in Filter.`}`}
-        </T>
       </Card>
       </>
       )}

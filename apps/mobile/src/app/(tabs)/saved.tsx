@@ -9,7 +9,7 @@ import { FilterBar } from '../../components/FilterBar';
 import { ActivityRow, RouteRow } from '../../components/RouteRow';
 import { Screen } from '../../components/Screen';
 import { Sheet } from '../../components/Sheet';
-import { Button, Empty, Field, ListRow, Segmented } from '../../components/ui';
+import { Button, Empty, Field, IconButton, ListRow, Segmented } from '../../components/ui';
 import { inMode, MODE_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 
@@ -24,6 +24,7 @@ export default function SavedScreen() {
     if (params.tab === 'planned' || params.tab === 'done' || params.tab === 'collections' || params.tab === 'places') setTab(params.tab);
   }, [params.tab]);
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -70,6 +71,16 @@ export default function SavedScreen() {
       back={false}
       title="Saved"
       right={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+        <IconButton
+          icon={searchOpen ? 'search-off' : 'search'}
+          label={searchOpen ? 'Close search' : 'Search saved items'}
+          size={40}
+          onPress={() => {
+            if (searchOpen) setSearch('');
+            setSearchOpen(!searchOpen);
+          }}
+        />
         <ActionMenu
           title="Saved"
           label="More for saved items"
@@ -81,6 +92,7 @@ export default function SavedScreen() {
             { key: 'timeline', label: 'Timeline', icon: 'timeline', hint: 'Your activities by day', onPress: () => router.push('/timeline') },
           ]}
         />
+        </View>
       }
     >
       <Segmented<Tab>
@@ -96,7 +108,7 @@ export default function SavedScreen() {
       {tab === 'done' && mode === 'travel' ? (
         <ListRow icon="layers" title="Route history" subtitle="All your trips on one map, ready to navigate again" onPress={() => router.push('/history')} />
       ) : null}
-      <Field label="Search" value={search} onChangeText={setSearch} placeholder={tab === 'places' ? 'Name or note' : 'Name'} />
+      {searchOpen ? <Field label="Search" value={search} onChangeText={setSearch} placeholder={tab === 'places' ? 'Name or note' : 'Name'} autoFocus /> : null}
 
       {tab === 'planned' && routesInMode.length ? (
         <FilterBar
@@ -134,14 +146,14 @@ export default function SavedScreen() {
         ) : routes.length && mode !== 'all' ? (
           <Empty icon={MODE_INFO[mode].icon} title={`No ${MODE_INFO[mode].label.toLowerCase()} routes`} body={`Saved routes for ${MODE_INFO[mode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/settings')} />} />
         ) : (
-          <Empty icon="route" title="No saved routes" body="Plan a route, open a trail from Discover, or import a GPX file." action={<Button label="Plan a route" compact onPress={() => router.push('/plan')} />} />
+          <Empty icon="route" title="No saved routes" body="Plan one, or open a trail from Discover." action={<Button label="Plan a route" compact onPress={() => router.push('/plan')} />} />
         ))}
 
-      {tab === 'done' && (doneShown.length ? doneShown.map((a) => <ActivityRow key={a.id} a={a} />) : doneSearched.length ? <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setDoneFilter(DEFAULT_FILTER)} />} /> : activities.length && mode !== 'all' ? <Empty icon={MODE_INFO[mode].icon} title={`No ${MODE_INFO[mode].label.toLowerCase()} activities yet`} body={`Your recorded ${MODE_INFO[mode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/settings')} />} /> : <Empty icon="hiking" title="No completed activities" body="Recorded and imported activities show here." />)}
+      {tab === 'done' && (doneShown.length ? doneShown.map((a) => <ActivityRow key={a.id} a={a} />) : doneSearched.length ? <Empty icon="filter-list" title="Nothing matches" body="Change or clear the filters to see more." action={<Button label="Clear filters" compact onPress={() => setDoneFilter(DEFAULT_FILTER)} />} /> : activities.length && mode !== 'all' ? <Empty icon={MODE_INFO[mode].icon} title={`No ${MODE_INFO[mode].label.toLowerCase()} activities yet`} body={`Your recorded ${MODE_INFO[mode].empty} show here.`} action={<Button label="Change app mode" compact onPress={() => router.push('/settings')} />} /> : <Empty icon="hiking" title="No activities yet" body="Your recordings show here." />)}
 
       {tab === 'collections' && (
         <>
-          <ListRow icon="create-new-folder" title="New collection" subtitle="Group routes and activities, like a trip" onPress={() => setCreating(true)} />
+          <ListRow icon="create-new-folder" title="New collection" subtitle="Group routes, like a trip" onPress={() => setCreating(true)} />
           {collectionsShown.map((col) => (
             <ListRow key={col.id} icon="folder-open" title={col.name} subtitle={`${col.itemCount} item${col.itemCount === 1 ? '' : 's'}`} onPress={() => router.push(`/collection/${col.id}`)} />
           ))}
@@ -150,14 +162,14 @@ export default function SavedScreen() {
 
       {tab === 'places' && (
         <>
-          <ListRow icon="add-location-alt" title="Save a place" subtitle="A viewpoint, parking spot or hut" onPress={() => router.push('/place/new')} />
+          <ListRow icon="add-location-alt" title="Save a place" subtitle="A viewpoint or parking spot" onPress={() => router.push('/place/new')} />
           {placesShown.length ? (
             placesShown.map((p) => (
               <ListRow key={p.id} icon="place" title={p.name} subtitle={p.notes || `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`} onPress={() => router.push(`/place/new?id=${p.id}`)} />
             ))
           ) : (
             <View>
-              <Empty icon="place" title="No saved places" body="Save viewpoints, parking spots or huts with a photo and a note." />
+              <Empty icon="place" title="No saved places" body="Places you save show here." />
             </View>
           )}
         </>

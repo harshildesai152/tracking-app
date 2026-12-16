@@ -27,6 +27,7 @@ import { Ring } from '../components/Charts';
 import { Screen } from '../components/Screen';
 import { CalendarKey, MonthCalendar } from '../components/MonthCalendar';
 import { Sheet, SheetRow } from '../components/Sheet';
+import { InfoTip } from '../components/InfoTip';
 import { Button, Card, Chip, Icon, IconButton, Notice, SectionTitle, T, ToggleRow } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { ensureNotificationPermission } from '../lib/recordingNotification';
@@ -228,22 +229,18 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
             <T v="bodySm" tone="muted">{`Best ${streak.best} ${streak.best === 1 ? 'day' : 'days'}`}</T>
           </View>
         </View>
-        <T v="bodyMd">
-          {progress >= 1
-            ? `Goal reached: ${n(todaySteps)} steps today. Today counts for your streak.`
-            : streak.current && !streak.todayDone
-              ? `${n(left)} more steps today keeps your ${streak.current}-day streak going.`
-              : `${n(todaySteps)} of ${n(target)} steps today, ${n(left)} to go.`}
-        </T>
-        {progress < 1 ? (
-          <T v="bodySm" tone="muted">
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <T v="bodyMd" style={{ flex: 1 }}>
+            {progress >= 1
+              ? `Goal reached: ${n(todaySteps)} steps today. Today counts for your streak.`
+              : streak.current && !streak.todayDone
+                ? `${n(left)} more steps today keeps your ${streak.current}-day streak going.`
+                : `${n(todaySteps)} of ${n(target)} steps today, ${n(left)} to go.`}
+          </T>
+          <InfoTip title="How streaks work">
             {`Today counts once you reach ${n(target)} steps. A day that ends under the goal breaks the streak.${todayEstimated ? ' Walks saved without a step count use an estimate from their distance.' : ''}${sinceToday && since != null ? ` All-day counting started at ${new Date(since).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} today, so earlier steps aren't in it.` : ''}`}
-          </T>
-        ) : todayEstimated ? (
-          <T v="bodySm" tone="muted">
-            Walks saved without a step count use an estimate from their distance.
-          </T>
-        ) : null}
+          </InfoTip>
+        </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {week.map((d) => {
             const ok = met.has(d);
@@ -308,7 +305,15 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         </Card>
       ) : null}
 
-      <SectionTitle>Calendar</SectionTitle>
+      <SectionTitle
+        right={
+          <InfoTip title="Calendar">
+            {`Green days reached the goal, and a dot means some steps. ${reminder.on ? 'Tap a day from today on to add or skip its reminder.' : 'Turn on the daily reminder, then tap days here to add or skip them.'}`}
+          </InfoTip>
+        }
+      >
+        Calendar
+      </SectionTitle>
       <Card style={{ gap: spacing.sm }}>
         <MonthCalendar
           month={calMonth}
@@ -335,9 +340,6 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
             { color: c.tertiary, label: 'Some steps' },
           ]}
         />
-        <T v="bodySm" tone="muted">
-          {reminder.on ? 'Tap a day from today on to add or skip its reminder.' : 'Turn on the daily reminder, then tap days here to add or skip them.'}
-        </T>
       </Card>
 
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Step goal and reminder">
@@ -363,11 +365,16 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
             }}
           />
         ) : null}
-        <T v="bodySm" tone="muted">
-          {allDayCounting
-            ? 'Every step your phone counts during the day goes towards the goal. Recorded walks are already in that count, so they are not added twice. A day counts for your streak once it reaches the goal.'
-            : 'Steps come from the walks, hikes, treks and runs you record in the app. A day counts for your streak once it reaches the goal.'}
-        </T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <T v="bodySm" tone="muted" style={{ flex: 1 }}>
+            {allDayCounting ? 'All steps your phone counts' : 'Steps from walks you record'}
+          </T>
+          <InfoTip title="How steps are counted">
+            {allDayCounting
+              ? 'Every step your phone counts during the day goes towards the goal. Recorded walks are already in that count, so they are not added twice. A day counts for your streak once it reaches the goal.'
+              : 'Steps come from the walks, hikes, treks and runs you record in the app. A day counts for your streak once it reaches the goal.'}
+          </InfoTip>
+        </View>
         {!settings.countSteps ? (
           <>
             <Notice icon="directions-walk">Step counting is off, so walks use an estimate from their distance.</Notice>
@@ -413,12 +420,15 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
             </SheetRow>
             {reminderLine ? <T v="bodySm">{reminderLine}</T> : null}
             {remindersSupported() ? (
-              <>
-                <T v="bodySm" tone="muted">
-                  If the daily reminder doesn't come, some phones stop apps in the background to save battery. Set battery use for Tracking App to Unrestricted.
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                <T v="bodySm" tone="muted" style={{ flex: 1 }}>
+                  Reminder not coming?
                 </T>
-                <Button label="App battery and permission settings" icon="battery-saver" kind="outline" onPress={() => void Linking.openSettings()} />
-              </>
+                <InfoTip title="If the reminder doesn't come">
+                  <T v="bodyMd">Some phones stop apps in the background to save battery. Set battery use for Tracking App to Unrestricted.</T>
+                  <Button label="App battery and permission settings" icon="battery-saver" kind="outline" onPress={() => void Linking.openSettings()} />
+                </InfoTip>
+              </View>
             ) : (
               <Notice icon="info">Daily reminders need the newest version of the app on Android.</Notice>
             )}
