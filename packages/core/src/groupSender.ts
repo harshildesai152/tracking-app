@@ -91,7 +91,8 @@ export class GroupSender {
     this.pending = null;
     const now = this.now();
     this.lastSentAt = now;
-    this.seq = nextSeq(this.seq, now);
+    // Numbered by the fix time, so the same fix sent on both links counts once.
+    this.seq = nextSeq(this.seq, fix.time);
     const p: GroupPosition = { rider: this.rider, seq: this.seq, t: fix.time, lat: fix.lat, lon: fix.lon };
     if (fix.speed != null) p.speed = fix.speed;
     if (fix.heading != null) p.heading = fix.heading;

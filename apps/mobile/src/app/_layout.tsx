@@ -18,7 +18,7 @@ import { musicPlayer } from '../lib/music/player';
 import { refreshReminders } from '../lib/reminders';
 import { syncPhoneSteps } from '../lib/steps';
 import { groupRide } from '../lib/groupRide';
-import { startGroupSharing } from '../lib/groupShare';
+import { setNearbyWanted, startGroupSharing } from '../lib/groupShare';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
 import { PlannerProvider } from '../state/planner';
@@ -33,6 +33,9 @@ function Inner() {
   useEffect(() => {
     musicPlayer.configure({ mode: settings.musicMode });
   }, [settings.musicMode]);
+  useEffect(() => {
+    setNearbyWanted(settings.groupRides && settings.groupNearby !== 'off');
+  }, [settings.groupRides, settings.groupNearby]);
   useEffect(() => {
     musicPlayer.setDurationSink((id, sec) => void repos.music.setDuration(id, sec).catch(() => {}));
     return () => musicPlayer.setDurationSink(null);

@@ -5,6 +5,14 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Group rides (part 3)',
+    items: [
+      'Phones close by: riders within about 100 m pass positions straight to each other over Bluetooth and Wi-Fi, with no internet',
+      'Turn it on in the group page with "Phones close by". Android asks for the Nearby devices permission the first time',
+      'Positions between phones close by are encrypted with the group code, so other phones cannot read them',
+    ],
+  },
+  {
     title: 'Group rides (part 2)',
     items: [
       'While you record in a group, your position goes to the others about every 3 seconds',

@@ -122,3 +122,18 @@ describe('GroupSender', () => {
     expect(keepTrailPoint(a, { ...a, seq: 2, t: 1000, lat: 21.1703 })).toBe(false);
   });
 });
+
+describe('GroupSender on two links', () => {
+  it('gives the same fix the same number on both links, so it counts once', () => {
+    const a: GroupPosition[] = [];
+    const b: GroupPosition[] = [];
+    const online = new GroupSender('rider_c', { sendLive: async (p) => void a.push(p), sendTrail: async () => {} }, 0);
+    const nearby = new GroupSender('rider_c', { sendLive: async (p) => void b.push(p), sendTrail: async () => {} }, 0);
+    for (let i = 0; i < 5; i++) {
+      const f = fixAt(i, 1_700_000_000_000 + i * 1000);
+      online.offer(f);
+      nearby.offer(f);
+    }
+    expect(a.map((p) => p.seq)).toEqual(b.map((p) => p.seq));
+  });
+});

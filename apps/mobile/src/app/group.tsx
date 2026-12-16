@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 import { InfoTip } from '../components/InfoTip';
+import { NearbyCard } from '../components/NearbyCard';
 import { Screen } from '../components/Screen';
 import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, T, ToggleRow } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
@@ -223,6 +224,7 @@ function InGroup() {
       ) : (
         <Notice icon="share-location">Start recording to share your position. You can already see the others on the Record map.</Notice>
       )}
+      <NearbyCard />
       <View style={{ gap: spacing.sm }}>
         <T v="titleLg">Members</T>
         <Card style={{ gap: 0, paddingVertical: spacing.xs }}>

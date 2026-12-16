@@ -1,4 +1,4 @@
-import { haversine, lastSeenText, predictPosition, riderAgeMs, riderColor, riderFreshness, type LatLng } from '@tracking/core';
+import { GROUP_MAX_MEMBERS, haversine, lastSeenText, predictPosition, riderAgeMs, riderColor, riderFreshness, type LatLng } from '@tracking/core';
 import { createElement, useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { RiderPin } from '../components/RiderPin';
@@ -55,6 +55,15 @@ export function useGroupRiders(me: LatLng | null): GroupRider[] {
         seen: lastSeenText(age),
         freshness,
       });
+    }
+    // Riders heard only from phones close by, before this phone has the member list (no internet yet).
+    let extra = 0;
+    for (const [uid, track] of Object.entries(g.riders)) {
+      if (uid === myId || g.members.some((m) => m.uid === uid) || !track.latest) continue;
+      const age = riderAgeMs(track, now);
+      const freshness = riderFreshness(track, now);
+      const at = freshness === 'live' ? predictPosition(track.latest, age) : { lat: track.latest.lat, lon: track.latest.lon };
+      out.push({ uid, name: 'Rider', color: riderColor(GROUP_MAX_MEMBERS - 1 - (extra++ % GROUP_MAX_MEMBERS)), at, distance: me ? haversine(me, at) : null, seen: lastSeenText(age), freshness });
     }
     return out;
   }, [on, g.members, g.riders, myId, now, me?.lat, me?.lon]);
