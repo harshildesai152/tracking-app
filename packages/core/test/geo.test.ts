@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   bearing,
+  matchCoversTrack,
+  usableMatchedLine,
   bearingDelta,
   compassName,
   cumulativeDistances,
@@ -61,5 +63,28 @@ describe('geo', () => {
       expect(p.lat).toBeCloseTo(pts[i]!.lat, 6);
       expect(p.lon).toBeCloseTo(pts[i]!.lon, 6);
     });
+  });
+});
+
+describe('matchCoversTrack / usableMatchedLine', () => {
+  // A straight track of about 1.1 km heading north.
+  const track = Array.from({ length: 12 }, (_, i) => ({ lat: 23.0 + i * 0.0009, lon: 72.5 }));
+  it('accepts a match that follows the whole track', () => {
+    const matched = track.map((p) => ({ lat: p.lat, lon: p.lon + 0.0001 }));
+    expect(matchCoversTrack(track, matched)).toBe(true);
+    expect(usableMatchedLine([track], [matched])).toEqual([matched]);
+  });
+  it('rejects a match that covers only the first part', () => {
+    const matched = track.slice(0, 3);
+    expect(matchCoversTrack(track, matched)).toBe(false);
+    expect(usableMatchedLine([track], [matched])).toBeNull();
+  });
+  it('rejects a match that ends far from where the track ends', () => {
+    const matched = [...track.slice(0, 11), { lat: 23.0, lon: 72.51 }];
+    expect(matchCoversTrack(track, matched)).toBe(false);
+  });
+  it('returns null when nothing was matched', () => {
+    expect(usableMatchedLine([track], null)).toBeNull();
+    expect(usableMatchedLine([track], [])).toBeNull();
   });
 });

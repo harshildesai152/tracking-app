@@ -1,4 +1,4 @@
-import { cadence, caloriesBurned, checkSport, countRounds, effortScore, ELEVATION_RULES, groupSplits, haversine, isMotorised, isVehicle, splitGroupSize, STATS_VERSION, trimPrivacyZone, type LatLng, type Sport, type TrackPoint } from '@tracking/core';
+import { cadence, caloriesBurned, checkSport, countRounds, effortScore, ELEVATION_RULES, groupSplits, haversine, isMotorised, isVehicle, splitGroupSize, STATS_VERSION, trimPrivacyZone, usableMatchedLine, type LatLng, type Sport, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityPhoto, ActivityStop, Gear } from '@tracking/db';
 import { defaultName, FITNESS_SPEED_FACTOR } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
@@ -83,6 +83,8 @@ export default function ActivityDetail() {
   }, [id, repos, dataVersion]);
 
   const all = useMemo(() => segments.flat(), [segments]);
+  // A stored road match that covers only part of the track is not drawn: the recording is shown instead.
+  const roadLine = useMemo(() => usableMatchedLine(segments, matched), [segments, matched]);
   const an = useActivityAnalysis(a, segments, f.units);
   // Laps of the same loop, shown once there are at least two.
   const rounds = useMemo(() => {
@@ -354,7 +356,7 @@ export default function ActivityDetail() {
             canMatch && segments.flat().length > 1 && !matched && settings.allowOnlineServices
               ? { key: 'match', label: 'Match the line to roads', icon: 'alt-route', hint: 'If the line cuts corners or jumps across blocks. Needs the internet.', loading: busy === 'match', onPress: () => void matchRoads() }
               : null,
-            matched
+            roadLine
               ? { key: 'matched', label: a.showMatched ? 'Show the line as recorded' : 'Show the line on roads', icon: 'alt-route', onPress: () => void toggleMatched(!a.showMatched) }
               : null,
             matched ? { key: 'unmatch', label: 'Remove the road line', icon: 'delete-outline', onPress: () => void removeMatched() } : null,
@@ -369,8 +371,8 @@ export default function ActivityDetail() {
             ref={map}
             initialCenter={first}
             lines={
-              a.showMatched && matched
-                ? matched.map((s, i) => ({ id: `m${i}`, points: s, color, width: 5, arrows: true }))
+              a.showMatched && roadLine
+                ? roadLine.map((s, i) => ({ id: `m${i}`, points: s, color, width: 5, arrows: true }))
                 : trackLines(segments, color, { arrows: true })
             }
             pins={[

@@ -5,6 +5,7 @@ import {
   destination,
   estimateDifficulty,
   estimateDuration,
+  matchCoversTrack,
   summarizeElevation,
   type LatLng,
   type Maneuver,
@@ -236,6 +237,7 @@ export async function matchToRoads(
   const out: LatLng[][] = [];
   let matched = 0;
   let lastError: unknown = null;
+  let partial = false;
   for (const seg of segments) {
     if (seg.length < 2) continue;
     // Drop points closer than 3 m to the last kept one, then thin evenly to the server's limit.
@@ -277,6 +279,11 @@ export async function matchToRoads(
       }
       const line = (res.trip?.legs ?? []).flatMap((l) => decodePolyline(l.shape, 6));
       if (line.length < 2) throw new ProviderError('No matched line came back.', undefined, 'Route server');
+      // Only part of the walk may be near a road; a line that leaves out the rest would hide it.
+      if (!matchCoversTrack(seg, line)) {
+        partial = true;
+        throw new ProviderError('Only part of the recording is near a road or path.', undefined, 'Route server');
+      }
       out.push(line);
       matched++;
     } catch (e) {
@@ -286,6 +293,13 @@ export async function matchToRoads(
     }
   }
   if (!matched) {
+    if (partial) {
+      throw new ProviderError(
+        "This recording couldn't be matched to roads: only part of it is near a road or path in OpenStreetMap. The line is kept as recorded.",
+        undefined,
+        'Route server',
+      );
+    }
     if (lastError instanceof ProviderError && lastError.status === 400) {
       throw new ProviderError("This recording couldn't be matched to roads. It may be off the road and path network in OpenStreetMap.", 400, 'Route server');
     }

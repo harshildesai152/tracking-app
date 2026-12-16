@@ -1,4 +1,4 @@
-import { countRounds, roundAt, STATS_VERSION, type LatLng, type TrackPoint } from '@tracking/core';
+import { countRounds, roundAt, STATS_VERSION, usableMatchedLine, type LatLng, type TrackPoint } from '@tracking/core';
 import type { Activity, ActivityStop } from '@tracking/db';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -93,6 +93,8 @@ export default function ActivityMap() {
     if (!upTo) return null;
     return segments.map((seg) => seg.filter((p) => p.time === undefined || upTo.time === undefined || p.time <= upTo.time));
   }, [cursor, an, segments]);
+  // A road match that covers only part of the walk would hide the rest, so it falls back to the recording.
+  const roadLine = useMemo(() => (a?.showMatched ? usableMatchedLine(segments, matched) : null), [a?.showMatched, segments, matched]);
 
   if (a === undefined) return <View style={{ flex: 1, backgroundColor: c.surface }} />;
   if (a === null || !an)
@@ -117,13 +119,13 @@ export default function ActivityMap() {
   const cells =
     view === 'elevation'
       ? [
-          { label: 'Time', value: clockLabel(s ? s.t : lastSample.t) },
+          { label: s ? 'Time' : 'Total time', value: clockLabel(s ? s.t : lastSample.t) },
           { label: 'Distance', value: axisDistance(s ? s.d : lastSample.d, f.units) },
           { label: s ? 'Climbed' : 'Climb', value: f.elevation(s ? (an.climb[cursor!] ?? 0) : a.gain) },
           { label: s ? 'Grade' : 'Height', value: s ? (s.grade !== undefined ? `${Math.round(s.grade)}%` : '–') : a.maxEle != null ? `↑ ${f.elevation(a.maxEle)}` : '–' },
         ]
       : [
-          { label: 'Time', value: clockLabel(s ? s.t : lastSample.t) },
+          { label: s ? 'Time' : 'Total time', value: clockLabel(s ? s.t : lastSample.t) },
           { label: 'Distance', value: axisDistance(s ? s.d : lastSample.d, f.units) },
           {
             label: speedSport ? 'Speed' : 'Pace',
@@ -154,9 +156,9 @@ export default function ActivityMap() {
           bySpeed && speedColoured.length
             ? speedColoured
             : travelled
-            ? [...trackLines(segments, color, { id: 'all', width: 4, opacity: 0.35 }), ...trackLines(travelled, color, { id: 'done', arrows: true })]
-            : a.showMatched && matched
-            ? matched.map((seg, i) => ({ id: `m${i}`, points: seg, color, width: 5, arrows: true }))
+            ? [...trackLines(segments, color, { id: 'all', width: 5, opacity: 0.45 }), ...trackLines(travelled, color, { id: 'done', width: 6, arrows: true })]
+            : roadLine
+            ? roadLine.map((seg, i) => ({ id: `m${i}`, points: seg, color, width: 5, arrows: true }))
             : trackLines(segments, color, { arrows: true })
         }
         pins={[
@@ -183,7 +185,7 @@ export default function ActivityMap() {
             {a.name}
           </T>
           <T v="bodySm" tone="muted" numberOfLines={1}>
-            {`${SPORT_INFO[a.sport].label} • ${f.distance(a.distance)} • ${clockLabel(a.movingTime)}${rounds ? ` • ${rounds.count} rounds` : ''}`}
+            {`${SPORT_INFO[a.sport].label} • ${f.distance(a.distance)} • ${clockLabel(a.movingTime)} moving${rounds ? ` • ${rounds.count} rounds` : ''}`}
           </T>
         </View>
         <IconButton icon="fit-screen" label="Show the whole track" filled onPress={() => map.current?.fitTo(all, 60)} />

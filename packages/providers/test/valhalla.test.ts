@@ -96,6 +96,7 @@ describe('matchToRoads', () => {
       { lat: 21.17, lon: 72.83 },
       { lat: 21.1712, lon: 72.8304 },
       { lat: 21.175, lon: 72.8331 },
+      { lat: 21.175, lon: 72.835 },
     ],
     [{ lat: 21.18, lon: 72.84 }],
   ];
@@ -110,6 +111,12 @@ describe('matchToRoads', () => {
     expect(calls[0]?.body.shape_match).toBe('map_snap');
     expect(r.matched).toBe(1);
     expect(r.segments[0]?.length).toBe(legA.length);
+  }, 10_000);
+
+  it('keeps the GPS line when the match covers only part of the recording', async () => {
+    const snapped = encodePolyline(legA.slice(0, 2), 6);
+    const { f } = fakeFetch(() => ({ body: { trip: { legs: [{ shape: snapped }] } } }));
+    await expect(matchToRoads({ fetch: f, userAgent: 't' }, gps, 'walking', 'https://example.test')).rejects.toThrow('only part of it');
   }, 10_000);
 
   it('keeps the GPS line when matching fails, and explains when nothing matched', async () => {

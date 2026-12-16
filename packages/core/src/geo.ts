@@ -205,3 +205,28 @@ export function compassName(bearingDeg: number): string {
   const names = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
   return names[Math.round((((bearingDeg % 360) + 360) % 360) / 45) % 8] as string;
 }
+
+/**
+ * Whether a line snapped to roads still stands for the recorded one: it starts and ends near the
+ * recorded start and end and has about the same length. A road matcher can hand back only the part
+ * near a road (a walk across fields comes back as a few metres of highway), and that line must not
+ * replace the recording.
+ */
+export function matchCoversTrack(recorded: readonly LatLng[], matched: readonly LatLng[]): boolean {
+  if (recorded.length < 2) return true;
+  if (matched.length < 2) return false;
+  const len = lineLength(recorded);
+  const near = Math.max(60, len * 0.15);
+  if (haversine(recorded[0]!, matched[0]!) > near) return false;
+  if (haversine(recorded[recorded.length - 1]!, matched[matched.length - 1]!) > near) return false;
+  const ratio = lineLength(matched) / Math.max(1, len);
+  return ratio >= 0.6 && ratio <= 1.7;
+}
+
+/** A stored road line, or null when any of its parts doesn't cover the matching recorded part. */
+export function usableMatchedLine(recorded: ReadonlyArray<readonly LatLng[]>, matched: LatLng[][] | null): LatLng[][] | null {
+  if (!matched || !matched.length) return null;
+  const rec = recorded.filter((s) => s.length >= 2);
+  if (rec.length !== matched.length) return matchCoversTrack(rec.flat(), matched.flat()) ? matched : null;
+  return rec.every((s, i) => matchCoversTrack(s, matched[i]!)) ? matched : null;
+}

@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Replay shows the whole track',
+    items: [
+      'The replay map always draws the full line from A to B. When the road match covered only part of a walk, only that part showed before',
+      'A road match that leaves out part of the recording is no longer used, and the line stays as recorded',
+      'While replaying, the part you have covered is bold and the rest is lighter but still clear',
+      'The time under the title is moving time, and the Time box shows the total time including stops',
+    ],
+  },
+  {
     title: 'App mode: Fitness or Travel',
     items: [
       'Set it once on the Profile page, under your name: Fitness, Travel or Both',
