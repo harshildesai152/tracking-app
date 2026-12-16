@@ -25,6 +25,7 @@ import { trackLines } from '../../lib/trackLines';
 import { useLiveOrHome } from '../../lib/useLiveOrHome';
 import { inMode, OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
+import { useGroupMapLayers } from '../../state/useGroupMap';
 import { useGroupRide } from '../../state/useGroupRide';
 import { useSession } from '../../state/useSession';
 
@@ -225,6 +226,8 @@ function Idle() {
     sheetHeight && bodyTop && miniHeight ? Math.max(0, sheetHeight - peek) : null,
   );
   const [startCenter] = useState(settings.lastMapCenter ?? settings.homeAddress ?? undefined);
+  // Other riders in a group ride, if any. Empty when not in a group.
+  const group = useGroupMapLayers(null);
 
   const remember = useCallback(
     (p: { lat: number; lon: number }) => void setSetting('lastMapCenter', { lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4 }),
@@ -274,7 +277,8 @@ function Idle() {
         layers
         initialCenter={startCenter}
         initialZoom={startCenter ? 14 : 12}
-        pins={mode === 'home' && home ? [{ id: 'home', at: home, color: c.primary, label: `Home: ${home.label}`, children: <HomePin color={c.primary} /> }] : []}
+        lines={group.lines}
+        pins={[...(mode === 'home' && home ? [{ id: 'home', at: home, color: c.primary, label: `Home: ${home.label}`, children: <HomePin color={c.primary} /> }] : []), ...group.pins]}
       />
       <View style={[st.recenter, { top: insets.top + 12, bottom: undefined, gap: spacing.sm }]}>
         <IconButton icon="layers" label="Map layers" filled onPress={() => router.push('/layers')} />
@@ -433,17 +437,20 @@ function Recording() {
     };
   }, [settings.keepScreenOn]);
 
+  // Other riders in a group ride, if any. Empty when not in a group.
+  const group = useGroupMapLayers(s.lastFix);
   const lines = useMemo(() => {
-    const out: MapLine[] = [];
+    const out: MapLine[] = [...group.lines];
     if (s.route) out.push({ id: 'route', points: s.route.coordinates, color: c.primary, width: 6, arrows: true });
     if (rec) out.push(...trackLines(rec.segments, s.lineColor ?? c.secondary, { id: 'track-', arrows: true }));
     return out;
-  }, [s.route, rec?.segments, c, s.lineColor]);
+  }, [s.route, rec?.segments, c, s.lineColor, group.lines]);
 
   const pins = [
     ...(s.route ? [{ id: 'dest', at: s.route.destination, color: c.secondary, size: 18 }] : []),
     ...s.notes.map((p) => ({ id: `note-${p.note.id}`, at: p.note, color: c.primary, label: `${NOTE_KIND_LABEL[p.note.kind]}${p.note.text ? `: ${p.note.text}` : ''}`, children: <NoteBadge kind={p.note.kind} size={24} /> })),
     ...s.stops.map((p, i) => ({ id: `stop-${p.id}`, at: p, color: c.tertiary, children: <Letter letter={String(i + 1)} color={c.tertiary} />, onPress: () => router.push(`/stop/${p.id}`) })),
+    ...group.pins,
   ];
   const stats = rec?.stats;
   const [adding, setAdding] = useState(false);

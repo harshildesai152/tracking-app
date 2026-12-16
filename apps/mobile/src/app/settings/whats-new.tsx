@@ -5,13 +5,24 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Group rides (part 2)',
+    items: [
+      'While you record in a group, your position goes to the others about every 3 seconds',
+      'The other riders show on the Record map as coloured circles with their first letter, with the line they rode',
+      'A rider fades when nothing was heard from them for a while. Tap a rider to see how far away they are and when they were last seen',
+      'The group page shows each rider’s distance and last seen time',
+      'With no signal, your newest position and route are sent when the signal is back',
+      'A rider who is removed or whose group ended now gets the right message',
+    ],
+  },
+  {
     title: 'Group rides (part 1)',
     items: [
       'A new group button on the Record map starts a group ride or joins one with an 8 letter code',
       'Share or copy the code. Up to 8 people per group, and friends can join to only watch',
       'The leader can stop new people joining, remove someone, or end the ride for everyone',
       'Group rides ask for your consent first. You can turn them off or withdraw consent in Visibility and privacy',
-      'Recording on your own works exactly as before. Live positions on the map come in the next update',
+      'Recording on your own works exactly as before',
     ],
   },
   {

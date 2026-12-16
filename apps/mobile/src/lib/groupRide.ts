@@ -69,6 +69,9 @@ class GroupRide {
   private stopListening: (() => void) | null = null;
   private membersLoaded = false;
   private restored = false;
+  /** True while this phone is leaving or ending on purpose, so its own changes are not read as being removed. */
+  private exiting = false;
+  private clearing = false;
 
   get snapshot(): GroupRideState {
     return this.state;
@@ -169,7 +172,7 @@ class GroupRide {
         if (c && this.state.active) void online.markPresence(this.state.active.code).catch(() => {});
       },
       meta: (meta) => {
-        if (!this.state.active) return;
+        if (!this.state.active || this.exiting) return;
         if (!meta) {
           void this.clear('ended');
           return;
@@ -183,7 +186,7 @@ class GroupRide {
       members: (members) => {
         const me = this.state.active?.uid;
         if (this.membersLoaded && me && !members.some((m) => m.uid === me)) {
-          void this.clear('removed');
+          void this.lostMembership();
           return;
         }
         if (me && members.some((m) => m.uid === me)) this.membersLoaded = true;
@@ -211,7 +214,29 @@ class GroupRide {
     if (r.changed) this.set({ riders: r.state });
   }
 
+  /**
+   * This phone is no longer in the member list. That happens when the leader
+   * removes it, and also when the whole group is deleted, so look at the group
+   * itself to tell the rider the right reason.
+   */
+  private async lostMembership() {
+    const a = this.state.active;
+    if (!a || this.exiting) return;
+    let gone: GroupGone = 'removed';
+    try {
+      const meta = await online.fetchMeta(a.code);
+      if (!meta) gone = 'ended';
+      else if (meta.expiresAt <= online.serverNow()) gone = 'expired';
+    } catch {
+      // Keep "removed".
+    }
+    if (this.exiting || this.state.active?.code !== a.code) return;
+    await this.clear(gone);
+  }
+
   private async clear(gone: GroupGone) {
+    if (this.clearing) return;
+    this.clearing = true;
     this.stopListening?.();
     this.stopListening = null;
     try {
@@ -220,12 +245,15 @@ class GroupRide {
       // The next start overwrites it.
     }
     this.set({ ...EMPTY, gone });
+    this.clearing = false;
+    this.exiting = false;
   }
 
   /** Leaves the group and deletes this rider's positions from it. */
   async leave(): Promise<void> {
     const a = this.state.active;
     if (!a) return;
+    this.exiting = true;
     try {
       await online.leaveGroup(a.code);
     } finally {
@@ -237,7 +265,13 @@ class GroupRide {
   async end(): Promise<void> {
     const a = this.state.active;
     if (!a) return;
-    await online.endGroup(a.code);
+    this.exiting = true;
+    try {
+      await online.endGroup(a.code);
+    } catch (e) {
+      this.exiting = false;
+      throw e;
+    }
     await this.clear(null);
   }
 

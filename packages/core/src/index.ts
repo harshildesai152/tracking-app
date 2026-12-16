@@ -27,3 +27,4 @@ export * from './music';
 export * from './autoRecord';
 export * from './sportCheck';
 export * from './groupRide';
+export * from './groupSender';

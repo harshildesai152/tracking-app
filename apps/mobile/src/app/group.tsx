@@ -9,6 +9,9 @@ import { Screen } from '../components/Screen';
 import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, T, ToggleRow } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
 import { useApp } from '../state/app';
+import { useGroupRiders } from '../state/useGroupMap';
+import { useFormat } from '../lib/format';
+import { useSession } from '../state/useSession';
 import { useGroupRide } from '../state/useGroupRide';
 
 const GONE_TEXT = {
@@ -152,6 +155,10 @@ function InGroup() {
   const g = useGroupRide();
   const { colors: c } = useApp();
   const a = g.active!;
+  const session = useSession();
+  const riders = useGroupRiders(session.lastFix);
+  const f = useFormat();
+  const recording = !!session.recording;
   const [busy, setBusy] = useState(false);
   const code = formatGroupCode(a.code);
 
@@ -209,7 +216,13 @@ function InGroup() {
           <Button label="Share" icon="share" style={{ flex: 1 }} onPress={share} />
         </View>
       </Card>
-      <Notice>Live positions on the map arrive in the next update of the app.</Notice>
+      {a.role === 'viewer' ? (
+        <Notice icon="visibility">You are watching. Your position is not shared. The riders show on the Record map.</Notice>
+      ) : recording ? (
+        <Notice icon="share-location">Sharing your position with the group while you record.</Notice>
+      ) : (
+        <Notice icon="share-location">Start recording to share your position. You can already see the others on the Record map.</Notice>
+      )}
       <View style={{ gap: spacing.sm }}>
         <T v="titleLg">Members</T>
         <Card style={{ gap: 0, paddingVertical: spacing.xs }}>
@@ -224,8 +237,8 @@ function InGroup() {
                   <T v="titleMd" numberOfLines={1}>
                     {me ? `${m.name} (you)` : m.name}
                   </T>
-                  <T v="bodySm" tone="muted">
-                    {on ? 'Online' : 'Offline'}
+                  <T v="bodySm" tone="muted" numberOfLines={1}>
+                    {memberLine(on, riders.find((r) => r.uid === m.uid), f.distance)}
                   </T>
                 </View>
                 {leader ? <Pill label="Leader" tone="primary" /> : null}
@@ -261,6 +274,16 @@ function InGroup() {
       ) : null}
     </Screen>
   );
+}
+
+/** Online or offline, then how far away and when last heard, for riders who have sent a position. */
+function memberLine(on: boolean, r: { distance: number | null; seen: string; at: unknown } | undefined, distance: (m: number) => string): string {
+  const parts = [on ? 'Online' : 'Offline'];
+  if (r?.at) {
+    if (r.distance !== null) parts.push(`${distance(r.distance)} away`);
+    parts.push(`seen ${r.seen}`);
+  }
+  return parts.join(' • ');
 }
 
 const st = StyleSheet.create({

@@ -491,6 +491,17 @@ export function listenGroup(code: string, l: GroupListener): () => void {
   };
 }
 
+/** Reads a group's details once. Null when the group no longer exists. */
+export async function fetchMeta(code: string): Promise<GroupMeta | null> {
+  const { db } = services();
+  try {
+    const s = await get(ref(db, groupPath(code, 'meta')));
+    return readMeta(s.val());
+  } catch (e) {
+    throw toError(e);
+  }
+}
+
 /** Pauses or resumes the Firebase connection (for example to save battery). */
 export function setOnlineConnection(on: boolean): void {
   if (!dbRef) return;

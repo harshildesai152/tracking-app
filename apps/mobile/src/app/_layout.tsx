@@ -18,6 +18,7 @@ import { musicPlayer } from '../lib/music/player';
 import { refreshReminders } from '../lib/reminders';
 import { syncPhoneSteps } from '../lib/steps';
 import { groupRide } from '../lib/groupRide';
+import { startGroupSharing } from '../lib/groupShare';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
 import { PlannerProvider } from '../state/planner';
@@ -40,6 +41,7 @@ function Inner() {
     void session.restore();
     // Picks a group ride back up if one was open when the app closed. Does nothing otherwise.
     void groupRide.restore();
+    startGroupSharing();
     void SplashScreen.hideAsync();
     // Sets the daily reminder again in case the phone dropped it, such as after the app was force-stopped.
     refreshReminders();
