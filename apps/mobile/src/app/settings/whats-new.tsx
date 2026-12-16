@@ -5,6 +5,13 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Simpler step reminder',
+    items: [
+      'The Send a test reminder now button is gone from the step goal and reminder sheet',
+      'The daily reminder itself works as before',
+    ],
+  },
+  {
     title: 'App mode moved to Settings',
     items: [
       'Fitness, Travel or Both is now set at the top of Settings, to keep the Profile page simpler',

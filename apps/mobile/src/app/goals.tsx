@@ -30,7 +30,7 @@ import { Sheet, SheetRow } from '../components/Sheet';
 import { Button, Card, Chip, Icon, IconButton, Notice, SectionTitle, T, ToggleRow } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { ensureNotificationPermission } from '../lib/recordingNotification';
-import { addReminderToCalendar, applyDailyReminder, calendarSupported, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, testDailyReminder, type ReminderHealth } from '../lib/reminders';
+import { addReminderToCalendar, applyDailyReminder, calendarSupported, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, type ReminderHealth } from '../lib/reminders';
 import { session } from '../lib/session';
 import { ensureStepPermission, phoneSteps, stepStatus, syncPhoneSteps, type StepStatus } from '../lib/steps';
 import { useApp } from '../state/app';
@@ -175,11 +175,6 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
     const h = reminderHealth();
     setHealth(h);
     if (h && !h.notifications) void Linking.openSettings();
-  };
-  const sendTest = async () => {
-    const ok = await testDailyReminder(settings, f.distance);
-    setHealth(reminderHealth());
-    if (!ok) Alert.alert('Test not available', 'Install the newest version of the app to send a test reminder.');
   };
 
   const startWalk = async () => {
@@ -419,9 +414,8 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
             {reminderLine ? <T v="bodySm">{reminderLine}</T> : null}
             {remindersSupported() ? (
               <>
-                <Button label="Send a test reminder now" icon="notifications-active" kind="outline" onPress={() => void sendTest()} />
                 <T v="bodySm" tone="muted">
-                  If the test shows but the daily one doesn't come, some phones stop apps in the background to save battery. Set battery use for Tracking App to Unrestricted.
+                  If the daily reminder doesn't come, some phones stop apps in the background to save battery. Set battery use for Tracking App to Unrestricted.
                 </T>
                 <Button label="App battery and permission settings" icon="battery-saver" kind="outline" onPress={() => void Linking.openSettings()} />
               </>
