@@ -248,7 +248,7 @@ export default function ShareActivityScreen() {
       }
     >
       <T v="bodyMd" tone="muted">
-        Pick a card. Cards with squares behind them are see-through, so they sit on top of a photo in a story.
+        Pick a card. See-through ones sit on top of a photo in a story.
       </T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>{shown.map(tile)}</View>
       {mapState === 'failed' ? (

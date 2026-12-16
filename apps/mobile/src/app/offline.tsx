@@ -6,6 +6,7 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
+import { InfoTip } from '../components/InfoTip';
 import { Screen } from '../components/Screen';
 import { TrailMap, type TrailMapHandle } from '../components/TrailMap';
 import { Button, Card, Field, IconButton, ListRow, Notice, SectionTitle, T } from '../components/ui';
@@ -143,7 +144,12 @@ export default function OfflineScreen() {
         )}
         <Field label="Name" value={name} onChangeText={setName} placeholder="For example: Lake trails" />
         <Button label="Download" icon="download" onPress={download} disabled={!fit} loading={busy} />
-        <T v="labelSm" tone="muted">{`Maps from ${MAP_ATTRIBUTION}. Downloads are capped to be fair to the free map service. Routing and search still need a connection.`}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <T v="labelSm" tone="muted" style={{ flex: 1 }}>{`Maps from ${MAP_ATTRIBUTION}.`}</T>
+          <InfoTip title="Offline maps" size={18}>
+            Downloads are capped to be fair to the free map service. Routing and search still need a connection.
+          </InfoTip>
+        </View>
       </Card>
 
       <SectionTitle>Saved areas</SectionTitle>

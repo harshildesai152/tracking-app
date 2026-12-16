@@ -2,6 +2,7 @@ import { MAP_KEY_INFO, type MapKeyId } from '@tracking/providers';
 import { spacing } from '@tracking/ui-tokens';
 import { useState } from 'react';
 import { Alert } from 'react-native';
+import { InfoTip } from '../../components/InfoTip';
 import { Screen } from '../../components/Screen';
 import { Button, Card, Field, Notice, T } from '../../components/ui';
 import { setMapKey, useMapKeys } from '../../lib/mapKeys';
@@ -28,10 +29,15 @@ function KeyCard({ id, saved }: { id: MapKeyId; saved: boolean }) {
 export default function MapKeysScreen() {
   const keys = useMapKeys();
   return (
-    <Screen title="Map keys" subtitle="Optional, for extra map types">
-      <T tone="muted">
-        These maps are free, but their providers ask each user to make their own key. Keys stay in this phone's secure storage and are only sent to the provider they belong to. They are not part of backups.
-      </T>
+    <Screen
+      title="Map keys"
+      subtitle="Optional, for extra map types"
+      right={
+        <InfoTip title="About map keys">
+          These maps are free, but their providers ask each user to make their own key. Keys stay in this phone's secure storage and are only sent to the provider they belong to. They are not part of backups.
+        </InfoTip>
+      }
+    >
       {(Object.keys(MAP_KEY_INFO) as MapKeyId[]).map((id) => (
         <KeyCard key={id} id={id} saved={!!keys?.[id]} />
       ))}

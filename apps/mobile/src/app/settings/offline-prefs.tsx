@@ -1,5 +1,6 @@
 import type { AppSettings } from '@tracking/db';
 import { router } from 'expo-router';
+import { InfoTip } from '../../components/InfoTip';
 import { Screen } from '../../components/Screen';
 import { SettingsGroup } from '../../components/SettingsGroup';
 import { ListRow, Segmented, T } from '../../components/ui';
@@ -8,8 +9,7 @@ import { useApp } from '../../state/app';
 export default function OfflinePrefsScreen() {
   const { settings, setSetting } = useApp();
   return (
-    <Screen title="Offline map preferences">
-      <T tone="muted">Choose what new offline downloads include. Less detail saves storage space.</T>
+    <Screen title="Offline map preferences" right={<InfoTip title="Offline map preferences">Choose what new offline downloads include. Less detail saves storage space.</InfoTip>}>
       <T v="titleMd">Map detail</T>
       <Segmented<AppSettings['offlineDetail']>
         options={[

@@ -85,7 +85,7 @@ export default function StorageScreen() {
         <ListRow icon="map" title="Offline maps" subtitle={sizes ? `${bytes(sizes.maps)} in ${sizes.regions} area${sizes.regions === 1 ? '' : 's'}` : 'Measuring…'} />
       </SettingsGroup>
       <T v="titleMd">Backup</T>
-      <T tone="muted">Everything is stored only on this phone. There is no account and no cloud copy, so keep a backup.</T>
+      <T tone="muted">No account or cloud copy, so keep a backup.</T>
       <View style={{ gap: spacing.sm }}>
         <Button label="Export backup" icon="file-download" kind="tonal" onPress={backup} />
         <Button label="Restore from backup" icon="restore" kind="outline" onPress={restore} />

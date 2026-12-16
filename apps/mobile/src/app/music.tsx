@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, Image, StyleSheet, View } from 'react-native';
 import { ActionMenu } from '../components/ActionMenu';
 import { useNowPlaying } from '../components/MusicBar';
+import { InfoTip } from '../components/InfoTip';
 import { Screen } from '../components/Screen';
 import { SeekBar } from '../components/SeekBar';
 import { Sheet } from '../components/Sheet';
@@ -131,9 +132,14 @@ export default function MusicScreen() {
               })}
             </View>
           )}
-          <T v="bodySm" tone="muted">
-            Songs from Spotify, YouTube and other streaming apps can't be saved here. Choose Other music app to control them instead.
-          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <T v="bodySm" tone="muted" style={{ flex: 1 }}>
+              Using Spotify or YouTube?
+            </T>
+            <InfoTip title="Streaming apps">
+              Songs from Spotify, YouTube and other streaming apps can't be saved here. Choose Other music app to control them instead.
+            </InfoTip>
+          </View>
         </>
       ) : (
         <ExternalPanel />

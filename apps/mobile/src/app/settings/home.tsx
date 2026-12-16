@@ -124,7 +124,7 @@ export default function HomeAddressScreen() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Icon name="lock" size={18} color={c.onSurfaceVariant} />
         <T v="bodySm" tone="muted" style={{ flex: 1 }}>
-          Only you can see this. It stays on this phone and is offered as a quick destination when you search.
+          Only you can see this. It stays on this phone.
         </T>
       </View>
     </Screen>

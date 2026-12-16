@@ -3,6 +3,7 @@ import { spacing } from '@tracking/ui-tokens';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { AppState, Switch, View } from 'react-native';
+import { InfoTip } from '../../components/InfoTip';
 import { Screen } from '../../components/Screen';
 import { SettingsGroup } from '../../components/SettingsGroup';
 import { Button, ListRow, Notice, T, ToggleRow } from '../../components/ui';
@@ -96,7 +97,14 @@ export default function AutoRecordScreen() {
   }
 
   return (
-    <Screen title="Auto recording" footer={settings.autoRecord ? <Button label="Add a route" icon="add" onPress={() => void add()} /> : undefined}>
+    <Screen
+      title="Auto recording"
+      right={
+        <InfoTip title="How auto recording works">
+          When a route's time window opens, a notification comes. Tap it once and the app gets ready. Then it records by itself from the moment you set off, and stops at the end point. GPS is used only inside the window. Trips shorter than 200 m are not kept. Location must be on. If recording stops in your pocket, set battery use for Tracking App to Unrestricted in the phone settings. Recording by hand stays the same.
+        </InfoTip>
+      }
+      footer={settings.autoRecord ? <Button label="Add a route" icon="add" onPress={() => void add()} /> : undefined}>
       <ToggleRow
         icon="motion-photos-auto"
         title="Auto recording"
@@ -143,22 +151,10 @@ export default function AutoRecordScreen() {
             </View>
           ) : null}
 
-          <SettingsGroup title="How it works">
-            <View style={{ padding: spacing.md, gap: spacing.sm }}>
-              <T v="bodyMd" tone="muted">
-                When a route's time window opens, a notification comes. Tap it once and the app gets ready. Then it records by itself from the
-                moment you set off, and stops at the end point. GPS is used only inside the window.
-              </T>
-              <T v="bodyMd" tone="muted">
-                Trips shorter than 200 m are not kept. Location must be on. If recording stops in your pocket, set battery use for Tracking App
-                to Unrestricted in the phone settings.
-              </T>
-            </View>
-          </SettingsGroup>
         </>
       ) : (
         <T v="bodyMd" tone="muted">
-          Turn it on to record trips like office to home by themselves, inside time windows you set. Recording by hand stays the same.
+          Records set trips, like office to home, by themselves.
         </T>
       )}
     </Screen>

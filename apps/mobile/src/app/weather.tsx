@@ -4,6 +4,7 @@ import { spacing } from '@tracking/ui-tokens';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { InfoTip } from '../components/InfoTip';
 import { Screen } from '../components/Screen';
 import { Card, Chip, Empty, Icon, Notice, T, type IconName } from '../components/ui';
 import { localClock, useFormat } from '../lib/format';
@@ -60,7 +61,15 @@ export default function RouteWeather() {
   const departHours = forecasts[0]?.hourly.slice(base, base + 24) ?? [];
 
   return (
-    <Screen title="Wind and weather" subtitle={src.name}>
+    <Screen
+      title="Wind and weather"
+      subtitle={src.name}
+      right={
+        <InfoTip title="Weather along the route">
+          Each point shows the weather when you would pass it, from the hour you pick to leave. Times along the route need a saved route with an estimated duration; without one, each point shows the weather at your departure hour.
+        </InfoTip>
+      }
+    >
       <T v="titleMd">When do you leave?</T>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
         {departHours.map((h, i) => (
@@ -94,7 +103,6 @@ export default function RouteWeather() {
           </Card>
         );
       })}
-      {!duration ? <T v="bodySm" tone="muted">Times along the route need a saved route with an estimated duration; each point shows the weather at your departure hour.</T> : null}
       <T v="labelSm" tone="muted">{`${WEATHER_ATTRIBUTION}. Distance ${f.distance(src.saved?.distance ?? 0)}.`}</T>
     </Screen>
   );

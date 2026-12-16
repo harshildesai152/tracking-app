@@ -2,6 +2,7 @@ import type { LatLng } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
+import { InfoTip } from '../../components/InfoTip';
 import { Screen } from '../../components/Screen';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Chip, Notice, T } from '../../components/ui';
@@ -34,6 +35,11 @@ export default function PrivacyScreen() {
     <Screen
       title="Privacy zone"
       subtitle="Hide where your activities start and end"
+      right={
+        <InfoTip title="Privacy zone">
+          Points inside the zone are left out of every GPX file and summary you share. Your own copy on the phone keeps the full track.
+        </InfoTip>
+      }
       footer={
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {zone ? <Button label="Remove zone" kind="outline" style={{ flex: 1 }} onPress={() => setSetting('privacyZone', null).then(() => setCenter(null))} /> : null}
@@ -41,7 +47,6 @@ export default function PrivacyScreen() {
         </View>
       }
     >
-      <T tone="muted">Points inside the zone are left out of every GPX file and summary you share. Your own copy on the phone keeps the full track.</T>
       <View style={{ height: 280, borderRadius: radii.lg, overflow: 'hidden' }}>
         <TrailMap
           ref={map}

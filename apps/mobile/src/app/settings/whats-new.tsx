@@ -5,6 +5,14 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'A simpler, cleaner app (part 3)',
+    items: [
+      'Settings pages have shorter text, with the longer explanations behind (i) at the top: auto recording, body and calories, map keys, offline map preferences, privacy zone, recording and GPS, and route planning',
+      'Wind and weather, offline maps, GPX, music and sharing pages have shorter notes too, with the rest behind (i)',
+      'Map, weather and route credits stay visible, as their licences ask',
+    ],
+  },
+  {
     title: 'A simpler, cleaner app (part 2)',
     items: [
       'Saved: search opens from the search icon at the top, and empty pages have shorter text',

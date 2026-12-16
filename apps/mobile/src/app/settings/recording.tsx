@@ -1,4 +1,5 @@
 import type { AppSettings } from '@tracking/db';
+import { InfoTip } from '../../components/InfoTip';
 import { Screen } from '../../components/Screen';
 import { SettingsGroup } from '../../components/SettingsGroup';
 import { LineColorPicker } from '../../components/LineColorPicker';
@@ -8,7 +9,14 @@ import { useApp } from '../../state/app';
 export default function RecordingSettingsScreen() {
   const { settings, setSetting } = useApp();
   return (
-    <Screen title="Recording and GPS">
+    <Screen
+      title="Recording and GPS"
+      right={
+        <InfoTip title="Recording and GPS">
+          Best GPS takes a position every second. Battery saver takes one every 10 seconds or 20 metres. Road matching and height correction are off unless you turn them on, and run when you first open a finished recording. Your own recorded line and heights are always kept, so you can switch back on the activity page. Each activity keeps the line colour it was recorded with.
+        </InfoTip>
+      }
+    >
       <T v="titleMd">GPS accuracy</T>
       <Segmented<AppSettings['gpsMode']>
         options={[
@@ -64,14 +72,14 @@ export default function RecordingSettingsScreen() {
           onChange={(v) => setSetting('autoCorrectElevation', v)}
         />
       </SettingsGroup>
-      <T v="bodySm" tone="muted">
-        {settings.allowOnlineServices
-          ? 'Both are off unless you turn them on, and run when you first open a finished recording. Your own recorded line and heights are always kept, so you can switch back on the activity page.'
-          : 'These need online services, which are off in Visibility and privacy.'}
-      </T>
+      {!settings.allowOnlineServices ? (
+        <T v="bodySm" tone="muted">
+          These need online services, which are off in Visibility and privacy.
+        </T>
+      ) : null}
       <LineColorPicker value={settings.recordLineColor} onChange={(col) => setSetting('recordLineColor', col)} />
       <T v="bodySm" tone="muted">
-        The colour of the line drawn while you record. Each activity keeps the colour it was recorded with.
+        Line colour while you record.
       </T>
     </Screen>
   );

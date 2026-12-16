@@ -91,7 +91,7 @@ export default function GpxScreen() {
     <Screen title="GPX import and export">
       <Card style={{ gap: spacing.sm }}>
         <T v="titleMd">Import a GPX file</T>
-        <T tone="muted">Open a file from your phone, downloads or another app. It is read on this phone and nothing is uploaded.</T>
+        <T tone="muted">The file is read on this phone. Nothing is uploaded.</T>
         <Button label="Choose GPX file" icon="file-upload" kind="tonal" onPress={pick} />
         {error ? <Notice tone="error">{error}</Notice> : null}
       </Card>

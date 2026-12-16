@@ -2,9 +2,10 @@ import { spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
+import { InfoTip } from '../../components/InfoTip';
 import { Screen } from '../../components/Screen';
 import { SettingsGroup } from '../../components/SettingsGroup';
-import { Button, Field, ListRow, Notice, T, ToggleRow } from '../../components/ui';
+import { Button, Field, ListRow, Notice, ToggleRow } from '../../components/ui';
 import { ensureStepPermission, stepStatus, type StepStatus } from '../../lib/steps';
 import { useApp } from '../../state/app';
 
@@ -45,7 +46,15 @@ export default function BodyScreen() {
           : 'Steps are counted on Android phones.';
 
   return (
-    <Screen title="Body, steps and calories" subtitle="Stays on this phone">
+    <Screen
+      title="Body, steps and calories"
+      subtitle="Stays on this phone"
+      right={
+        <InfoTip title="How calories are worked out">
+          Calories on foot use the ACSM walking and running equations with your speed and climbing; on a bike they use standard riding values for your speed plus the work of climbing.
+        </InfoTip>
+      }
+    >
       <SettingsGroup title="Weight" note="Used only to work out calories. Leave it empty to use an average weight.">
         <View style={{ padding: spacing.md }}>
           <Field
@@ -73,9 +82,6 @@ export default function BodyScreen() {
       <SettingsGroup title="Fitness">
         <ListRow icon="local-fire-department" title="Fitness level" subtitle={`Level ${settings.fitnessLevel} of 5, makes time estimates fit your pace`} onPress={() => router.push('/settings/fitness')} />
       </SettingsGroup>
-      <T v="bodySm" tone="muted">
-        Calories on foot use the ACSM walking and running equations with your speed and climbing; on a bike they use standard riding values for your speed plus the work of climbing.
-      </T>
     </Screen>
   );
 }

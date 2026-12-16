@@ -1,6 +1,7 @@
 import { spacing } from '@tracking/ui-tokens';
 import { useEffect, useState } from 'react';
 import { Alert, Linking } from 'react-native';
+import { InfoTip } from '../../components/InfoTip';
 import { Screen } from '../../components/Screen';
 import { VALHALLA_DEFAULT_SERVER } from '@tracking/providers';
 import { Button, Card, Field, Notice, T } from '../../components/ui';
@@ -28,12 +29,17 @@ export default function RoutingKeyScreen() {
   };
 
   return (
-    <Screen title="Route planning">
+    <Screen
+      title="Route planning"
+      right={
+        <InfoTip title="How routes are planned">
+          Routes are planned with Valhalla on the free server run by FOSSGIS, with OpenStreetMap data. No key or account is needed. It is shared by many people, so it allows one request a second and can be slow or down at times. With your own free openrouteservice key, routes come from openrouteservice instead, with surface and way type details and better loops.
+        </InfoTip>
+      }
+    >
       <Card style={{ gap: spacing.sm }}>
         <T v="titleMd">Route server</T>
-        <T tone="muted">
-          Routes are planned with Valhalla on the free server run by FOSSGIS, with OpenStreetMap data. No key or account is needed. It is shared by many people, so it allows one request a second and can be slow or down at times.
-        </T>
+        <T tone="muted">Free server with OpenStreetMap data. No key needed.</T>
         <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
         <Button
           label="Save server"
@@ -61,7 +67,6 @@ export default function RoutingKeyScreen() {
       </Card>
       <Card style={{ gap: spacing.sm }}>
         <T v="titleMd">Your own openrouteservice key (optional)</T>
-        <T tone="muted">With your own free key, routes come from openrouteservice instead, with surface and way type details and better loops.</T>
         {savedKey ? <Notice icon="key">A key is saved on this phone and is used for routes.</Notice> : <Notice>No key saved. Routes use the free route server above.</Notice>}
         <Field label={savedKey ? 'Replace key' : 'Paste key'} value={key} onChangeText={setKey} autoCapitalize="none" autoCorrect={false} secureTextEntry />
         <Button label={key.trim() ? 'Save key' : savedKey ? 'Remove key' : 'Save key'} kind="tonal" onPress={saveKey} disabled={!key.trim() && !savedKey} />
