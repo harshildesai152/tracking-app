@@ -8,6 +8,7 @@ import { InfoTip } from '../components/InfoTip';
 import { GroupAlertNotice } from '../components/GroupAlertNotice';
 import { NearbyCard } from '../components/NearbyCard';
 import { useGroupLowBattery } from '../state/useGroupBattery';
+import { useGroupHidden } from '../state/useGroupHidden';
 import { Screen } from '../components/Screen';
 import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, T, ToggleRow } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
@@ -158,6 +159,7 @@ function InGroup() {
   const g = useGroupRide();
   const { colors: c, settings, setSetting } = useApp();
   const lowBattery = useGroupLowBattery();
+  const hidden = useGroupHidden();
   const a = g.active!;
   const session = useSession();
   const riders = useGroupRiders(session.lastFix);
@@ -222,6 +224,8 @@ function InGroup() {
       </Card>
       {a.role === 'viewer' ? (
         <Notice icon="visibility">You are watching. Your position is not shared. The riders show on the Record map.</Notice>
+      ) : recording && hidden ? (
+        <Notice icon="privacy-tip">You are inside your privacy zone, so the group does not see you here. Sharing starts again once you leave it.</Notice>
       ) : recording ? (
         <Notice icon="share-location">Sharing your position with the group while you record.</Notice>
       ) : (
@@ -240,6 +244,15 @@ function InGroup() {
           value={settings.groupAlerts}
           onChange={(v) => void setSetting('groupAlerts', v)}
         />
+        {settings.privacyZone && a.role === 'rider' ? (
+          <ToggleRow
+            icon="privacy-tip"
+            title="Hide me in my privacy zone"
+            subtitle={`Nothing is shared within ${settings.privacyZone.radius} m of your set point`}
+            value={settings.groupHideInZone}
+            onChange={(v) => void setSetting('groupHideInZone', v)}
+          />
+        ) : null}
       </Card>
       <View style={{ gap: spacing.sm }}>
         <T v="titleLg">Members</T>
@@ -295,8 +308,14 @@ function InGroup() {
 }
 
 /** Online or offline, then how far away and when last heard, for riders who have sent a position. */
-function memberLine(on: boolean, r: { distance: number | null; seen: string; at: unknown } | undefined, distance: (m: number) => string): string {
-  const parts = [on ? 'Online' : 'Offline'];
+function memberLine(
+  on: boolean,
+  r: { distance: number | null; seen: string; at: unknown; via: 'online' | 'nearby' | null; freshness: string } | undefined,
+  distance: (m: number) => string,
+): string {
+  // Heard from a phone close by with no internet: say so instead of "Offline".
+  const close = !on && r?.via === 'nearby' && r.freshness !== 'lost';
+  const parts = [on ? 'Online' : close ? 'Close by' : 'Offline'];
   if (r?.at) {
     if (r.distance !== null) parts.push(`${distance(r.distance)} away`);
     parts.push(`seen ${r.seen}`);

@@ -5,6 +5,14 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Group rides (part 6)',
+    items: [
+      'With a privacy zone set, the group does not see you while you are inside it, for example at home. Sharing starts again once you leave it',
+      'You can turn this off on the group page with "Hide me in my privacy zone"',
+      'A rider heard from a phone close by, with no internet, shows as "Close by" in the member list instead of "Offline"',
+    ],
+  },
+  {
     title: 'Group rides (part 5)',
     items: [
       'Sharing keeps going with the screen off while you record',

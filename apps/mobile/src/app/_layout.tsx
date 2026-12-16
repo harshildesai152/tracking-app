@@ -18,7 +18,7 @@ import { musicPlayer } from '../lib/music/player';
 import { refreshReminders } from '../lib/reminders';
 import { syncPhoneSteps } from '../lib/steps';
 import { groupRide } from '../lib/groupRide';
-import { setNearbyWanted, startGroupSharing } from '../lib/groupShare';
+import { setGroupHideZone, setNearbyWanted, startGroupSharing } from '../lib/groupShare';
 import { setGroupAlertsOn, startGroupWatch } from '../lib/groupWatch';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
@@ -37,6 +37,9 @@ function Inner() {
   useEffect(() => {
     setNearbyWanted(settings.groupRides && settings.groupNearby !== 'off');
   }, [settings.groupRides, settings.groupNearby]);
+  useEffect(() => {
+    setGroupHideZone(settings.groupHideInZone ? settings.privacyZone : null);
+  }, [settings.groupHideInZone, settings.privacyZone]);
   useEffect(() => {
     setGroupAlertsOn(settings.groupRides && settings.groupAlerts);
   }, [settings.groupRides, settings.groupAlerts]);

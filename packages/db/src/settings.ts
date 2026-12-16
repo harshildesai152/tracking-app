@@ -122,6 +122,8 @@ export interface AppSettings {
   groupNearby: 'auto' | 'always' | 'off';
   /** Group rides (added in build 60): say when a rider stops, leaves the route or goes quiet. */
   groupAlerts: boolean;
+  /** Group rides (added in build 61): send nothing while inside the privacy zone. */
+  groupHideInZone: boolean;
   /** Kept by the phone: the group this phone is in now, if any. */
   groupActive: { code: string; uid: string; slot: number; role: 'rider' | 'viewer'; owner: boolean; joinedAt: number } | null;
   /** Kept by the phone: codes of groups it was in, so expired ones can be deleted from the server. */
@@ -199,6 +201,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   groupName: '',
   groupNearby: 'auto',
   groupAlerts: true,
+  groupHideInZone: true,
   groupActive: null,
   groupKnown: [],
 };

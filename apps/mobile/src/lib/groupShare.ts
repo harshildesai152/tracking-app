@@ -5,9 +5,10 @@
  * Online: at most every 3 seconds, with a thin trail.
  * Phones close by: at most every 2 seconds, straight to them, no internet needed.
  * Battery under 15% and not charging: both every 10 seconds.
+ * Inside the privacy zone (when the rider chose to hide there): nothing is sent.
  * Watching members and phones that are not in a group send nothing.
  */
-import { GROUP_SEND_LOW_BATTERY_MS, GROUP_SEND_NEARBY_MS, GROUP_SEND_ONLINE_MS, GroupSender } from '@tracking/core';
+import { GROUP_SEND_LOW_BATTERY_MS, GROUP_SEND_NEARBY_MS, GROUP_SEND_ONLINE_MS, GroupSender, haversine } from '@tracking/core';
 import { groupBattery } from './groupBattery';
 import { groupRide } from './groupRide';
 import { nearbyLink } from './groupNearby';
@@ -21,6 +22,15 @@ let senderKey = '';
 let nearbyWanted = false;
 let nearbyCode = '';
 let started = false;
+let hideZone: { lat: number; lon: number; radius: number } | null = null;
+let hidden = false;
+const hiddenListeners = new Set<() => void>();
+
+function setHidden(next: boolean) {
+  if (next === hidden) return;
+  hidden = next;
+  for (const l of hiddenListeners) l();
+}
 
 function syncNearby() {
   const a = groupRide.snapshot.active;
@@ -67,7 +77,9 @@ function sync() {
     onlineSender?.setInterval(low ? GROUP_SEND_LOW_BATTERY_MS : GROUP_SEND_ONLINE_MS);
     nearbySender?.setInterval(low ? GROUP_SEND_LOW_BATTERY_MS : GROUP_SEND_NEARBY_MS);
   }
-  if (s.recording && fix && fix.time !== undefined) {
+  const inZone = !!(hideZone && hideZone.radius > 0 && fix && haversine(fix, hideZone) < hideZone.radius);
+  setHidden(inZone && !!onlineSender);
+  if (s.recording && fix && fix.time !== undefined && !inZone) {
     const f = { ...fix, time: fix.time };
     onlineSender?.offer(f);
     nearbySender?.offer(f);
@@ -102,3 +114,20 @@ export function restartNearby(): void {
 export function isSharingPosition(): boolean {
   return onlineSender !== null && !!session.snapshot.recording;
 }
+
+/** Sends nothing while inside this zone. Null sends everywhere. */
+export function setGroupHideZone(zone: { lat: number; lon: number; radius: number } | null): void {
+  hideZone = zone;
+  if (started) sync();
+}
+
+/** Whether this phone is holding back its position right now because it is inside the privacy zone. */
+export const groupHidden = {
+  get value() {
+    return hidden;
+  },
+  subscribe(l: () => void): () => void {
+    hiddenListeners.add(l);
+    return () => hiddenListeners.delete(l);
+  },
+};
