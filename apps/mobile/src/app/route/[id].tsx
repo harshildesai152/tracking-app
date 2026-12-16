@@ -295,7 +295,7 @@ export default function RouteDetail() {
           </Pressable>
         ))
       ) : (
-        <T tone="muted">Mark water, campsites, hazards and other spots. While you navigate this route, the next note shows on screen and is read out as you get close.</T>
+        <T tone="muted">Mark water, campsites or hazards. They show and are read out as you get close.</T>
       )}
       <NoteEditor draft={draft} onClose={() => setDraft(null)} onSave={saveNote} onDelete={deleteNote} />
 

@@ -593,7 +593,7 @@ export default function ActivityDetail() {
                   />
                 ) : (
                   <T v="bodySm" tone="muted">
-                    Drag across the chart to see each point on the map.
+                    Drag the chart to see each point on the map.
                   </T>
                 )}
               </View>
@@ -778,7 +778,7 @@ export default function ActivityDetail() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Icon name="lock-outline" size={16} color={c.onSurfaceVariant} />
           <T v="bodySm" tone="muted" style={{ flex: 1 }}>
-            Only you can see this. Activities stay on this phone unless you share them.
+            Only you can see this.
           </T>
         </View>
         <Field label="Name" value={name} onChangeText={setName} />
@@ -813,7 +813,7 @@ export default function ActivityDetail() {
         current={a.sport}
         suggest={sportHint?.suggest}
         onPick={(to) => void changeType(to)}
-        note="Distance, moving time, speed or pace, calories and the line are worked out again from the recorded points. Nothing is deleted."
+        note="Nothing is deleted. The numbers are worked out again."
       />
       <Sheet open={picking} onClose={() => setPicking(false)} title="Add to a collection">
         <CollectionPicker type="activity" itemId={a.id} onDone={() => setPicking(false)} />

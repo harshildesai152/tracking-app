@@ -103,7 +103,7 @@ export default function AutoPointScreen() {
 
   return (
     <Screen title={which === 'end' ? 'End point' : 'Start point'} footer={<Button label="Save point" disabled={!at} onPress={() => void save()} />}>
-      <T>Stand at the place and use your location, search for it, or tap the map. The circle shows where recording starts or stops.</T>
+      <T tone="muted">Use your location, search, or tap the map.</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         <Chip label="Use my location" icon="my-location" onPress={() => void useHere()} />
         {home ? <Chip label="Home address" icon="home" onPress={() => void pick(home, home.label)} /> : null}

@@ -10,6 +10,10 @@ const CHANGES: Array<{ title: string; items: string[] }> = [
       'Settings pages have shorter text, with the longer explanations behind (i) at the top: auto recording, body and calories, map keys, offline map preferences, privacy zone, recording and GPS, and route planning',
       'Wind and weather, offline maps, GPX, music and sharing pages have shorter notes too, with the rest behind (i)',
       'Map, weather and route credits stay visible, as their licences ask',
+      'A new app logo: a trail over two peaks with the sun, on a green background',
+      'Analytics: the fitness explanation, chart hints and section lines are behind (i) or gone',
+      'Every settings group note is behind an (i) next to its title, and long switch subtitles are one line',
+      'Shorter text on map layers, route notes, auto recording points, gear, collections, compare routes, licences, voice, music, SOS and share location',
     ],
   },
   {

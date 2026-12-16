@@ -23,7 +23,7 @@ export default function ShareLocation() {
       <T tone="muted">{here ? `${here.lat.toFixed(5)}, ${here.lon.toFixed(5)}` : loading ? 'Finding your position…' : ''}</T>
       <Button label="Refresh position" icon="my-location" kind="outline" onPress={refresh} loading={loading} />
       <View style={{ gap: spacing.xs }}>
-        <Notice>This sends your position once, through the app you choose. Live tracking would need a server, so the app does not offer it.</Notice>
+        <Notice>Sends your position once, through the app you choose.</Notice>
       </View>
     </Screen>
   );

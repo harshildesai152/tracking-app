@@ -57,7 +57,7 @@ export default function GearScreen() {
           <Button label="Add" onPress={add} disabled={!name.trim()} />
         </Card>
       ) : null}
-      {items.length === 0 && !adding ? <Empty icon="build" title="No gear yet" body="Add a bike or shoes to track their distance and service reminders." /> : null}
+      {items.length === 0 && !adding ? <Empty icon="build" title="No gear yet" body="Add a bike or shoes to track their distance." /> : null}
       {items.map((g) => {
         const left = distanceToService(g);
         const k = KINDS.find((x) => x.kind === g.kind);

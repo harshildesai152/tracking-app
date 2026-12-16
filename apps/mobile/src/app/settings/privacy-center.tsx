@@ -16,7 +16,7 @@ export default function VisibilityPrivacyScreen() {
         <ToggleRow
           icon="cloud"
           title="Weather, place search, trails and place names"
-          subtitle="Sends map positions to Open-Meteo, Photon and OpenStreetMap only when you use these features"
+          subtitle="Only when you use these features"
           value={settings.allowOnlineServices}
           onChange={(v) => setSetting('allowOnlineServices', v)}
         />

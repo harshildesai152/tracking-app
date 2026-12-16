@@ -52,7 +52,7 @@ export default function SosScreen() {
           <Button label="Text my position" icon="sms" kind="tonal" style={{ flex: 1 }} disabled={!here} onPress={() => sms(settings.emergencyContactPhone)} />
         </View>
       ) : null}
-      <Notice>The app does not contact anyone by itself. Calls and texts open your phone app so you can check them first. Without signal, read your position to rescuers when you reach one.</Notice>
+      <Notice>The app never contacts anyone by itself. Calls and texts open your phone app first. Without signal, read your position out to rescuers.</Notice>
 
       <SectionTitle>Emergency card</SectionTitle>
       <Field label="Emergency number" value={number} onChangeText={setNumber} keyboardType="phone-pad" />

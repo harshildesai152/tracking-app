@@ -126,7 +126,7 @@ export default function VoiceSettings() {
         </SettingsGroup>
       ) : (
         <T v="bodySm" tone="muted">
-          Turn on spoken directions or splits to choose the voice, volume and language.
+          Turn on spoken directions to choose a voice.
         </T>
       )}
 
@@ -186,7 +186,7 @@ export default function VoiceSettings() {
           <Chip label={all ? 'Fewer' : 'All languages'} onPress={() => setAll((a) => !a)} />
         </View>
         <T v="bodySm" tone="muted">
-          Directions are written in English; other languages read them with that accent.
+          Directions are in English, read with the chosen accent.
         </T>
       </Sheet>
 

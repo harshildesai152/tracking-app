@@ -13,7 +13,7 @@ export default function CompareScreen() {
   if (p.routes.length < 2) {
     return (
       <Screen title="Compare routes">
-        <Empty icon="compare-arrows" title="Only one option" body="Alternatives are offered for routes with just a start and an end. Remove extra stops to see other options." />
+        <Empty icon="compare-arrows" title="Only one option" body="Other options show for routes with only a start and an end." />
       </Screen>
     );
   }

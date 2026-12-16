@@ -17,7 +17,7 @@ const SOURCES: Array<{ title: string; detail: string; url: string }> = [
 export default function LegalScreen() {
   return (
     <Screen title="Licences and data sources">
-      <T tone="muted">Tracking App is built on open data and free services. Each map layer also shows its own credit on the map.</T>
+      <T tone="muted">Built on open data and free services.</T>
       <SettingsGroup>
         {SOURCES.map((s) => (
           <ListRow key={s.title} icon="open-in-new" title={s.title} subtitle={s.detail} onPress={() => Linking.openURL(s.url)} />

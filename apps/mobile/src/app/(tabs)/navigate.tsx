@@ -704,7 +704,7 @@ function Recording() {
             current={rec.sport}
             suggest={s.sportHint?.suggest}
             onPick={(to) => void changeType(to)}
-            note="Everything recorded so far stays. Distance, speed, calories and steps follow the new type."
+            note="Everything recorded so far stays."
           />
         ) : null}
         <MenuSheet

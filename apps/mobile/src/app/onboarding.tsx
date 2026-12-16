@@ -41,7 +41,7 @@ export default function Onboarding() {
       <Pill icon="wifi-off" label="Works offline once maps are saved" tone="primary" />
       <T v="displayLg">Choose your outdoor sports</T>
       <T v="bodyLg" tone="muted">
-        Your first pick becomes the default for planning. Route surfaces, climbing estimates and voice cues follow the sport you choose.
+        Your first pick becomes the default.
       </T>
       <View style={s.grid}>
         {CHOICES.map((sport) => {

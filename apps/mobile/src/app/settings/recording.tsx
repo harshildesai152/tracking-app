@@ -27,16 +27,13 @@ export default function RecordingSettingsScreen() {
         value={settings.gpsMode}
         onChange={(v) => setSetting('gpsMode', v)}
       />
-      <T v="bodySm" tone="muted">
-        Best GPS takes a position every second. Battery saver takes one every 10 seconds or 20 metres.
-      </T>
       <SettingsGroup>
         <ToggleRow icon="location-on" title="Record with the screen off" subtitle="Needs location access set to Allow all the time" value={settings.backgroundTracking} onChange={(v) => setSetting('backgroundTracking', v)} />
         <ToggleRow icon="light-mode" title="Keep the screen on while recording" value={settings.keepScreenOn} onChange={(v) => setSetting('keepScreenOn', v)} />
         <ToggleRow
           icon="pause-circle-outline"
           title="Auto-pause when you stop"
-          subtitle="The timer stops while you stand still or wait in traffic, and starts again when you move"
+          subtitle="The timer stops while you stand still"
           value={settings.autoPause}
           onChange={(v) => setSetting('autoPause', v)}
         />
@@ -50,7 +47,7 @@ export default function RecordingSettingsScreen() {
         <ToggleRow
           icon="rule"
           title="Warn about a wrong activity type"
-          subtitle="For example walking picked on a train. Suggests a better type; it never changes it by itself."
+          subtitle="Suggests a better type, never changes it"
           value={settings.sportCheck}
           onChange={(v) => setSetting('sportCheck', v)}
         />
@@ -60,14 +57,14 @@ export default function RecordingSettingsScreen() {
         <ToggleRow
           icon="alt-route"
           title="Match the line to roads"
-          subtitle="For drives, rides, walks and runs. Sends the recorded positions to your route server."
+          subtitle="Sends positions to your route server"
           value={settings.autoMatchRoads}
           onChange={(v) => setSetting('autoMatchRoads', v)}
         />
         <ToggleRow
           icon="terrain"
           title="Correct heights with map data"
-          subtitle="Sends the recorded positions to Open-Meteo for ground heights above sea level."
+          subtitle="Sends positions to Open-Meteo"
           value={settings.autoCorrectElevation}
           onChange={(v) => setSetting('autoCorrectElevation', v)}
         />

@@ -99,7 +99,7 @@ export default function MusicScreen() {
             <Empty
               icon="library-music"
               title="No songs yet"
-              body="Add audio files from your phone, or paste a link that opens an audio file. Songs are kept in the app and play offline."
+              body="Add audio files from your phone. They play offline."
             />
           ) : (
             <View>
@@ -242,14 +242,11 @@ function ExternalPanel() {
   return (
     <>
       {!access ? (
-        <Notice icon="info-outline">
-          Play, pause, next and previous work like a headset's buttons for the music app that is playing. The song name from other apps
-          doesn't show.
-        </Notice>
+        <Notice icon="info-outline">Controls the music app that is playing, like headset buttons.</Notice>
       ) : null}
       <NowPlaying />
       {access && !m.external?.found ? (
-        <Notice icon="info-outline">Nothing is playing in another app. Start a song in Spotify, YouTube Music or another player, and it shows here.</Notice>
+        <Notice icon="info-outline">Nothing is playing. Start a song in your music app.</Notice>
       ) : null}
       {access && m.external?.found ? (
         <Button label={`Open ${app ?? 'the music app'}`} icon="open-in-new" kind="outline" onPress={() => musicPlayer.openPlayerApp()} />
@@ -281,8 +278,7 @@ function LinkSheet({ open, onClose, onAdded }: { open: boolean; onClose: () => v
   return (
     <Sheet open={open} onClose={onClose} title="Add a song from a link" doneLabel="Cancel">
       <T v="bodyMd" tone="muted">
-        Paste a link that opens an audio file itself, such as one ending in .mp3, .m4a or .ogg. Links to YouTube, Spotify or other streaming
-        pages can't be saved.
+        A link to an .mp3, .m4a or .ogg file. Streaming links can't be saved.
       </T>
       <Field
         label="Link to the audio file"

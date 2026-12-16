@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { InfoTip } from '../components/InfoTip';
 import { Icon, IconButton, Segmented, T, type IconName } from '../components/ui';
 import { useMapKeys } from '../lib/mapKeys';
 import { useApp, useColors } from '../state/app';
@@ -73,15 +74,13 @@ function Preview({ map, apiKey }: { map: RasterBaseMap; apiKey: string }) {
 function Section({ title, children, note }: { title: string; children: ReactNode; note?: string }) {
   return (
     <View style={{ gap: spacing.sm }}>
-      <T v="titleLg">{title}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <T v="titleLg">{title}</T>
+        {note ? <InfoTip title={title}>{note}</InfoTip> : null}
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 4 }}>
         {children}
       </ScrollView>
-      {note ? (
-        <T v="bodySm" tone="muted">
-          {note}
-        </T>
-      ) : null}
     </View>
   );
 }

@@ -102,7 +102,7 @@ export function BarChart({
           : null}
       </View>
       {average && avg > 0 ? (
-        <T v="bodySm" tone="muted">{`Dashed line: average ${format(avg)}`}</T>
+        <T v="bodySm" tone="muted">{`Average ${format(avg)}`}</T>
       ) : null}
     </View>
   );

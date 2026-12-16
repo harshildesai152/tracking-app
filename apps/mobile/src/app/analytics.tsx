@@ -341,13 +341,13 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
 
       {mode === 'travel' ? null : (
       <>
-      <Section icon="monitor-heart" color={palette[2]!} title="Fitness" subtitle="How your training load is building" />
+      <Section icon="monitor-heart" color={palette[2]!} title="Fitness" />
       <Card style={{ gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <T v="titleMd">Fitness and fatigue</T>
             <InfoTip title="Fitness and fatigue">
-              {`Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike). Fitness is your usual weekly effort over about 6 weeks, fatigue is roughly your effort in the last week, and form is fitness minus fatigue.${sport === 'all' ? '' : ` Only ${SPORT_INFO[sport].label.toLowerCase()} counts while that sport is chosen in Filter.`}`}
+              {`${FORM_LABEL[form].detail} Effort points are kilometres plus 1 for every 100 m of climbing (a quarter per kilometre on a bike). Fitness is your usual weekly effort over about 6 weeks, fatigue is roughly your effort in the last week, and form is fitness minus fatigue.${sport === 'all' ? '' : ` Only ${SPORT_INFO[sport].label.toLowerCase()} counts while that sport is chosen in Filter.`}`}
             </InfoTip>
           </View>
           <View style={[st.pill, { backgroundColor: form === 'tired' ? c.errorContainer : c.primaryContainer }]}>
@@ -356,9 +356,6 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
             </T>
           </View>
         </View>
-        <T v="bodySm" tone="muted">
-          {FORM_LABEL[form].detail}
-        </T>
         {fitLast ? (
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             {[
@@ -397,7 +394,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
       )}
 
       <Section icon="show-chart" color={palette[6]!} title="Trends" subtitle={`${meta.label} over ${periodWords}`} />
-      <ChartCard icon={meta.icon} color={palette[0]!} title={`${meta.label} per ${UNIT_WORD[unit]}`} subtitle="Tap a bar to see its value. The line is your average.">
+      <ChartCard icon={meta.icon} color={palette[0]!} title={`${meta.label} per ${UNIT_WORD[unit]}`} info="Tap a bar to see its value. The dashed line is your average.">
         <BarChart
           values={buckets.map((b) => pick(b, metric))}
           labels={buckets.map((b) => bucketLabel(b.start, unit))}
@@ -421,7 +418,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
       ) : null}
 
       {speedTrend.length > 1 ? (
-        <ChartCard icon="speed" color={palette[1]!} title="Average speed" subtitle="Activity by activity, up to the last 30">
+        <ChartCard icon="speed" color={palette[1]!} title="Average speed" info="Each point is one activity, up to the last 30.">
           <LineChart
             values={speedTrend.map((a) => a.averageSpeed)}
             labels={speedTrend.map((a) => `${a.name}, ${shortDay(dayKey(a.startedAt, offset))}`)}
@@ -430,7 +427,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
         </ChartCard>
       ) : null}
 
-      <Section icon="insights" color={palette[3]!} title="Your habits" subtitle="When, how often and how far you go" />
+      <Section icon="insights" color={palette[3]!} title="Your habits" />
       <View style={st.grid}>
         <Mini icon="event-available" color={palette[0]!} label="Active days" value={`${activeDays} of ${nDays}`} />
         <Mini icon="straighten" color={palette[2]!} label="Per activity" value={now.length ? f.distance(sum(now, 'distance') / now.length) : '–'} />
@@ -472,7 +469,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
         </Card>
       )}
 
-      <ChartCard icon="grid-view" color={palette[5]!} title="Last 20 weeks" subtitle="Darker squares mean a longer day">
+      <ChartCard icon="grid-view" color={palette[5]!} title="Last 20 weeks" info="Each square is a day. Darker squares mean a longer distance.">
         <Heatmap
           days={heat}
           values={heat.map((d) => daily.get(d)?.distance ?? 0)}
@@ -531,7 +528,7 @@ function Section({ icon, color, title, subtitle }: { icon: IconName; color: stri
 }
 
 /** A chart in a card, with a coloured icon, a title and an optional line about it. */
-function ChartCard({ icon, color, title, subtitle, children }: { icon: IconName; color: string; title: string; subtitle?: string; children: ReactNode }) {
+function ChartCard({ icon, color, title, subtitle, info, children }: { icon: IconName; color: string; title: string; subtitle?: string; info?: string; children: ReactNode }) {
   return (
     <Card style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -539,7 +536,12 @@ function ChartCard({ icon, color, title, subtitle, children }: { icon: IconName;
           <Icon name={icon} size={16} color={color} />
         </View>
         <View style={{ flex: 1 }}>
-          <T v="titleMd">{title}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <T v="titleMd" style={{ flexShrink: 1 }}>
+              {title}
+            </T>
+            {info ? <InfoTip title={title}>{info}</InfoTip> : null}
+          </View>
           {subtitle ? (
             <T v="bodySm" tone="muted">
               {subtitle}

@@ -112,7 +112,7 @@ export default function CollectionDetail() {
           { label: 'Climb', value: f.elevation(gain) },
         ]}
       />
-      {items.length === 0 ? <Empty icon="folder-open" title="Empty collection" body="Open a route, activity or place and choose Add to collection." /> : null}
+      {items.length === 0 ? <Empty icon="folder-open" title="Empty collection" body="Add routes and activities from their ⋮ menu." /> : null}
       {items.map((i) => (
         <View key={`${i.type}-${i.type === 'route' ? i.r.id : i.type === 'activity' ? i.a.id : i.p.id}`} style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1 }}>
