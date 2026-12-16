@@ -1,4 +1,4 @@
-import type { Activity, ActivityPhoto, Collection, Totals } from '@tracking/db';
+import type { Activity, ActivityPhoto, Collection, RouteSummary, Totals } from '@tracking/db';
 import type { LatLng } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
@@ -12,7 +12,7 @@ import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
 import { Button, Icon, IconButton, ListRow, T, type IconName } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
-import { inMode, SPORT_INFO } from '../../lib/sports';
+import { inMode, MODE_INFO, SPORT_INFO } from '../../lib/sports';
 import { useApp, useColors } from '../../state/app';
 
 type Tab = 'overview' | 'timeline' | 'photos';
@@ -61,7 +61,8 @@ export default function ProfileScreen() {
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<Tab>('overview');
   const [allTotals, setTotals] = useState<Totals | null>(null);
-  const [counts, setCounts] = useState({ routes: 0, places: 0, done: 0 });
+  const [counts, setCounts] = useState({ places: 0, done: 0 });
+  const [allRoutes, setRoutes] = useState<RouteSummary[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [allActivities, setActivities] = useState<Activity[]>([]);
   const [photos, setPhotos] = useState<ActivityPhoto[]>([]);
@@ -70,9 +71,12 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     repos.stats.totals().then(setTotals);
-    Promise.all([repos.routes.list({ limit: 10_000 }), repos.places.list(), repos.stats.completedRoutes()]).then(([r, p, d]) => setCounts({ routes: r.length, places: p.length, done: d }));
+    Promise.all([repos.routes.list({ limit: 10_000 }), repos.places.list(), repos.stats.completedRoutes()]).then(([r, p, d]) => {
+      setRoutes(r);
+      setCounts({ places: p.length, done: d });
+    });
     repos.collections.list().then(setCollections);
-    repos.activities.list({ limit: 500 }).then((a) => setActivities(a.filter((x) => x.status === 'finished')));
+    repos.activities.list({ limit: 10_000 }).then((a) => setActivities(a.filter((x) => x.status === 'finished')));
     repos.activities.allPhotos().then(setPhotos);
     repos.activities.allTracks(6).then(setTracks);
   }, [repos, dataVersion]);
@@ -90,7 +94,13 @@ export default function ProfileScreen() {
           ),
     [mode, allTotals, activities],
   );
-  const allPoints = useMemo(() => tracks.flatMap((t) => t.points), [tracks]);
+  // Photos, the map, saved routes and completed routes follow the app mode too.
+  const modeIds = useMemo(() => new Set(activities.map((a) => a.id)), [activities]);
+  const shownPhotos = useMemo(() => (mode === 'all' ? photos : photos.filter((p) => modeIds.has(p.activityId))), [mode, photos, modeIds]);
+  const shownTracks = useMemo(() => (mode === 'all' ? tracks : tracks.filter((t) => modeIds.has(t.id.slice(0, t.id.lastIndexOf(':'))))), [mode, tracks, modeIds]);
+  const routesInMode = useMemo(() => allRoutes.filter((r) => inMode(r.sport, mode)), [allRoutes, mode]);
+  const routesDone = mode === 'all' ? counts.done : routesInMode.filter((r) => r.completedAt != null).length;
+  const allPoints = useMemo(() => shownTracks.flatMap((t) => t.points), [shownTracks]);
   useEffect(() => {
     if (allPoints.length && tab === 'overview') setTimeout(() => statsMap.current?.fitTo(allPoints, 32), 400);
   }, [allPoints, tab]);
@@ -196,10 +206,10 @@ export default function ProfileScreen() {
         {tab === 'overview' ? (
           <>
             <View style={st.grid}>
-              <CountCard value={counts.routes} label="Saved routes" icon="route" onPress={() => router.push({ pathname: '/saved', params: { tab: 'planned' } })} />
+              <CountCard value={routesInMode.length} label="Saved routes" icon="route" onPress={() => router.push({ pathname: '/saved', params: { tab: 'planned' } })} />
               <CountCard value={activities.length} label="Completed activities" icon="flag" onPress={() => router.push({ pathname: '/saved', params: { tab: 'done' } })} />
               <CountCard value={counts.places} label="Saved places" icon="place" onPress={() => router.push({ pathname: '/saved', params: { tab: 'places' } })} />
-              <CountCard value={counts.done} label="Routes completed" icon="emoji-events" onPress={() => router.push({ pathname: '/saved', params: { tab: 'planned' } })} />
+              <CountCard value={routesDone} label="Routes completed" icon="emoji-events" onPress={() => router.push({ pathname: '/saved', params: { tab: 'planned' } })} />
             </View>
 
             <Header title="Collections" onPress={() => router.push({ pathname: '/saved', params: { tab: 'collections' } })} />
@@ -237,7 +247,7 @@ export default function ProfileScreen() {
               <Stat label="Main sport" value={sport.short} />
               <View style={{ flex: 1 }} />
             </View>
-            {tracks.length ? (
+            {shownTracks.length ? (
               <View style={{ height: 200, borderRadius: radii.md, overflow: 'hidden' }}>
                 <TrailMap
                   ref={statsMap}
@@ -245,7 +255,7 @@ export default function ProfileScreen() {
                   showUser={false}
                   initialCenter={allPoints[0]}
                   initialZoom={11}
-                  lines={tracks.slice(0, 60).map((t) => ({ id: t.id, points: t.points, color: "#C2185B", width: 3 }))}
+                  lines={shownTracks.slice(0, 60).map((t) => ({ id: t.id, points: t.points, color: "#C2185B", width: 3 }))}
                 />
                 <View style={{ position: 'absolute', right: spacing.sm, top: spacing.sm }}>
                   <IconButton icon="open-in-full" label="Open statistics" filled onPress={() => router.push('/stats')} />
@@ -273,9 +283,9 @@ export default function ProfileScreen() {
         ) : null}
 
         {tab === 'photos' ? (
-          photos.length ? (
+          shownPhotos.length ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-              {photos.map((p) => (
+              {shownPhotos.map((p) => (
                 <Pressable key={p.id} onPress={() => router.push(`/activity/${p.activityId}`)} accessibilityRole="imagebutton" accessibilityLabel={p.caption || 'Activity photo'}>
                   <Image source={{ uri: p.path }} style={{ width: photoSize, height: photoSize, borderRadius: radii.sm, backgroundColor: c.surfaceContainer }} />
                 </Pressable>
@@ -283,7 +293,7 @@ export default function ProfileScreen() {
             </View>
           ) : (
             <View style={[st.empty, { borderColor: c.outlineVariant }]}>
-              <T>No photos yet. Add photos to an activity from its page.</T>
+              <T>{photos.length ? `No photos from ${MODE_INFO[mode].label.toLowerCase()} activities. Change the app mode in Settings to see the others.` : 'No photos yet. Add photos to an activity from its page.'}</T>
             </View>
           )
         ) : null}

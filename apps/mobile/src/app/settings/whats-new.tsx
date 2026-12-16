@@ -5,6 +5,13 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Profile follows the app mode',
+    items: [
+      'Photos on Profile show only the app mode\'s activities: Fitness photos in Fitness, Travel photos in Travel, all in Both',
+      'The Overview map, Saved routes and Routes completed counts follow the app mode too',
+    ],
+  },
+  {
     title: 'Simpler step reminder',
     items: [
       'The Send a test reminder now button is gone from the step goal and reminder sheet',
