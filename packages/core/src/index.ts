@@ -26,3 +26,4 @@ export * from './calories';
 export * from './music';
 export * from './autoRecord';
 export * from './sportCheck';
+export * from './groupRide';
