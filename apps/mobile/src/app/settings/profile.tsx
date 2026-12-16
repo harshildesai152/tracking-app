@@ -34,6 +34,12 @@ export default function ProfileInfoScreen() {
         ))}
       </View>
       <SettingsGroup note="Your profile photo is changed by tapping it on the Profile tab.">
+        <ListRow
+          icon="directions-walk"
+          title="Body, steps and calories"
+          subtitle={settings.weightKg ? `${settings.units === 'imperial' ? `${Math.round(settings.weightKg / 0.45359237)} lb` : `${settings.weightKg} kg`} • steps ${settings.countSteps ? 'on' : 'off'}` : 'Add your weight for calories'}
+          onPress={() => router.push('/settings/body')}
+        />
         <ListRow icon="sos" title="Emergency contact" subtitle={settings.emergencyContactName || 'Not set'} onPress={() => router.push('/sos')} />
         <ListRow icon="local-fire-department" title="Fitness level" subtitle={`Level ${settings.fitnessLevel} of 5`} onPress={() => router.push('/settings/fitness')} />
       </SettingsGroup>

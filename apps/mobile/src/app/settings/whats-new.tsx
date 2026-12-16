@@ -5,6 +5,14 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Tidier Statistics and Settings',
+    items: [
+      'Statistics shows Records and Activities as two tabs, so you switch between them instead of scrolling',
+      'Body, steps and calories is now inside Profile information in Settings',
+      'The Timeline row is gone from Settings, since the timeline is on the Profile page',
+    ],
+  },
+  {
     title: 'Profile follows the app mode',
     items: [
       'Photos on Profile show only the app mode\'s activities: Fitness photos in Fitness, Travel photos in Travel, all in Both',

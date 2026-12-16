@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { BarChart } from '../components/Charts';
 import { RangeFilter } from '../components/RangeFilter';
 import { Screen } from '../components/Screen';
-import { Button, Card, Chip, Empty, ListRow, SectionTitle, Segmented, StatRow, T } from '../components/ui';
+import { Button, Card, Chip, Empty, ListRow, Segmented, StatRow, T } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
 import { inMode, RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
@@ -26,6 +26,7 @@ export default function StatsScreen() {
   const [metric, setMetric] = useState<Metric>('distance');
   const [filterOpen, setFilterOpen] = useState(false);
   const [shown, setShown] = useState(LIST_STEP);
+  const [listTab, setListTab] = useState<'records' | 'activities'>('records');
   const offset = -new Date().getTimezoneOffset();
   const today = dayKey(Date.now(), offset);
 
@@ -113,13 +114,24 @@ export default function StatsScreen() {
             ) : null}
           </Card>
 
-          <SectionTitle>Records in this period</SectionTitle>
+          <Segmented
+            options={[
+              { key: 'records', label: 'Records', icon: 'emoji-events' },
+              { key: 'activities', label: `Activities (${list.length})`, icon: 'list' },
+            ]}
+            value={listTab}
+            onChange={setListTab}
+          />
+          {listTab === 'records' ? (
+            <>
+          <T v="bodySm" tone="muted">Your best in this period. Tap one to open it.</T>
           {rec.longest ? <ListRow icon="straighten" title="Longest distance" subtitle={`${f.distance(rec.longest.distance)} • ${rec.longest.name}`} onPress={() => router.push(`/activity/${rec.longest!.id}`)} /> : null}
           {rec.mostClimb ? <ListRow icon="trending-up" title="Most climbing" subtitle={`${f.elevation(rec.mostClimb.gain)} • ${rec.mostClimb.name}`} onPress={() => router.push(`/activity/${rec.mostClimb!.id}`)} /> : null}
           {rec.longestTime ? <ListRow icon="timer" title="Longest time moving" subtitle={`${f.duration(rec.longestTime.movingTime)} • ${rec.longestTime.name}`} onPress={() => router.push(`/activity/${rec.longestTime!.id}`)} /> : null}
           {rec.fastest ? <ListRow icon="speed" title="Fastest average" subtitle={`${f.speed(rec.fastest.averageSpeed)} • ${rec.fastest.name}`} onPress={() => router.push(`/activity/${rec.fastest!.id}`)} /> : null}
-
-          <SectionTitle>{`Activities (${list.length})`}</SectionTitle>
+            </>
+          ) : (
+            <>
           {list.slice(0, shown).map((a) => (
             <ListRow
               key={a.id}
@@ -130,6 +142,8 @@ export default function StatsScreen() {
             />
           ))}
           {list.length > shown ? <Button label={`Show ${Math.min(LIST_STEP, list.length - shown)} more`} kind="outline" onPress={() => setShown((n) => n + LIST_STEP)} /> : null}
+            </>
+          )}
         </>
       )}
     </Screen>

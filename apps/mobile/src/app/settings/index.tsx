@@ -37,8 +37,7 @@ export default function SettingsScreen() {
       </SettingsGroup>
 
       <SettingsGroup title="You">
-        <LinkRow icon="person" title="Profile information" subtitle={`${settings.profileName || 'No name yet'} • ${SPORT_INFO[settings.defaultSport].label}`} href="/settings/profile" />
-        <LinkRow icon="directions-walk" title="Body, steps and calories" subtitle={settings.weightKg ? `${settings.units === 'imperial' ? `${Math.round(settings.weightKg / 0.45359237)} lb` : `${settings.weightKg} kg`} • steps ${settings.countSteps ? 'on' : 'off'}` : 'Add your weight for calories'} href="/settings/body" />
+        <LinkRow icon="person" title="Profile information" subtitle={`${settings.profileName || 'No name yet'} • ${SPORT_INFO[settings.defaultSport].label} • body and steps`} href="/settings/profile" />
         <LinkRow icon="home" title="Home address" subtitle={settings.homeAddress ? settings.homeAddress.label : 'Not set'} href="/settings/home" />
       </SettingsGroup>
 
@@ -63,7 +62,6 @@ export default function SettingsScreen() {
 
       <SettingsGroup title="Tools">
         <LinkRow icon="layers" title="Route history" subtitle="Show, join and follow recorded routes" href="/history" />
-        <LinkRow icon="timeline" title="Timeline" subtitle="Your activities by day" href="/timeline" />
         <LinkRow icon="build" title="Gear" subtitle="Bikes and shoes, distance and service reminders" href="/gear" />
         <LinkRow icon="cloud-download" title="Offline maps" subtitle="Download map areas for use without signal" href="/offline" />
         <LinkRow icon="file-upload" title="GPX import and export" subtitle="Bring routes and activities in or out" href="/gpx" />
