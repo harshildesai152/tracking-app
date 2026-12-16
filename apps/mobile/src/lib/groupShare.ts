@@ -4,9 +4,11 @@
  *
  * Online: at most every 3 seconds, with a thin trail.
  * Phones close by: at most every 2 seconds, straight to them, no internet needed.
+ * Battery under 15% and not charging: both every 10 seconds.
  * Watching members and phones that are not in a group send nothing.
  */
-import { GROUP_SEND_NEARBY_MS, GroupSender } from '@tracking/core';
+import { GROUP_SEND_LOW_BATTERY_MS, GROUP_SEND_NEARBY_MS, GROUP_SEND_ONLINE_MS, GroupSender } from '@tracking/core';
+import { groupBattery } from './groupBattery';
 import { groupRide } from './groupRide';
 import { nearbyLink } from './groupNearby';
 import { startGroupRelay } from './groupRelay';
@@ -59,6 +61,12 @@ function sync() {
   }
   const s = session.snapshot;
   const fix = s.lastFix;
+  if (onlineSender || nearbySender) {
+    groupBattery.poke();
+    const low = groupBattery.low;
+    onlineSender?.setInterval(low ? GROUP_SEND_LOW_BATTERY_MS : GROUP_SEND_ONLINE_MS);
+    nearbySender?.setInterval(low ? GROUP_SEND_LOW_BATTERY_MS : GROUP_SEND_NEARBY_MS);
+  }
   if (s.recording && fix && fix.time !== undefined) {
     const f = { ...fix, time: fix.time };
     onlineSender?.offer(f);
@@ -73,6 +81,7 @@ export function startGroupSharing(): void {
   startGroupRelay();
   groupRide.subscribe(sync);
   session.subscribe(sync);
+  groupBattery.subscribe(sync);
   sync();
 }
 

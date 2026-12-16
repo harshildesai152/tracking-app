@@ -5,6 +5,15 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Group rides (part 5)',
+    items: [
+      'Sharing keeps going with the screen off while you record',
+      'The recording notification shows your group, such as "Group: 4 riders · farthest Priya 1.2 km"',
+      'Battery under 15%: your position goes out every 10 seconds to save power, and the group page says so',
+      'Alerts about riders: when one stops for 3 minutes, leaves the route you follow or is not heard for 2 minutes. Turn them off on the group page',
+    ],
+  },
+  {
     title: 'Group rides (part 4)',
     items: [
       'Phones close by pass positions on, so a rider 2 phones away still shows up without internet',

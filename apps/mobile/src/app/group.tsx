@@ -5,7 +5,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 import { InfoTip } from '../components/InfoTip';
+import { GroupAlertNotice } from '../components/GroupAlertNotice';
 import { NearbyCard } from '../components/NearbyCard';
+import { useGroupLowBattery } from '../state/useGroupBattery';
 import { Screen } from '../components/Screen';
 import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, T, ToggleRow } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
@@ -154,7 +156,8 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
 
 function InGroup() {
   const g = useGroupRide();
-  const { colors: c } = useApp();
+  const { colors: c, settings, setSetting } = useApp();
+  const lowBattery = useGroupLowBattery();
   const a = g.active!;
   const session = useSession();
   const riders = useGroupRiders(session.lastFix);
@@ -224,7 +227,20 @@ function InGroup() {
       ) : (
         <Notice icon="share-location">Start recording to share your position. You can already see the others on the Record map.</Notice>
       )}
+      {lowBattery && a.role === 'rider' ? (
+        <Notice icon="battery-alert">Battery under 15%, so your position goes to the group every 10 seconds to save power.</Notice>
+      ) : null}
+      <GroupAlertNotice />
       <NearbyCard />
+      <Card style={{ paddingVertical: 0 }}>
+        <ToggleRow
+          icon="notifications"
+          title="Alerts about riders"
+          subtitle="When a rider stops, leaves your route or is not heard for 2 minutes"
+          value={settings.groupAlerts}
+          onChange={(v) => void setSetting('groupAlerts', v)}
+        />
+      </Card>
       <View style={{ gap: spacing.sm }}>
         <T v="titleLg">Members</T>
         <Card style={{ gap: 0, paddingVertical: spacing.xs }}>

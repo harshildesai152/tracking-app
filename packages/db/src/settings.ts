@@ -120,6 +120,8 @@ export interface AppSettings {
   groupName: string;
   /** The phone-to-phone link: on by itself when the signal drops, always on, or never. */
   groupNearby: 'auto' | 'always' | 'off';
+  /** Group rides (added in build 60): say when a rider stops, leaves the route or goes quiet. */
+  groupAlerts: boolean;
   /** Kept by the phone: the group this phone is in now, if any. */
   groupActive: { code: string; uid: string; slot: number; role: 'rider' | 'viewer'; owner: boolean; joinedAt: number } | null;
   /** Kept by the phone: codes of groups it was in, so expired ones can be deleted from the server. */
@@ -196,6 +198,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   groupConsentAt: null,
   groupName: '',
   groupNearby: 'auto',
+  groupAlerts: true,
   groupActive: null,
   groupKnown: [],
 };

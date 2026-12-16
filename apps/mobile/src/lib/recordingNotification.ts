@@ -5,6 +5,13 @@ import { LOCATION_TASK } from './location';
 import { SPORT_INFO } from './sports';
 import type { SessionState } from './session';
 
+let extraLine: (() => string | null) | null = null;
+
+/** Adds a second line to the recording notification, such as the group ride line. */
+export function setNotificationExtra(fn: (() => string | null) | null): void {
+  extraLine = fn;
+}
+
 /**
  * Keeps the ongoing recording notification in step with the session: live time (the
  * notification's own timer), distance, climb and descent, and Pause or Resume. On Android 16
@@ -34,7 +41,14 @@ export function bindRecordingNotification(source: {
       }
       return;
     }
-    const content = recordingNotificationContent(rec, source.units(), SPORT_INFO[rec.sport].short);
+    const base = recordingNotificationContent(rec, source.units(), SPORT_INFO[rec.sport].short);
+    let extra: string | null = null;
+    try {
+      extra = extraLine?.() ?? null;
+    } catch {
+      extra = null;
+    }
+    const content = extra ? { ...base, text: `${base.text}\n${extra}`, key: `${base.key}|${extra}` } : base;
     // The location service's notification can appear a moment after recording starts, so post
     // again once a few seconds in; the module then takes its place instead of showing two.
     const settle = rec.elapsed < 6000 ? `|${Math.floor(rec.elapsed / 2000)}` : '';

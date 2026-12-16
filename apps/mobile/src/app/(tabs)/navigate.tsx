@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, Modal, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { RecordingNotification } from '../../../modules/recording-notification';
+import { GroupAlertNotice } from '../../components/GroupAlertNotice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuSheet } from '../../components/ActionMenu';
 import { InfoTip } from '../../components/InfoTip';
@@ -682,6 +683,7 @@ function Recording() {
           />
         ) : null}
         {s.rerouteError && !nav?.offRoute ? <Notice tone="warning">{s.rerouteError}</Notice> : null}
+        <GroupAlertNotice />
         {liveOff && !settings.liveUpdateTipClosed ? (
           <View style={{ gap: spacing.xs }}>
             <Notice icon="timer">Live updates are off for this app, so the timer can't show next to the clock.</Notice>

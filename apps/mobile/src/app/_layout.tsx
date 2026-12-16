@@ -19,6 +19,7 @@ import { refreshReminders } from '../lib/reminders';
 import { syncPhoneSteps } from '../lib/steps';
 import { groupRide } from '../lib/groupRide';
 import { setNearbyWanted, startGroupSharing } from '../lib/groupShare';
+import { setGroupAlertsOn, startGroupWatch } from '../lib/groupWatch';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
 import { PlannerProvider } from '../state/planner';
@@ -37,6 +38,9 @@ function Inner() {
     setNearbyWanted(settings.groupRides && settings.groupNearby !== 'off');
   }, [settings.groupRides, settings.groupNearby]);
   useEffect(() => {
+    setGroupAlertsOn(settings.groupRides && settings.groupAlerts);
+  }, [settings.groupRides, settings.groupAlerts]);
+  useEffect(() => {
     musicPlayer.setDurationSink((id, sec) => void repos.music.setDuration(id, sec).catch(() => {}));
     return () => musicPlayer.setDurationSink(null);
   }, [repos]);
@@ -45,6 +49,7 @@ function Inner() {
     // Picks a group ride back up if one was open when the app closed. Does nothing otherwise.
     void groupRide.restore();
     startGroupSharing();
+    startGroupWatch();
     void SplashScreen.hideAsync();
     // Sets the daily reminder again in case the phone dropped it, such as after the app was force-stopped.
     refreshReminders();

@@ -28,3 +28,4 @@ export * from './autoRecord';
 export * from './sportCheck';
 export * from './groupRide';
 export * from './groupSender';
+export * from './groupAlerts';
