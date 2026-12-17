@@ -1,4 +1,7 @@
 packages:
-  - "apps/*"
-  - "packages/*"
-  - "modules/*"
+  - apps/*
+  - packages/*
+  - modules/*
+
+patchedDependencies:
+  expo-location: patches/expo-location.patch

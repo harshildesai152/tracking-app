@@ -22,7 +22,8 @@ const home = { lat: 21.2, lon: 72.85, label: 'Home' };
 const route = (patch: Partial<AutoRoute> = {}): AutoRoute => ({
   id: 'r',
   name: 'Office to home',
-  sport: 'two-wheeler',
+  // The departure rules below are about places; the riding-speed check has its own tests.
+  sport: 'walking',
   mode: 'start-end',
   start: office,
   end: home,
@@ -140,6 +141,26 @@ describe('auto recording start and stop', () => {
     expect(autoDeparture([fix(home, 0, 0, 0.2), fix(home, 3, 4, 1.2)], r)).toBeNull();
     const buf = [fix(home, 0, 0, 0.2), fix(home, 3, 4, 1.2), fix(home, 8, 8, 1.3), fix(home, 13, 12, 1.3), fix(home, 18, 16, 1.3)];
     expect(autoDeparture(buf, r)).toBe(0);
+  });
+
+  it('a ride route ignores a lunch walk out of the office, then starts on the bike', () => {
+    const r = route({ sport: 'two-wheeler', mode: 'start', end: null, radius: 10 });
+    const walk = [fix(office, 0, 0, 0.2), fix(office, 3, 3, 1.3), fix(office, 10, 8, 1.4), fix(office, 30, 20, 1.5), fix(office, 60, 40, 1.4), fix(office, 90, 60, 1.4)];
+    expect(autoDeparture(walk, r)).toBeNull();
+    const ride = [fix(office, 0, 0, 0.2), fix(office, 2, 2, 1.2), fix(office, 8, 4, 3), fix(office, 20, 6, 5), fix(office, 40, 8, 7), fix(office, 70, 10, 8)];
+    expect(autoDeparture(ride, r)).toBe(0);
+  });
+
+  it('a ride route picks you up up to 5 km away once the phone saw you leave the start area', () => {
+    const r = route({ sport: 'two-wheeler', mode: 'start', end: null });
+    const buf = [fix(office, 1500, 0, 7), fix(office, 1530, 4, 8), fix(office, 1565, 8, 8), fix(office, 1600, 12, 9), fix(office, 1640, 16, 9)];
+    expect(autoDeparture(buf, r)).toBeNull();
+    expect(autoDeparture(buf, r, { leftStart: true })).toBe(0);
+    // A walk at home stays a walk, even after leaving the start area.
+    const walk = [fix(office, 1500, 0, 1.2), fix(office, 1505, 4, 1.3), fix(office, 1510, 8, 1.3), fix(office, 1515, 12, 1.4), fix(office, 1520, 16, 1.4)];
+    expect(autoDeparture(walk, r, { leftStart: true })).toBeNull();
+    // On foot, the 500 m limit stays.
+    expect(autoDeparture(buf, route({ mode: 'start', end: null }), { leftStart: true })).toBeNull();
   });
 
   it('walks back to the last still fix', () => {

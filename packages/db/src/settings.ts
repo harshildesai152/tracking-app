@@ -102,6 +102,8 @@ export interface AppSettings {
   autoActive: { routeId: string; day: string; activityId: string } | null;
   /** Kept by the phone: route id to the day (YYYY-MM-DD) of the window that already recorded. */
   autoLastRun: Record<string, string>;
+  /** Kept by the phone (added in build 70): route id to when it saw you leave the start area. */
+  autoLeftAt: Record<string, number>;
   /** Share cards: open the share page after each saved recording. */
   shareAfterRecording: boolean;
   /** Added in 0.2.31: warn while recording when the speed doesn't fit the activity type. */
@@ -193,6 +195,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoRoutes: [],
   autoActive: null,
   autoLastRun: {},
+  autoLeftAt: {},
   shareAfterRecording: true,
   sportCheck: true,
   sportCheckKept: [],

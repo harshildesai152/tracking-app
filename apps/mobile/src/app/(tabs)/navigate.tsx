@@ -17,7 +17,7 @@ import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
 import { TrailMap, type MapLine, type TrailMapHandle } from '../../components/TrailMap';
 import { NoteBadge, NoteEditor, type NoteDraft } from '../../components/TrailNotes';
-import { Button, Chip, Icon, IconButton, type IconName, Notice, StatRow, T } from '../../components/ui';
+import { Button, Chip, Icon, IconButton, type IconName, Notice, StatRow, T, ToggleRow } from '../../components/ui';
 import { useFormat } from '../../lib/format';
 import { currentPosition, lastKnownPosition } from '../../lib/location';
 import { MANEUVER_ICON } from '../../lib/maneuverIcon';
@@ -166,6 +166,15 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
         <View style={[st.grabber, { backgroundColor: c.outlineVariant, alignSelf: 'center' }]} />
         <View style={[st.moreCard, { backgroundColor: c.surfaceContainer }]}>
           <LineColorPicker value={settings.recordLineColor} onChange={(col) => void setSetting('recordLineColor', col)} />
+        </View>
+        <View style={[st.moreCard, { backgroundColor: c.surfaceContainer, paddingVertical: 0, paddingHorizontal: 0, overflow: 'hidden' }]}>
+          <ToggleRow
+            icon="pause-circle-outline"
+            title="Auto-pause when you stop"
+            subtitle={settings.autoPause ? 'On: pauses when you stop, carries on when you move' : 'Off: you pause and resume yourself'}
+            value={settings.autoPause}
+            onChange={(v) => void setSetting('autoPause', v)}
+          />
         </View>
         <View style={[st.moreCard, { backgroundColor: c.surfaceContainer, paddingVertical: spacing.xs }]}>
           {links.map((l, i) => {

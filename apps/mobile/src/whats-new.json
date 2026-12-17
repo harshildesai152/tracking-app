@@ -1,5 +1,14 @@
 [
   {
+    "title": "Auto route and auto-pause fixes",
+    "items": [
+      "Auto route now notices when you leave the start area even with the app closed, and starts watching by itself. If your phone doesn't allow that, a notification asks for one tap",
+      "A ride or drive route waits until you move at riding speed, so a walk near the start point no longer uses up the day's trip",
+      "The route page says plainly when it watches, and that a trip before the From time isn't recorded",
+      "Auto-pause now notices when you stop, also on phones that send no speed, and has a switch in the Record screen's options"
+    ]
+  },
+  {
     "title": "Updates arrive inside the app",
     "items": [
       "This is the first build the app can find by itself. From now on a new version shows up inside the app, with Update now or Later",

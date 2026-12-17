@@ -199,6 +199,13 @@ export default function AutoRouteScreen() {
         ) : null}
         <TimePick label="From" value={route.from} onChange={(m) => void update({ from: m })} />
         <TimePick label="To" value={route.to} onChange={(m) => void update({ to: m })} />
+        <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}>
+          <T v="bodySm" tone="muted">
+            {route.from === route.to
+              ? 'From and To are the same, so it watches all day.'
+              : `It watches from ${clockLabel(route.from)} to ${clockLabel(route.to)}. A trip that starts before ${clockLabel(route.from)} isn't recorded, so set From a little before you usually leave.`}
+          </T>
+        </View>
       </SettingsGroup>
 
       <ToggleRow icon="motion-photos-auto" title="Use this route" subtitle={route.on ? 'On' : 'Off: kept but not watched'} value={route.on} onChange={(v) => void update({ on: v })} />

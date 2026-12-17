@@ -1,0 +1,15 @@
+diff --git a/android/src/main/java/expo/modules/location/LocationModule.kt b/android/src/main/java/expo/modules/location/LocationModule.kt
+index 342934adad8bcf2f173bbc77505046ce61780a33..9320838254d7a4387360bb3c3eac30bd3948113a 100644
+--- a/android/src/main/java/expo/modules/location/LocationModule.kt
++++ b/android/src/main/java/expo/modules/location/LocationModule.kt
+@@ -325,7 +325,9 @@ class LocationModule : Module(), SensorEventListener, ActivityEventListener {
+       if (!shouldUseForegroundService && isMissingBackgroundPermissions()) {
+         throw LocationBackgroundUnauthorizedException()
+       }
+-      if (!AppForegroundedSingleton.isForegrounded && options.foregroundService != null) {
++      // Tracking App: allowed from the background too. Android itself decides, and lets it start
++      // right after a geofence event; a refused start is caught where the service is started.
++      if (!AppForegroundedSingleton.isForegrounded && options.foregroundService != null && isMissingBackgroundPermissions()) {
+         throw ForegroundServiceStartNotAllowedException()
+       }
+ 

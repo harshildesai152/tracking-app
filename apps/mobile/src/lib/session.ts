@@ -114,6 +114,8 @@ class Session {
   private lastManeuverIndex: number | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
   private autoPause: AutoPauseDetector | null = null;
+  /** When the newest fix of this recording came, for auto-pause; null until one comes. */
+  private fixAt: number | null = null;
   /** Types already warned about in this recording, so each warning comes once. */
   private warnedSports = new Set<Sport>();
   private lastSportCheck = 0;
@@ -181,12 +183,13 @@ class Session {
     await ensureNotificationPermission();
     const wantSteps = countsSteps(sport) && (this.settings?.countSteps ?? true);
     if (wantSteps) await ensureStepPermission();
-    await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
+    await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true, this.settings?.autoPause ?? false);
     const lineColor = this.settings?.recordLineColor ?? null;
     const id = await repos.activities.start({ sport, routeId: route?.id ?? null, lineColor, elevationSource: 'gps' });
     this.recorder = new ActivityRecorder(sport, fixFilterFor(sport));
     this.recorder.start();
     this.autoPause = new AutoPauseDetector(movingThresholdFor(sport));
+    this.fixAt = null;
     this.lastSplit = { distance: 0, elapsed: 0 };
     this.routeNotes = [];
     this.announcedNotes = new Set();
@@ -215,6 +218,7 @@ class Session {
     this.recorder = new ActivityRecorder(sport, fixFilterFor(sport));
     this.recorder.start(startedAt);
     this.autoPause = new AutoPauseDetector(movingThresholdFor(sport));
+    this.fixAt = null;
     this.lastSplit = { distance: 0, elapsed: 0 };
     this.routeNotes = [];
     this.announcedNotes = new Set();
@@ -273,8 +277,28 @@ class Session {
     if (this.ticker) return;
     // Refresh the elapsed clock once a second even without new fixes.
     this.ticker = setInterval(() => {
+      this.quietPause();
       if (this.recorder) this.set({ recording: this.recorder.snapshot(), ...(this.stepsOn ? { steps: this.currentSteps() } : {}) });
     }, 1000);
+  }
+
+  /**
+   * Auto-pause (added in build 70): the phone sends a position only after you move a few metres,
+   * so when none has come for 20 seconds after you slowed down, you have stopped. Pauses from the
+   * last position; the next fix that shows you moving starts the timer again.
+   */
+  private quietPause() {
+    const rec = this.recorder;
+    const last = this.state.lastFix;
+    if (!rec || !this.settings?.autoPause || rec.currentStatus !== 'recording' || !last || last.time === undefined || this.fixAt === null) return;
+    if (Date.now() - this.fixAt < 20_000) return;
+    if ((last.speed ?? 0) >= movingThresholdFor(rec.sport) * 2) return;
+    rec.pause(last.time);
+    this.autoPause?.reset();
+    this.state.autoPaused = true;
+    this.set({ autoPaused: true });
+    const id = this.state.activityId;
+    if (id) void getRepos().then((repos) => repos.activities.setStatus(id, 'paused', rec.elapsed()));
   }
 
   /** Steps so far: those saved before a restart plus what the sensor counted since. */
@@ -303,8 +327,9 @@ class Session {
 
   async resume() {
     if (!this.recorder || !this.state.activityId) return;
-    await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true);
+    await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true, this.settings?.autoPause ?? false);
     this.recorder.resume();
+    this.fixAt = null;
     if (this.stepsOn) stepCounter.setPaused(false);
     this.autoPause?.reset();
     this.set({ autoPaused: false });
@@ -423,6 +448,7 @@ class Session {
       if (this.tracker && (f.accuracy === undefined || f.accuracy <= 35)) this.navigate(f);
     }
     const last = fixes[fixes.length - 1] ?? null;
+    if (last) this.fixAt = Date.now();
     const snap = rec.snapshot();
     this.set({ lastFix: last, recording: snap, autoPaused: this.state.autoPaused });
     if (snap.status !== statusBefore && this.state.activityId) {

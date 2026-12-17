@@ -53,6 +53,35 @@ export const AUTO_SUSTAIN_MS = 10_000;
 export const AUTO_NEAR_SLACK = 30;
 /** Starting to move this close to the start point counts, even when the phone never saw you inside it. */
 export const AUTO_NEAR_START_M = 500;
+/**
+ * Added in build 70. When the phone saw you leave the start area (its geofence) but only began
+ * watching afterwards, a ride already under way this far from the start point still counts.
+ */
+export const AUTO_LEFT_START_M = 5000;
+
+/**
+ * Added in build 70. A route recorded as a ride or drive starts only once you move at riding
+ * speed, so a walk around the office at lunch doesn't start the ride home and use up the day.
+ * Null for routes on foot, which start at walking speed as before.
+ */
+export function autoStartSpeed(sport: Sport): number | null {
+  if (sport === 'car' || sport === 'two-wheeler' || sport === 'transit') return 3.5;
+  if (sport === 'road-cycling' || sport === 'gravel-cycling' || sport === 'mountain-biking') return 2.5;
+  return null;
+}
+
+/** At least three fixes in the last 30 seconds at `speed` or faster. */
+function fastRecently(buffer: readonly TrackPoint[], speed: number): boolean {
+  const last = buffer[buffer.length - 1];
+  if (!last || last.time === undefined) return false;
+  let n = 0;
+  for (let i = buffer.length - 1; i >= 0; i--) {
+    const p = buffer[i] as TrackPoint;
+    if (p.time === undefined || last.time - p.time > 30_000) break;
+    if ((p.speed ?? 0) >= speed) n++;
+  }
+  return n >= 3;
+}
 
 const DAY_MS = 86_400_000;
 
@@ -168,9 +197,15 @@ function sustainedMove(buffer: readonly TrackPoint[], away?: LatLng): number | n
  *   start in this window, moving away steadily within 500 m of it also counts.
  * - With no fixed points: once you keep moving at walking speed for 10 seconds.
  */
-export function autoDeparture(buffer: readonly TrackPoint[], r: Pick<AutoRoute, 'mode' | 'start' | 'radius'>): number | null {
+export function autoDeparture(
+  buffer: readonly TrackPoint[],
+  r: Pick<AutoRoute, 'mode' | 'start' | 'radius'> & { sport?: Sport },
+  opts: { leftStart?: boolean } = {},
+): number | null {
   const n = buffer.length;
   if (n < 2) return null;
+  const gate = r.sport ? autoStartSpeed(r.sport) : null;
+  if (gate !== null && !fastRecently(buffer, gate)) return null;
   if (r.mode === 'free' || !r.start) {
     const s = sustainedMove(buffer);
     return s === null ? null : autoMovementStart(buffer, s + 1);
@@ -197,7 +232,9 @@ export function autoDeparture(buffer: readonly TrackPoint[], r: Pick<AutoRoute, 
   }
   // Not seen at the start this window (for example, the watch began after you stepped out, or
   // GPS placed you a little away): moving off steadily near it still counts.
-  if (haversine(b, start) > AUTO_NEAR_START_M) return null;
+  // After the phone saw you leave the start area, a ride further on still counts (riding speed only).
+  const reach = opts.leftStart && gate !== null ? AUTO_LEFT_START_M : AUTO_NEAR_START_M;
+  if (haversine(b, start) > reach) return null;
   const s = sustainedMove(buffer, start);
   return s === null ? null : autoMovementStart(buffer, s + 1);
 }

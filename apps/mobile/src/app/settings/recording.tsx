@@ -33,7 +33,7 @@ export default function RecordingSettingsScreen() {
         <ToggleRow
           icon="pause-circle-outline"
           title="Auto-pause when you stop"
-          subtitle="The timer stops while you stand still"
+          subtitle={settings.autoPause ? 'On: pauses when you stop, carries on when you move' : 'Off: you pause and resume yourself'}
           value={settings.autoPause}
           onChange={(v) => setSetting('autoPause', v)}
         />

@@ -35,12 +35,21 @@ import { session } from './session';
  */
 
 export const AUTO_TASK = 'tracking-app-auto-watch';
+/**
+ * Added in build 70: a geofence around each route's start point. The phone tells the app when you
+ * leave it, even with the app closed, so the watch can start then without anyone opening the app.
+ */
+export const AUTO_FENCE_TASK = 'tracking-app-auto-fence';
+/** How long after leaving the start area a ride further away still counts as this route's trip. */
+const LEFT_START_MS = 20 * 60_000;
 const REMINDER_PREFIX = 'auto-';
 /** Recordings shorter than this are thrown away: a walk to the car park isn't a trip. */
 export const AUTO_MIN_DISTANCE = 200;
 
 let buffer: TrackPoint[] = [];
 let queue: Promise<void> = Promise.resolve();
+/** When the watch last sent a fix, in this app process; used to restart a watch that went quiet. */
+let lastWatchFix = 0;
 
 export const autoSupported = Platform.OS === 'android';
 
@@ -133,9 +142,12 @@ async function handle(fixes: TrackPoint[]) {
     // Picks up the recording if the app was closed and opened again by the phone.
     if (!session.active) await session.restore();
     if (session.snapshot.activityId !== active.activityId) {
-      // Finished or thrown away by hand in the app: count the window as done.
+      // Finished or thrown away by hand in the app: count the window as done, unless it was
+      // saved shorter than a trip (build 70), so a short walk stopped by hand keeps the ride home.
+      const saved = await repos.activities.get(active.activityId).catch(() => null);
+      const short = saved !== null && saved !== undefined && (saved.distance ?? 0) < AUTO_MIN_DISTANCE;
       await repos.settings.set('autoActive', null);
-      await repos.settings.set('autoLastRun', { ...s.autoLastRun, [active.routeId]: active.day });
+      if (!short) await repos.settings.set('autoLastRun', { ...s.autoLastRun, [active.routeId]: active.day });
       buffer = [];
       return;
     }
@@ -161,7 +173,8 @@ async function handle(fixes: TrackPoint[]) {
   if (session.active) return;
   buffer = autoTrimBuffer([...buffer, ...fixes], 3 * 60_000);
   for (const r of open) {
-    const i = autoDeparture(buffer, r);
+    const left = s.autoLeftAt[r.id];
+    const i = autoDeparture(buffer, r, { leftStart: left !== undefined && now - left < LEFT_START_MS });
     if (i === null) continue;
     const day = autoOpenWindow(r, now, offsetNow());
     if (!day) continue;
@@ -176,11 +189,82 @@ async function handle(fixes: TrackPoint[]) {
 // Must be defined at module load so the phone can wake the app with new fixes.
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(AUTO_TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
+  lastWatchFix = Date.now();
   const fixes = data.locations.map(toTrackPoint);
   // One batch at a time, so a start or a stop is never done twice.
   queue = queue.then(() => handle(fixes)).catch(() => undefined);
   await queue;
 });
+
+/**
+ * You left a route's start area (build 70). During its window, notes the time and starts the watch.
+ * Android lets an app start location from the background right after a geofence event; when the
+ * phone still refuses, a notification asks for one tap instead.
+ */
+async function onLeftStart(routeId: string): Promise<{ route: AutoRoute; before: number } | null> {
+  const repos = await getRepos();
+  const s = await repos.settings.getAll();
+  if (!s.autoRecord || s.autoActive || session.active) return null;
+  const r = withLastRun(s).find((x) => x.id === routeId);
+  if (!r || !autoShouldWatch(r, Date.now(), offsetNow())) return null;
+  // Fences set just now report where you already are; that isn't you leaving.
+  if (Date.now() - fenceSetAt < 60_000) return null;
+  await repos.settings.set('autoLeftAt', { ...s.autoLeftAt, [r.id]: Date.now() });
+  if (await watching()) return null;
+  const before = lastWatchFix;
+  try {
+    await startWatch(r);
+  } catch {
+    // Refused; the notification covers it.
+  }
+  return { route: r, before };
+}
+
+TaskManager.defineTask<{ eventType: Location.GeofencingEventType; region: Location.LocationRegion }>(AUTO_FENCE_TASK, async ({ data, error }) => {
+  if (error || !data?.region?.identifier) return;
+  if (data.eventType !== Location.GeofencingEventType.Exit) return;
+  const id = data.region.identifier;
+  const job = queue.then(() => onLeftStart(id)).catch(() => null);
+  queue = job.then(() => undefined);
+  const started = await job;
+  if (!started) return;
+  // When no fix has come within 45 seconds, the phone didn't let the watch start: ask for a tap.
+  await new Promise((done) => setTimeout(done, 45_000));
+  if (lastWatchFix === started.before) {
+    const r = started.route;
+    notify(`You left ${r.start?.label ?? 'the start point'}`, `Tap to record ${r.name}. It picks up your trip from where you are.`);
+  }
+});
+
+/** When the fences were last set, in this app process. */
+let fenceSetAt = 0;
+let fenceKey = '';
+
+/** Sets a fence around the start point of each route that has one. Needs "Allow all the time". */
+async function syncFences(s: AppSettings) {
+  const regions: Location.LocationRegion[] = [];
+  if (s.autoRecord) {
+    for (const r of s.autoRoutes) {
+      if (!r.on || r.mode === 'free' || !r.start || !autoRouteReady(r)) continue;
+      // Phones notice geofences reliably from about 100 to 150 m.
+      regions.push({ identifier: r.id, latitude: r.start.lat, longitude: r.start.lon, radius: Math.max(150, r.radius + 100), notifyOnEnter: false, notifyOnExit: true });
+    }
+  }
+  const key = JSON.stringify(regions);
+  if (key === fenceKey) return;
+  try {
+    const on = await Location.hasStartedGeofencingAsync(AUTO_FENCE_TASK);
+    if (regions.length === 0) {
+      if (on) await Location.stopGeofencingAsync(AUTO_FENCE_TASK);
+    } else {
+      fenceSetAt = Date.now();
+      await Location.startGeofencingAsync(AUTO_FENCE_TASK, regions);
+    }
+    fenceKey = key;
+  } catch {
+    // No background location yet; tried again next time the app opens.
+  }
+}
 
 /** Sets the window-start notifications to match the routes. */
 function syncReminders(s: AppSettings) {
@@ -251,6 +335,7 @@ export async function syncAutoWatch(): Promise<AutoWatchState> {
     const repos = await getRepos();
     const s = await repos.settings.getAll();
     syncReminders(s);
+    void syncFences(s);
     if (!s.autoRecord) {
       if (!s.autoActive) await stopWatch();
       return { kind: 'off' };
@@ -269,7 +354,17 @@ export async function syncAutoWatch(): Promise<AutoWatchState> {
     }
     if (!(await autoPermissionOk())) return { kind: 'needs-permission' };
     if (!(await Location.hasServicesEnabledAsync())) return { kind: 'location-off' };
-    if (!(await watching())) await startWatch(first);
+    if (await watching()) {
+      // A watch that sends nothing for two minutes (the phone stopped its service) starts again.
+      if (lastWatchFix !== 0 && Date.now() - lastWatchFix > 120_000) {
+        await stopWatch();
+        await startWatch(first);
+        lastWatchFix = Date.now();
+      }
+    } else {
+      await startWatch(first);
+      lastWatchFix = Date.now();
+    }
     return { kind: 'watching', route: first.name };
   } catch {
     return { kind: 'off' };

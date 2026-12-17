@@ -28,4 +28,14 @@ describe('AutoPauseDetector', () => {
     expect(d.update({ lat: 0, lon: 0, time: 0 }, false)).toBeNull();
     expect(d.update({ ...fix(30, 0), accuracy: 120 }, false)).toBeNull();
   });
+  it('works out the speed from positions when the phone gives none', () => {
+    const d = new AutoPauseDetector(0.5);
+    const at = (t: number, north: number) => ({ lat: north / 111_320, lon: 0, time: t * 1000, accuracy: 8 });
+    expect(d.update(at(0, 0), false)).toBeNull();
+    expect(d.update(at(5, 1), false)).toBeNull();
+    expect(d.update(at(10, 1.5), false)).toBeNull();
+    expect(d.update(at(18, 2), false)).toBe('pause');
+    expect(d.update(at(19, 4), true)).toBeNull();
+    expect(d.update(at(22, 10), true)).toBe('resume');
+  });
 });

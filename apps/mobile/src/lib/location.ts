@@ -62,11 +62,16 @@ const ACCURACY = {
   'low-power': { accuracy: Location.Accuracy.Balanced, distanceInterval: 20, timeInterval: 10_000 },
 } as const;
 
-export async function startLocationUpdates(mode: keyof typeof ACCURACY, background = true): Promise<void> {
+/**
+ * `whileStill` (added in build 70, for auto-pause): keep positions coming while standing still,
+ * so the app can tell you stopped. Without it the phone sends one only after a few metres.
+ */
+export async function startLocationUpdates(mode: keyof typeof ACCURACY, background = true, whileStill = false): Promise<void> {
   await ensureLocationPermission(background);
   if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) return;
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {
     ...ACCURACY[mode],
+    ...(whileStill ? { distanceInterval: 0 } : {}),
     activityType: Location.ActivityType.Fitness,
     pausesUpdatesAutomatically: false,
     showsBackgroundLocationIndicator: true,
