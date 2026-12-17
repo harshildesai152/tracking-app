@@ -33,6 +33,8 @@ export const GROUP_LOW_BATTERY = 0.15;
 export const GROUP_MAX_HOPS = 2;
 /** Trail thinning: keep a point when this much time or distance has passed. */
 export const GROUP_TRAIL_EVERY_MS = 10_000;
+/** Each rider shares at most this many trail points per group (about 5 hours at one every 10 s). */
+export const GROUP_TRAIL_MAX_POINTS = 2000;
 export const GROUP_TRAIL_EVERY_M = 25;
 /** Trail points kept per rider on the phone. */
 export const GROUP_TRAIL_MAX = 4000;

@@ -12,6 +12,7 @@
  */
 import {
   GROUP_MAX_MEMBERS,
+  GROUP_TRAIL_MAX_POINTS,
   GROUP_TTL_MS,
   cleanRiderName,
   fromWire,
@@ -234,21 +235,21 @@ export async function createGroup(name: string): Promise<Joined> {
   const { db } = firebaseServices();
   watchServerOffset(db);
   const random = cryptoRandom();
+  // One group per person: a group this phone still leads (for example after a crash) ends first.
+  await endOwnOpenGroup(db, uid);
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateGroupCode(random);
     try {
       const existing = await get(ref(db, groupPath(code, 'meta')));
       if (existing.exists()) continue;
-      await update(ref(db, groupPath(code)), {
-        meta: {
-          owner: uid,
-          createdAt: serverTimestamp(),
-          // An hour of margin under the 24-hour limit covers a phone clock that is off.
-          expiresAt: serverNow() + GROUP_TTL_MS - 3600_000,
-          locked: false,
-        },
-        'slots/0': uid,
-        [`members/${uid}`]: { name: cleanRiderName(name), slot: '0', role: 'rider', joinedAt: serverTimestamp() },
+      // An hour of margin under the 24-hour limit covers a phone clock that is off.
+      const expiresAt = serverNow() + GROUP_TTL_MS - 3600_000;
+      await update(ref(db), {
+        [`groups/${code}/meta`]: { owner: uid, createdAt: serverTimestamp(), expiresAt, locked: false },
+        [`groups/${code}/slots/0`]: uid,
+        [`groups/${code}/members/${uid}`]: { name: cleanRiderName(name), slot: '0', role: 'rider', joinedAt: serverTimestamp() },
+        // The record that this is the group you lead. The rules allow one open group per person.
+        [`owners/${uid}`]: { code, expiresAt },
       });
       return { code, uid, slot: 0, role: 'rider', owner: true };
     } catch (e) {
@@ -335,11 +336,39 @@ export async function removeMember(code: string, uid: string): Promise<void> {
 
 /** The leader ends the ride: the whole group and every position is deleted. */
 export async function endGroup(code: string): Promise<void> {
-  const { db } = firebaseServices();
+  const { auth, db } = firebaseServices();
   try {
-    await set(ref(db, groupPath(code)), null);
+    const uid = auth.currentUser?.uid;
+    const mine = uid ? await ownedCode(db, uid) : null;
+    const out: Record<string, null> = { [`groups/${code}`]: null };
+    if (uid && mine === code) out[`owners/${uid}`] = null;
+    await update(ref(db), out);
   } catch (e) {
     throw toError(e);
+  }
+}
+
+/** The code of the group this person leads, from their own record. Null when there is none. */
+async function ownedCode(db: Database, uid: string): Promise<string | null> {
+  try {
+    const v = (await get(ref(db, `owners/${uid}/code`))).val();
+    return typeof v === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Ends the group this person still leads, if it is open, and clears the record. */
+async function endOwnOpenGroup(db: Database, uid: string): Promise<void> {
+  const code = await ownedCode(db, uid);
+  if (!code) return;
+  try {
+    const meta = readMeta((await get(ref(db, groupPath(code, 'meta')))).val());
+    const out: Record<string, null> = { [`owners/${uid}`]: null };
+    if (meta && meta.owner === uid && meta.expiresAt > serverNow()) out[`groups/${code}`] = null;
+    await update(ref(db), out);
+  } catch {
+    // If this fails, creating the new group says why.
   }
 }
 
@@ -388,11 +417,19 @@ export async function sendTrail(code: string, points: readonly GroupPosition[]):
   const { db } = firebaseServices();
   const out: Record<string, unknown> = {};
   for (const p of points) {
+    // Keeps each rider's shared trail to GROUP_TRAIL_MAX_POINTS per group. Live positions carry on.
+    const key = `${code}/${p.rider}`;
+    const n = trailSent.get(key) ?? 0;
+    if (n >= GROUP_TRAIL_MAX_POINTS) continue;
+    trailSent.set(key, n + 1);
     const w = toWire(p);
     out[`trail/${p.rider}/${p.seq}`] = { la: w.la, lo: w.lo, t: w.t };
   }
+  if (!Object.keys(out).length) return;
   await update(ref(db, groupPath(code)), out);
 }
+
+const trailSent = new Map<string, number>();
 
 /** Marks this rider online, and offline by the server if the connection drops. */
 export async function markPresence(code: string): Promise<void> {

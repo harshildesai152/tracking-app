@@ -8,7 +8,7 @@
         ".write": "(auth != null && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified === true && root.child('users').child(auth.uid).child('status').val() === 'approved'))) && !newData.exists() && data.exists() && (data.child('meta/owner').val() === auth.uid || data.child('meta/expiresAt').val() < now)",
         "meta": {
           ".read": "(auth != null && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified === true && root.child('users').child(auth.uid).child('status').val() === 'approved')))",
-          ".write": "(auth != null && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified === true && root.child('users').child(auth.uid).child('status').val() === 'approved'))) && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.parent().child('members').child(auth.uid).exists()) || (data.exists() && newData.exists() && data.child('owner').val() === auth.uid && newData.child('owner').val() === data.child('owner').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('expiresAt').val() === data.child('expiresAt').val()))",
+          ".write": "(auth != null && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified === true && root.child('users').child(auth.uid).child('status').val() === 'approved'))) && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.parent().child('members').child(auth.uid).exists() && (root.child('config').child('loginRequired').val() !== true || newData.parent().parent().parent().child('owners').child(auth.uid).child('code').val() === $code)) || (data.exists() && newData.exists() && data.child('owner').val() === auth.uid && newData.child('owner').val() === data.child('owner').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('expiresAt').val() === data.child('expiresAt').val()))",
           ".validate": "newData.hasChildren(['owner', 'createdAt', 'expiresAt', 'locked'])",
           "owner": {
             ".validate": "newData.isString()"
@@ -74,7 +74,7 @@
         "live": {
           ".read": "(auth != null && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified === true && root.child('users').child(auth.uid).child('status').val() === 'approved'))) && root.child('groups').child($code).child('members').child(auth.uid).exists()",
           "$uid": {
-            ".write": "(auth != null && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified === true && root.child('users').child(auth.uid).child('status').val() === 'approved'))) && ((newData.exists() && root.child('groups').child($code).child('meta/expiresAt').val() > now && root.child('groups').child($code).child('members').child(auth.uid).child('role').val() === 'rider' && root.child('groups').child($code).child('members').child($uid).child('role').val() === 'rider' && (!data.exists() || newData.child('s').val() > data.child('s').val())) || (!newData.exists() && ($uid === auth.uid || root.child('groups').child($code).child('meta/owner').val() === auth.uid)))",
+            ".write": "(auth != null && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified === true && root.child('users').child(auth.uid).child('status').val() === 'approved'))) && ((newData.exists() && root.child('groups').child($code).child('meta/expiresAt').val() > now && root.child('groups').child($code).child('members').child(auth.uid).child('role').val() === 'rider' && root.child('groups').child($code).child('members').child($uid).child('role').val() === 'rider' && (!data.exists() || (newData.child('s').val() > data.child('s').val() && now >= data.child('at').val() + 1000))) || (!newData.exists() && ($uid === auth.uid || root.child('groups').child($code).child('meta/owner').val() === auth.uid)))",
             ".validate": "newData.hasChildren(['s', 'la', 'lo', 't', 'by', 'at']) && (newData.child('by').val() === auth.uid)",
             "s": {
               ".validate": "newData.isNumber() && newData.val() >= 0"
@@ -176,6 +176,22 @@
         },
         "decidedAt": {
           ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "owners": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "(auth != null && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified === true && root.child('users').child(auth.uid).child('status').val() === 'approved'))) && auth.uid === $uid && (!data.exists() || data.child('expiresAt').val() < now || !newData.parent().parent().child('groups').child(data.child('code').val()).child('meta').exists())",
+        ".validate": "newData.hasChildren(['code', 'expiresAt'])",
+        "code": {
+          ".validate": "newData.isString() && newData.val().matches(/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/)"
+        },
+        "expiresAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 86400000"
         },
         "$other": {
           ".validate": false

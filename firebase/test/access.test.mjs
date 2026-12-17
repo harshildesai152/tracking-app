@@ -13,7 +13,16 @@ let env;
 const person = (uid, { verified = true, provider = 'password' } = {}) =>
   env.authenticatedContext(uid, { email: `${uid}@example.com`, email_verified: verified, firebase: { sign_in_provider: provider } }).database();
 const anon = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).database();
-const makeGroup = (d, uid) =>
+// The way build 67 and newer start a group: the group plus a record that it is yours.
+const makeGroup = (d, uid, code = CODE) =>
+  d.ref().update({
+    [`groups/${code}/meta`]: { owner: uid, createdAt: TS, expiresAt: Date.now() + 23 * HOUR, locked: false },
+    [`groups/${code}/slots/0`]: uid,
+    [`groups/${code}/members/${uid}`]: { name: 'Owner', slot: '0', role: 'rider', joinedAt: TS },
+    [`owners/${uid}`]: { code, expiresAt: Date.now() + 23 * HOUR },
+  });
+// The way build 66 and older start a group, with no record.
+const makeOldGroup = (d, uid) =>
   d.ref(`groups/${CODE}`).update({
     meta: { owner: uid, createdAt: TS, expiresAt: Date.now() + 23 * HOUR, locked: false },
     'slots/0': uid,
@@ -36,6 +45,9 @@ after(async () => env.cleanup());
 
 describe('before login is required', () => {
   it('anyone signed in can still make a group, as today', async () => {
+    await assertSucceeds(makeOldGroup(anon('stranger'), 'stranger'));
+  });
+  it('new builds can make a group too', async () => {
     await assertSucceeds(makeGroup(anon('stranger'), 'stranger'));
   });
   it('everyone can read the login switch, signed in or not', async () => {
@@ -121,5 +133,45 @@ describe('once login is required', () => {
   });
   it('the admin can ride without a user record', async () => {
     await assertSucceeds(makeGroup(person('boss'), 'boss'));
+  });
+});
+
+describe('limits', () => {
+  const CODE2 = 'M3N8PQRS';
+  beforeEach(async () => seed({ 'config/loginRequired': true, 'users/pat': { email: 'pat@example.com', status: 'approved', verified: true, createdAt: 1 } }));
+
+  it('once login is required, a new group must be recorded as yours', async () => {
+    await assertFails(makeOldGroup(person('pat'), 'pat'));
+    await assertSucceeds(makeGroup(person('pat'), 'pat', CODE));
+  });
+  it('you cannot start a second group while your first is still open', async () => {
+    await makeGroup(person('pat'), 'pat', CODE);
+    await assertFails(makeGroup(person('pat'), 'pat', CODE2));
+  });
+  it('after ending your group you can start a new one', async () => {
+    await makeGroup(person('pat'), 'pat', CODE);
+    await assertSucceeds(person('pat').ref().update({ [`groups/${CODE}`]: null, [`owners/pat`]: null }));
+    await assertSucceeds(makeGroup(person('pat'), 'pat', CODE2));
+  });
+  it('an expired group does not count', async () => {
+    await seed({ 'owners/pat': { code: CODE, expiresAt: Date.now() - 1000 }, [`groups/${CODE}/meta`]: { owner: 'pat', createdAt: 1, expiresAt: Date.now() - 1000, locked: false } });
+    await assertSucceeds(makeGroup(person('pat'), 'pat', CODE2));
+  });
+  it('you cannot clear the record while your group is open', async () => {
+    await makeGroup(person('pat'), 'pat', CODE);
+    await assertFails(person('pat').ref('owners/pat').remove());
+  });
+  it('nobody else can touch your record', async () => {
+    await seed({ 'users/sam': { email: 'sam@example.com', status: 'approved', verified: true, createdAt: 1 } });
+    await assertFails(person('sam').ref('owners/pat').set({ code: CODE, expiresAt: Date.now() + HOUR }));
+    await assertFails(person('sam').ref('owners/pat').get());
+  });
+  it('positions from one rider are at least a second apart', async () => {
+    await makeGroup(person('pat'), 'pat', CODE);
+    const live = (s) => person('pat').ref(`groups/${CODE}/live/pat`).set({ s, la: 23, lo: 72, t: Date.now(), by: 'pat', at: TS });
+    await assertSucceeds(live(1));
+    await assertFails(live(2));
+    await seed({ [`groups/${CODE}/live/pat/at`]: Date.now() - 1500 });
+    await assertSucceeds(live(3));
   });
 });

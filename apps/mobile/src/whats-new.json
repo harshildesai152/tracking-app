@@ -1,5 +1,13 @@
 [
   {
+    "title": "Group ride limits",
+    "items": [
+      "You can lead one group at a time. Starting a new group ends the one you led before",
+      "Each rider shares up to 2,000 trail points per group, about five and a half hours. Live positions keep sharing after that",
+      "Positions from one rider are saved at most once a second, to keep the shared database small"
+    ]
+  },
+  {
     "title": "Accounts and admin approval",
     "items": [
       "You can now create an account with your email in Settings, Account, then confirm your email from the link we send",

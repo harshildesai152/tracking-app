@@ -26,6 +26,8 @@ function join(uid, slot, role = 'rider') {
   });
 }
 const live = (by, s, extra = {}) => ({ s, la: 23.02, lo: 72.57, t: Date.now(), by, at: TS, ...extra });
+// Positions for one rider are at least a second apart, so tests move the last one back in time.
+const backdate = (uid) => env.withSecurityRulesDisabled((c) => c.database().ref(`groups/${CODE}/live/${uid}/at`).set(Date.now() - 2000));
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -122,7 +124,9 @@ describe('positions', () => {
   });
   it('a rider writes their own position, and it only moves forward', async () => {
     await assertSucceeds(g('bob', 'live/bob').set(live('bob', 10)));
+    await backdate('bob');
     await assertSucceeds(g('bob', 'live/bob').set(live('bob', 11)));
+    await backdate('bob');
     await assertFails(g('bob', 'live/bob').set(live('bob', 11)));
     await assertFails(g('bob', 'live/bob').set(live('bob', 5)));
   });
@@ -133,7 +137,9 @@ describe('positions', () => {
   });
   it('a rider can pass on another member position heard nearby', async () => {
     await g('bob', 'live/bob').set(live('bob', 10));
+    await backdate('bob');
     await assertSucceeds(g('alice', 'live/bob').set(live('alice', 12)));
+    await backdate('bob');
     await assertFails(g('alice', 'live/bob').set(live('bob', 13))); // must say who sent it
   });
   it('a viewer cannot send positions', async () => {
