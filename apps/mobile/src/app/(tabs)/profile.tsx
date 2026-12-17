@@ -1,8 +1,8 @@
 import type { Activity, ActivityPhoto, Collection, RouteSummary, Totals } from '@tracking/db';
-import type { LatLng } from '@tracking/core';
+import { mapFocus, type LatLng } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
-import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionMenu } from '../../components/ActionMenu';
@@ -101,10 +101,25 @@ export default function ProfileScreen() {
   const shownTracks = useMemo(() => (mode === 'all' ? tracks : tracks.filter((t) => modeIds.has(t.id.slice(0, t.id.lastIndexOf(':'))))), [mode, tracks, modeIds]);
   const routesInMode = useMemo(() => allRoutes.filter((r) => inMode(r.sport, mode)), [allRoutes, mode]);
   const routesDone = mode === 'all' ? counts.done : routesInMode.filter((r) => r.completedAt != null).length;
-  const allPoints = useMemo(() => shownTracks.flatMap((t) => t.points), [shownTracks]);
+  // Short tracks far apart would draw as dots, so the small map fits to the latest area then.
+  const focus = useMemo(() => {
+    const started = new Map(allActivities.map((a) => [a.id, a.startedAt]));
+    return mapFocus(shownTracks.map((t) => ({ points: t.points, startedAt: started.get(t.id.slice(0, t.id.lastIndexOf(':'))) ?? 0 })));
+  }, [shownTracks, allActivities]);
+  const allPoints = focus.points;
   useEffect(() => {
     if (allPoints.length && tab === 'overview') setTimeout(() => statsMap.current?.fitTo(allPoints, 32), 400);
   }, [allPoints, tab]);
+  // Fit again when the tab comes back into view, as a map that was hidden can miss the first fit.
+  useFocusEffect(
+    useCallback(() => {
+      if (allPoints.length && tab === 'overview') {
+        const t = setTimeout(() => statsMap.current?.fitTo(allPoints, 32), 300);
+        return () => clearTimeout(t);
+      }
+      return undefined;
+    }, [allPoints, tab]),
+  );
 
   const name = settings.profileName || 'Your profile';
   const sport = SPORT_INFO[settings.defaultSport];
@@ -277,6 +292,7 @@ export default function ProfileScreen() {
             {shownTracks.length ? (
               <View style={{ height: 200, borderRadius: radii.md, overflow: 'hidden' }}>
                 <TrailMap
+                  key={mode}
                   ref={statsMap}
                   still
                   showUser={false}
@@ -291,6 +307,11 @@ export default function ProfileScreen() {
             ) : (
               <T tone="muted">Your recorded activities will appear on a map here.</T>
             )}
+            {shownTracks.length && focus.partial ? (
+              <T v="bodySm" tone="muted">
+                Your activities are far apart, so the map shows the area of your latest one.
+              </T>
+            ) : null}
 
             <ListRow icon="settings" title="Settings and tools" subtitle="Statistics, gear, offline maps, GPX, SOS, privacy and more" onPress={() => router.push('/settings')} />
           </>

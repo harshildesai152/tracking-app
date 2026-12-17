@@ -5,6 +5,13 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Profile map fix',
+    items: [
+      'With Fitness or Travel only, the map on your profile now zooms in so your recorded lines show, not just a dot',
+      'When your activities are far apart, the map shows the area of your latest one',
+    ],
+  },
+  {
     title: 'Auto recording fix',
     items: [
       'A small start circle, such as 10 m, no longer misses you when phone GPS places you a little away from the point',
