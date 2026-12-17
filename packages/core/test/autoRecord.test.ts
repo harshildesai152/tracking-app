@@ -108,6 +108,33 @@ describe('auto recording start and stop', () => {
     expect(autoDeparture(buf, route())).toBeNull();
   });
 
+  it('with a 10 m circle, waits while GPS drifts 25 m at home', () => {
+    const r = route({ radius: 10 });
+    const buf = [fix(office, 0, 0, 0.2, 15), fix(office, 22, 5, 0.3, 15), fix(office, 25, 10, 0.4, 15), fix(office, 24, 15, 0.2, 15)];
+    expect(autoDeparture(buf, r)).toBeNull();
+  });
+
+  it('with a 10 m circle, still sees you at home when GPS is 35 m off, then starts when you ride off', () => {
+    const r = route({ radius: 10 });
+    const buf = [fix(office, 35, 0, 0.1, 12), fix(office, 34, 5, 0.2, 12), fix(office, 45, 8, 3), fix(office, 70, 12, 5), fix(office, 100, 16, 6)];
+    expect(autoDeparture(buf, r)).toBe(1);
+  });
+
+  it('starts when the watch begins after you left, riding off within 500 m of the start', () => {
+    const buf = [fix(office, 200, 0, 0.2), fix(office, 205, 3, 4), fix(office, 220, 6, 5), fix(office, 240, 10, 6), fix(office, 265, 14, 6)];
+    expect(autoDeparture(buf, route())).toBe(0);
+  });
+
+  it('does not start near the start when riding towards it', () => {
+    const buf = [fix(office, 300, 0, 6), fix(office, 270, 5, 6), fix(office, 240, 10, 6), fix(office, 210, 15, 6)];
+    expect(autoDeparture(buf, route())).toBeNull();
+  });
+
+  it('does not start 2 km from the start point', () => {
+    const buf = [fix(office, 2000, 0, 6), fix(office, 2030, 5, 6), fix(office, 2060, 10, 6), fix(office, 2090, 15, 6)];
+    expect(autoDeparture(buf, route())).toBeNull();
+  });
+
   it('starts anywhere with no fixed points after steady movement', () => {
     const r = route({ mode: 'free', start: null, end: null });
     expect(autoDeparture([fix(home, 0, 0, 0.2), fix(home, 3, 4, 1.2)], r)).toBeNull();

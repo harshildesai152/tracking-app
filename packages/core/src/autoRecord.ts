@@ -46,6 +46,13 @@ export const AUTO_RADII = [10, 20, 30, 50] as const;
 export const AUTO_MOVING_SPEED = 0.85;
 /** How long movement must last before a recording starts without leaving a circle. */
 export const AUTO_SUSTAIN_MS = 10_000;
+/**
+ * Phone GPS is often 20 to 40 m off, more indoors, so you count as at the start point within
+ * the circle plus at least this much (added in build 62; a 10 m circle alone could miss you at home).
+ */
+export const AUTO_NEAR_SLACK = 30;
+/** Starting to move this close to the start point counts, even when the phone never saw you inside it. */
+export const AUTO_NEAR_START_M = 500;
 
 const DAY_MS = 86_400_000;
 
@@ -157,7 +164,8 @@ function sustainedMove(buffer: readonly TrackPoint[], away?: LatLng): number | n
  * Looks at the newest fixes during a window and decides whether you have set off.
  * Returns the index in `buffer` to start the recording from, or null to keep waiting.
  * - With a start point: once two fixes in a row are clearly outside the circle, or you keep
- *   moving away from it at walking speed for 10 seconds.
+ *   moving away from it at walking speed for 10 seconds. When the phone never saw you at the
+ *   start in this window, moving away steadily within 500 m of it also counts.
  * - With no fixed points: once you keep moving at walking speed for 10 seconds.
  */
 export function autoDeparture(buffer: readonly TrackPoint[], r: Pick<AutoRoute, 'mode' | 'start' | 'radius'>): number | null {
@@ -170,15 +178,27 @@ export function autoDeparture(buffer: readonly TrackPoint[], r: Pick<AutoRoute, 
   const start = r.start;
   const a = buffer[n - 2] as TrackPoint;
   const b = buffer[n - 1] as TrackPoint;
-  const out = clearlyOutside(a, start, r.radius) && clearlyOutside(b, start, r.radius);
-  // Leaving only counts after having been at the start point during this window.
-  const wasIn = buffer.some((p) => haversine(p, start) <= r.radius + Math.min(p.accuracy ?? 10, 40));
+  // Two fixes outside, while moving or well away, so GPS drift at home doesn't start a recording.
+  const out =
+    clearlyOutside(a, start, r.radius) &&
+    clearlyOutside(b, start, r.radius) &&
+    (moving(a) || moving(b) || haversine(b, start) > r.radius + 2 * AUTO_NEAR_SLACK);
+  // Leaving counts after having been at the start point during this window, allowing for rough GPS.
+  const near = (p: TrackPoint) => haversine(p, start) <= r.radius + Math.max(AUTO_NEAR_SLACK, Math.min(p.accuracy ?? 10, 50));
+  const wasIn = buffer.some(near);
   if (out && wasIn) {
     let lastIn = n - 1;
-    while (lastIn > 0 && clearlyOutside(buffer[lastIn] as TrackPoint, start, r.radius)) lastIn--;
+    while (lastIn > 0 && !near(buffer[lastIn] as TrackPoint)) lastIn--;
     return autoMovementStart(buffer, lastIn + 1);
   }
-  const s = wasIn ? sustainedMove(buffer, start) : null;
+  if (wasIn) {
+    const s = sustainedMove(buffer, start);
+    return s === null ? null : autoMovementStart(buffer, s + 1);
+  }
+  // Not seen at the start this window (for example, the watch began after you stepped out, or
+  // GPS placed you a little away): moving off steadily near it still counts.
+  if (haversine(b, start) > AUTO_NEAR_START_M) return null;
+  const s = sustainedMove(buffer, start);
   return s === null ? null : autoMovementStart(buffer, s + 1);
 }
 

@@ -122,6 +122,9 @@ export default function AutoRouteScreen() {
             {AUTO_RADII.map((r) => (
               <Chip key={r} label={`${r} m`} selected={route.radius === r} onPress={() => void update({ radius: r })} />
             ))}
+            <T v="bodySm" tone="muted" style={{ width: '100%' }}>
+              Phone GPS is often 20 to 40 m off, so the app allows a little extra around the circle.
+            </T>
           </Row>
         ) : null}
         {route.mode !== 'start-end' ? (

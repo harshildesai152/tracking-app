@@ -5,6 +5,14 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Auto recording fix',
+    items: [
+      'A small start circle, such as 10 m, no longer misses you when phone GPS places you a little away from the point',
+      'GPS drift while you stay at the start point no longer starts a recording by mistake',
+      'If you were already a short way from the start point when the time window opened, moving off within 500 m of it now starts the recording',
+    ],
+  },
+  {
     title: 'Group rides (part 6)',
     items: [
       'With a privacy zone set, the group does not see you while you are inside it, for example at home. Sharing starts again once you leave it',
