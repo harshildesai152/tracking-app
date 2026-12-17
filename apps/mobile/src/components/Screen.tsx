@@ -1,5 +1,5 @@
 import { spacing } from '@tracking/ui-tokens';
-import { router } from 'expo-router';
+import { router, useSegments } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,7 +30,10 @@ export function Screen({
   const c = useColors();
   const insets = useSafeAreaInsets();
   // While the music bar sits below the page it already keeps clear of the phone's gesture bar.
-  const bottomInset = useMusicBarPlace() === 'page' ? 0 : insets.bottom;
+  // Inside the bottom tabs, the tab bar already keeps clear of the gesture bar.
+  const inTabs = (useSegments() as string[])[0] === '(tabs)';
+  const musicPlace = useMusicBarPlace();
+  const bottomInset = inTabs || musicPlace === 'page' ? 0 : insets.bottom;
   const body = scroll ? (
     <ScrollView contentContainerStyle={[s.content, contentStyle]} keyboardShouldPersistTaps="handled">
       {children}

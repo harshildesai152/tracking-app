@@ -76,7 +76,6 @@ export default function SettingsScreen() {
         <LinkRow icon="cloud-download" title="Offline maps" subtitle="Download map areas for use without signal" href="/offline" />
         <LinkRow icon="file-upload" title="GPX import and export" subtitle="Bring routes and activities in or out" href="/gpx" />
         <LinkRow icon="sos" title="SOS and emergency card" subtitle="Your position, emergency number and contact" href="/sos" />
-        {settings.groupRides ? <LinkRow icon="groups" title="Group ride" subtitle="Ride together and see each other live" href="/group" /> : null}
         <LinkRow icon="share" title="Share my location" subtitle="Send your current position once" href="/share-location" />
       </SettingsGroup>
 

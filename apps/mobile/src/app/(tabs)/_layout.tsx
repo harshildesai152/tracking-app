@@ -7,12 +7,14 @@ import { MusicBar } from '../../components/MusicBar';
 import { typeStyle } from '../../components/ui';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
+import { useGroupRide } from '../../state/useGroupRide';
 
 type IconName = keyof typeof MaterialIcons.glyphMap;
 
 export default function TabsLayout() {
   const { colors, settings } = useApp();
   const s = useSession();
+  const g = useGroupRide();
   const insets = useSafeAreaInsets();
   if (!settings.onboarded) return <Redirect href="/onboarding" />;
 
@@ -21,7 +23,7 @@ export default function TabsLayout() {
   const icon = (name: IconName, override?: string) =>
     function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
       return (
-        <View style={{ width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.primaryContainer : 'transparent' }}>
+        <View style={{ width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.primaryContainer : 'transparent' }}>
           <MaterialIcons name={name} size={24} color={override ?? (focused ? colors.onPrimaryContainer : (color as string))} />
         </View>
       );
@@ -50,7 +52,7 @@ export default function TabsLayout() {
         },
         tabBarItemStyle: { paddingVertical: 2 },
         tabBarLabel: ({ focused, color, children }) => (
-          <Text style={[typeStyle(focused ? 'labelMd' : 'labelSm'), { color: focused ? colors.onSurface : (color as string), marginTop: 2 }]} numberOfLines={1}>
+          <Text style={[typeStyle(focused ? 'labelMd' : 'labelSm'), { color: focused ? colors.onSurface : (color as string), marginTop: 2 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
             {children}
           </Text>
         ),
@@ -68,8 +70,19 @@ export default function TabsLayout() {
           tabBarIcon: s.activityId ? icon('fiber-manual-record', colors.error) : icon('near-me'),
         }}
       />
+      {/* Group ride has its own tab. It hides when group rides are turned off. */}
+      <Tabs.Screen
+        name="rides"
+        options={{
+          title: 'Group',
+          href: settings.groupRides ? undefined : null,
+          tabBarIcon: icon('groups'),
+          tabBarBadge: g.active && g.members.length > 0 ? g.members.length : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.tertiary, color: colors.onTertiary, fontSize: 11 },
+        }}
+      />
       <Tabs.Screen name="saved" options={{ title: 'Saved', tabBarIcon: icon('bookmarks') }} />
-      {/* Progress keeps its page, opened from the card on You, so the bar has five tabs. */}
+      {/* Progress keeps its page, opened from the card on You, so the bar has six tabs. */}
       <Tabs.Screen name="progress" options={{ title: 'Progress', href: null }} />
       <Tabs.Screen name="profile" options={{ title: 'You', tabBarIcon: icon('person') }} />
     </Tabs>

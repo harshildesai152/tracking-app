@@ -1,5 +1,13 @@
 [
   {
+    "title": "Group ride in the bottom bar",
+    "items": [
+      "Group ride now has its own Group tab in the bottom bar, next to Record",
+      "While you are in a group, the tab shows how many riders are in it",
+      "The group button on the map opens the same tab, and the Group ride row has left Settings"
+    ]
+  },
+  {
     "title": "Group ride limits",
     "items": [
       "You can lead one group at a time. Starting a new group ends the one you led before",

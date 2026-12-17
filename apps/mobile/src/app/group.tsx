@@ -2,7 +2,7 @@ import { GROUP_MAX_MEMBERS, cleanRiderName, formatGroupCode, normalizeGroupCode,
 import { radii, spacing } from '@tracking/ui-tokens';
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 import { InfoTip } from '../components/InfoTip';
 import { GroupAlertNotice } from '../components/GroupAlertNotice';
@@ -24,14 +24,26 @@ const GONE_TEXT = {
   expired: 'The group ride ended after 24 hours, and its positions were deleted.',
 } as const;
 
+/** True when the page is the Group tab in the bottom bar, so it has no back button. */
+const InTab = createContext(false);
+
+export function GroupTabScreen() {
+  return (
+    <InTab.Provider value>
+      <GroupScreen />
+    </InTab.Provider>
+  );
+}
+
 export default function GroupScreen() {
   const g = useGroupRide();
   const { settings } = useApp();
   const params = useLocalSearchParams<{ code?: string }>();
+  const inTab = useContext(InTab);
 
   if (!groupRide.available) {
     return (
-      <Screen title="Group ride">
+      <Screen title="Group ride" back={!inTab}>
         <Empty icon="groups" title="Not set up yet" body="Group rides are not switched on in this version of the app." />
       </Screen>
     );
@@ -42,6 +54,7 @@ export default function GroupScreen() {
 }
 
 function Consent() {
+  const inTab = useContext(InTab);
   const { setSetting, colors: c } = useApp();
   const rows: Array<{ icon: 'share-location' | 'cloud' | 'bluetooth' | 'delete-outline' | 'no-accounts'; text: string }> = [
     { icon: 'share-location', text: 'While you record, your position and trail go to the people in your group every few seconds.' },
@@ -52,11 +65,12 @@ function Consent() {
   ];
   return (
     <Screen
+      back={!inTab}
       title="Group ride"
       footer={
         <View style={{ gap: spacing.sm }}>
           <Button label="I agree, continue" icon="check" onPress={() => void setSetting('groupConsentAt', Date.now())} />
-          <Button label="Not now" kind="ghost" onPress={() => router.back()} />
+          <Button label="Not now" kind="ghost" onPress={() => (inTab ? router.navigate('/') : router.back())} />
         </View>
       }
     >
@@ -82,6 +96,7 @@ function Consent() {
 }
 
 function StartOrJoin({ initialCode }: { initialCode: string }) {
+  const inTab = useContext(InTab);
   const { settings, setSetting } = useApp();
   const g = useGroupRide();
   const [name, setName] = useState(settings.groupName || settings.profileName || '');
@@ -122,6 +137,7 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
 
   return (
     <Screen
+      back={!inTab}
       title="Group ride"
       right={
         <InfoTip title="How group rides work">
@@ -156,6 +172,7 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
 }
 
 function InGroup() {
+  const inTab = useContext(InTab);
   const g = useGroupRide();
   const { colors: c, settings, setSetting } = useApp();
   const lowBattery = useGroupLowBattery();
@@ -202,6 +219,7 @@ function InGroup() {
 
   return (
     <Screen
+      back={!inTab}
       title="Group ride"
       subtitle={`${g.members.length} of ${GROUP_MAX_MEMBERS} members`}
       footer={<Button label={a.owner ? 'End ride for everyone' : 'Leave group'} icon={a.owner ? 'stop' : 'logout'} kind={a.owner ? 'danger' : 'outline'} onPress={leave} loading={busy} />}

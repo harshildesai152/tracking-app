@@ -74,7 +74,7 @@ export default function VisibilityPrivacyScreen() {
       >
         <ToggleRow icon="groups" title="Group rides" subtitle={settings.groupRides ? 'The group button shows on the map' : 'Hidden, nothing is shared'} value={settings.groupRides} onChange={toggleGroups} />
         {settings.groupRides ? (
-          <ListRow icon="group-add" title="Open group ride" subtitle={inGroup ? `In a group with ${g.members.length} ${g.members.length === 1 ? 'member' : 'members'}` : 'Start a group or join one with a code'} onPress={() => router.push('/group')} />
+          <ListRow icon="group-add" title="Open group ride" subtitle={inGroup ? `In a group with ${g.members.length} ${g.members.length === 1 ? 'member' : 'members'}` : 'Start a group or join one with a code'} onPress={() => router.navigate('/rides')} />
         ) : null}
         {consented ? <ListRow icon="verified-user" title="Withdraw consent" subtitle={`You agreed on ${consented}`} onPress={withdraw} /> : null}
       </SettingsGroup>

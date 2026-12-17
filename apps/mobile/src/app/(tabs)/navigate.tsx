@@ -66,7 +66,7 @@ function GroupButton() {
   // The icon stays white on the green button; in a group a small badge shows how many are in it.
   return (
     <View>
-      <IconButton icon="groups" label={inGroup ? `Group ride, ${g.members.length} members` : 'Group ride'} filled onPress={() => router.push('/group')} />
+      <IconButton icon="groups" label={inGroup ? `Group ride, ${g.members.length} members` : 'Group ride'} filled onPress={() => router.navigate('/rides')} />
       {inGroup ? (
         <View pointerEvents="none" style={[st.groupBadge, { backgroundColor: c.tertiary, borderColor: c.surfaceContainerLowest }]}>
           <T v="labelSm" style={{ color: c.onTertiary }}>
@@ -765,7 +765,7 @@ function Recording() {
                 }
               : null,
             settings.groupRides
-              ? { key: 'group', label: 'Group ride', hint: 'Start or join a group and see your friends', icon: 'groups', onPress: () => router.push('/group') }
+              ? { key: 'group', label: 'Group ride', hint: 'Start or join a group and see your friends', icon: 'groups', onPress: () => router.navigate('/rides') }
               : null,
             { key: 'music', label: 'Music', hint: 'Play your songs or control your music app', icon: 'library-music', onPress: () => openMusic(settings.musicMode) },
             { key: 'voice', label: s.voice ? 'Mute voice' : 'Turn voice on', icon: s.voice ? 'volume-off' : 'volume-up', onPress: () => session.setVoice(!s.voice) },
