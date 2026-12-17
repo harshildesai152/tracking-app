@@ -1,5 +1,12 @@
 [
   {
+    "title": "Updates arrive inside the app",
+    "items": [
+      "This is the first build the app can find by itself. From now on a new version shows up inside the app, with Update now or Later",
+      "You can also look any time in Settings, App updates, Check for updates now"
+    ]
+  },
+  {
     "title": "Group ride in the bottom bar",
     "items": [
       "Group ride now has its own Group tab in the bottom bar, next to Record",

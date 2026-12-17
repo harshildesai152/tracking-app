@@ -109,7 +109,9 @@ jobs:
 
       # In-app updates: the app reads version.json from the public releases repo. Runs only once the
       # RELEASES_TOKEN secret (a token that can write to that repo) is set.
+      # A problem here never blocks the app file above or the Admin app; the log says what went wrong.
       - name: Publish the update for the app's update check
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
@@ -119,6 +121,12 @@ jobs:
           fi
           n="${{ github.run_number }}"
           pub="${GITHUB_REPOSITORY_OWNER}/tracking-app-releases"
+          # GitHub cannot make a release in a repo with no commits, so add a README the first time.
+          if ! gh api "repos/$pub/commits?per_page=1" >/dev/null 2>&1; then
+            echo "The releases repo has no commits yet, so adding a README first."
+            printf '# Tracking App releases\n\nApp files for Tracking App. The app reads version.json from the newest release to offer updates.\n' > "$RUNNER_TEMP/README.md"
+            gh api -X PUT "repos/$pub/contents/README.md" -f message="Add README" -f content="$(base64 -w0 "$RUNNER_TEMP/README.md")" >/dev/null
+          fi
           jq -n --argjson build "$n" --arg version "0.2.$n" --arg signing "$SIGNING_LABEL" \
             --arg apk "https://github.com/$pub/releases/download/build-$n/tracking-app.apk" \
             --argjson minBuild "$(jq '.minBuild' apps/mobile/update-policy.json)" \
@@ -205,6 +213,7 @@ jobs:
       # Lets the Admin app see that this build is out. Marks version.json with admin: true only once
       # the Admin app file is on the public release.
       - name: Add the Admin app to the public update release
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
