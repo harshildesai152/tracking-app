@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
@@ -168,6 +169,30 @@ class RecordingNotificationModule : Module() {
     Function("dailyStepsOn") { DailySteps.isOn(context) }
     Function("dailySteps") { DailySteps.days(context) }
     Function("dailyStepsSince") { DailySteps.since(context) }
+    // Added in build 71: the phone's own clock-face time picker. Resolves minutes after midnight, or -1 when closed.
+    AsyncFunction("pickTime") { hour: Int, minute: Int, is24: Boolean, dark: Boolean, promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.resolve(-1)
+        return@AsyncFunction
+      }
+      var done = false
+      val theme = if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+      val dialog = android.app.TimePickerDialog(activity, theme, { _, h, m ->
+        if (!done) {
+          done = true
+          promise.resolve(h * 60 + m)
+        }
+      }, hour, minute, is24 || android.text.format.DateFormat.is24HourFormat(activity))
+      dialog.setOnDismissListener {
+        if (!done) {
+          done = true
+          promise.resolve(-1)
+        }
+      }
+      dialog.show()
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("sampleDailySteps") { promise: Promise -> DailySteps.sample(context) { promise.resolve(DailySteps.days(context)) } }
 
     Function("show") { options: ShowOptions ->

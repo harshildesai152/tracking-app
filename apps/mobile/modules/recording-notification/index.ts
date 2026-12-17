@@ -70,6 +70,8 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   openMusicPlayer?(): boolean;
   /** Added in 0.2.30. Copies a PNG into Pictures/Tracking App; null on Android 9 and older or on failure. */
   saveImageToGallery?(path: string, name: string): string | null;
+  /** Added in build 71. The phone's clock-face time picker; minutes after midnight, or -1 when closed. */
+  pickTime?(hour: number, minute: number, is24: boolean, dark: boolean): Promise<number>;
   /** Added in 0.2.30. Opens one app's share screen with a saved picture; false when it isn't installed. */
   shareImageToApp?(contentUri: string, packageName: string): boolean;
 }

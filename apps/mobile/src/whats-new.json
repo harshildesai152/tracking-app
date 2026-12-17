@@ -1,5 +1,13 @@
 [
   {
+    "title": "A simpler auto route page",
+    "items": [
+      "Each setting is now one row: tap it to choose, so the page has far fewer buttons",
+      "From and To open your phone's own clock picker, with AM and PM",
+      "Repeat, days and the date are chosen in one place, and a window past midnight, such as 7:15 PM to 4:00 AM, still works"
+    ]
+  },
+  {
     "title": "Auto route and auto-pause fixes",
     "items": [
       "Auto route now notices when you leave the start area even with the app closed, and starts watching by itself. If your phone doesn't allow that, a notification asks for one tap",
