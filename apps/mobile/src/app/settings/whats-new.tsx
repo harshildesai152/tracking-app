@@ -5,6 +5,13 @@ import { Card, T } from '../../components/ui';
 
 const CHANGES: Array<{ title: string; items: string[] }> = [
   {
+    title: 'Group ride fixes',
+    items: [
+      'The group button on the map shows its icon again while you are in a group, with a small badge for how many riders are in it',
+      'A rider who is standing still no longer gets a line drawn from GPS drift; their line starts once they really move',
+    ],
+  },
+  {
     title: 'Profile map fix',
     items: [
       'With Fitness or Travel only, the map on your profile now zooms in so your recorded lines show, not just a dot',

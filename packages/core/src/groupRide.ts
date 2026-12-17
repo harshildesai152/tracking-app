@@ -275,6 +275,63 @@ export function applyPosition(state: GroupState, p: GroupPosition, via: GroupLin
   return { state: { ...state, [p.rider]: next }, advanced, changed: true };
 }
 
+/** A rider within this of where they have been standing is treated as standing still. */
+export const GROUP_STILL_M = 25;
+/** Phone GPS can land this many times its own accuracy away while you stand still. */
+export const GROUP_STILL_ACCURACY_X = 1.5;
+/** The most the still circle grows to, so a bad fix cannot hide a real move for long. */
+export const GROUP_STILL_MAX_M = 75;
+/** At or above this speed the newest point joins the line, so it reaches a moving rider. */
+export const GROUP_MOVING_MPS = 1.2;
+
+function stillSlack(p: GroupPosition): number {
+  const acc = finite(p.accuracy) ? p.accuracy : 0;
+  return Math.max(GROUP_STILL_M, Math.min(acc * GROUP_STILL_ACCURACY_X, GROUP_STILL_MAX_M));
+}
+
+/**
+ * The trail as it should be drawn. Phone GPS wanders 10 to 50 m while you stand still, and drawing
+ * every fix makes a parked rider look like they moved. Fixes close to where the rider has been
+ * standing are folded into one point (their average). A move is drawn only once two fixes in a row
+ * land outside that circle, so one stray fix draws nothing. The newest point still joins the line
+ * when the rider is moving, so the line reaches their dot.
+ */
+export function trailForMap(trail: readonly GroupPosition[]): LatLng[] {
+  const out: LatLng[] = [];
+  let centre: LatLng = { lat: 0, lon: 0 };
+  let n = 0;
+  let pending: GroupPosition[] = [];
+  const begin = (p: GroupPosition) => {
+    out.push({ lat: p.lat, lon: p.lon });
+    centre = { lat: p.lat, lon: p.lon };
+    n = 1;
+  };
+  for (const p of trail) {
+    if (n === 0) {
+      begin(p);
+      continue;
+    }
+    if (haversine(centre, p) < stillSlack(p)) {
+      n = Math.min(n + 1, 20);
+      centre = { lat: centre.lat + (p.lat - centre.lat) / n, lon: centre.lon + (p.lon - centre.lon) / n };
+      pending = [];
+      continue;
+    }
+    pending.push(p);
+    if (pending.length < 2) continue;
+    // Leaving: the spot the rider stood at is drawn at its average, then the way out.
+    if (n > 1) out[out.length - 1] = centre;
+    const last = pending[pending.length - 1]!;
+    for (const q of pending.slice(0, -1)) out.push({ lat: q.lat, lon: q.lon });
+    pending = [];
+    begin(last);
+  }
+  const last = trail[trail.length - 1];
+  const end = out[out.length - 1];
+  if (last && end && (last.speed ?? 0) >= GROUP_MOVING_MPS && haversine(end, last) >= 1) out.push({ lat: last.lat, lon: last.lon });
+  return out;
+}
+
 export function removeRider(state: GroupState, rider: string): GroupState {
   if (!(rider in state)) return state;
   const { [rider]: _gone, ...rest } = state;

@@ -26,14 +26,16 @@ export interface SenderDeps {
   onError?: (e: unknown) => void;
 }
 
-/** A trail point is kept every 10 s and 25 m of travel, or at once after 100 m. */
+/** A trail point is kept every 10 s and 25 m of travel (more when GPS is poor), or at once after 100 m. */
 export const GROUP_TRAIL_JUMP_M = 100;
 
 export function keepTrailPoint(last: GroupPosition | null, p: GroupPosition): boolean {
   if (!last) return true;
   const d = haversine(last, p);
   if (d >= GROUP_TRAIL_JUMP_M) return true;
-  return p.t - last.t >= GROUP_TRAIL_EVERY_MS && d >= GROUP_TRAIL_EVERY_M;
+  // A point inside the GPS error is drift, not travel.
+  const acc = Math.min(Math.max(p.accuracy ?? 0, last.accuracy ?? 0), 60);
+  return p.t - last.t >= GROUP_TRAIL_EVERY_MS && d >= Math.max(GROUP_TRAIL_EVERY_M, acc);
 }
 
 export class GroupSender {

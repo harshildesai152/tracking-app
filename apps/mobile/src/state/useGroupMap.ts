@@ -1,4 +1,4 @@
-import { GROUP_MAX_MEMBERS, haversine, lastSeenText, predictPosition, riderAgeMs, riderColor, riderFreshness, type LatLng } from '@tracking/core';
+import { GROUP_MAX_MEMBERS, haversine, lastSeenText, predictPosition, riderAgeMs, riderColor, riderFreshness, trailForMap, type LatLng } from '@tracking/core';
 import { createElement, useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { RiderPin } from '../components/RiderPin';
@@ -80,8 +80,9 @@ export function useGroupMapLayers(me: LatLng | null): { pins: MapPin[]; lines: M
   const lines = useMemo(() => {
     const out: MapLine[] = [];
     for (const r of riders) {
-      const trail = g.riders[r.uid]?.trail;
-      if (trail && trail.length >= 2) out.push({ id: `group-${r.uid}`, points: trail, color: r.color, width: 4, opacity: r.freshness === 'lost' ? 0.5 : 0.9 });
+      // GPS drift while a rider stands still is not drawn as movement.
+      const trail = trailForMap(g.riders[r.uid]?.trail ?? []);
+      if (trail.length >= 2) out.push({ id: `group-${r.uid}`, points: trail, color: r.color, width: 4, opacity: r.freshness === 'lost' ? 0.5 : 0.9 });
     }
     return out;
   }, [riders.map((r) => `${r.uid}:${r.color}:${r.freshness}`).join(','), g.riders]);

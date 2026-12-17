@@ -63,14 +63,18 @@ function GroupButton() {
   const g = useGroupRide();
   if (!settings.groupRides) return null;
   const inGroup = !!g.active;
+  // The icon stays white on the green button; in a group a small badge shows how many are in it.
   return (
-    <IconButton
-      icon="groups"
-      label={inGroup ? `Group ride, ${g.members.length} members` : 'Group ride'}
-      filled
-      color={inGroup ? c.primary : undefined}
-      onPress={() => router.push('/group')}
-    />
+    <View>
+      <IconButton icon="groups" label={inGroup ? `Group ride, ${g.members.length} members` : 'Group ride'} filled onPress={() => router.push('/group')} />
+      {inGroup ? (
+        <View pointerEvents="none" style={[st.groupBadge, { backgroundColor: c.tertiary, borderColor: c.surfaceContainerLowest }]}>
+          <T v="labelSm" style={{ color: c.onTertiary }}>
+            {String(g.members.length)}
+          </T>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -775,6 +779,7 @@ function Recording() {
 }
 
 const st = StyleSheet.create({
+  groupBadge: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
   sheet: {
     position: 'absolute',
     left: 0,
