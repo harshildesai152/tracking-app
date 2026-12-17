@@ -5,7 +5,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -13,6 +13,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '../lib/location';
 import { syncAutoWatch } from '../lib/autoRecord';
 import { MusicAskSheet } from '../components/MusicAskSheet';
+import { UpdatePrompt } from '../components/UpdatePrompt';
+import { appUpdate } from '../lib/appUpdate';
 import { MusicBar } from '../components/MusicBar';
 import { musicPlayer } from '../lib/music/player';
 import { refreshReminders } from '../lib/reminders';
@@ -57,6 +59,11 @@ function Inner() {
     // Sets the daily reminder again in case the phone dropped it, such as after the app was force-stopped.
     refreshReminders();
   }, []);
+  const updateOn = useRef(settings.updateCheck);
+  updateOn.current = settings.updateCheck;
+  useEffect(() => {
+    if (settings.updateCheck) void appUpdate.check();
+  }, [settings.updateCheck]);
   // All-day steps for the daily step goal: on when allowed, which also sets the phone's hourly reading again.
   useEffect(() => {
     syncPhoneSteps(settings.allDaySteps);
@@ -69,6 +76,8 @@ function Inner() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') void syncAutoWatch();
+      // In-app updates: looks at most every 6 hours, when the app is opened or comes back.
+      if (st === 'active' && updateOn.current) void appUpdate.check();
     });
     const t = setInterval(() => {
       if (AppState.currentState === 'active') void syncAutoWatch();
@@ -92,6 +101,7 @@ function Inner() {
         <MusicBar inTabs={false} />
       </View>
       <MusicAskSheet />
+      <UpdatePrompt />
     </PlannerProvider>
   );
 }

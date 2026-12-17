@@ -39,7 +39,8 @@
         "CALL_PHONE",
         "POST_NOTIFICATIONS",
         "ACTIVITY_RECOGNITION",
-        "android.permission.POST_PROMOTED_NOTIFICATIONS"
+        "android.permission.POST_PROMOTED_NOTIFICATIONS",
+        "android.permission.REQUEST_INSTALL_PACKAGES"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
@@ -96,7 +97,8 @@
           }
         }
       ],
-      "./plugins/withNoForceDark"
+      "./plugins/withNoForceDark",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": false

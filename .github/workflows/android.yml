@@ -44,6 +44,42 @@ jobs:
       - name: Install packages
         run: pnpm install --frozen-lockfile
 
+      # The app's own signing key. It is made once, the first time the ANDROID_KEY_PASSWORD secret is
+      # set, and kept as a file on the private "signing-key" release of this repo. The password lives
+      # only in the secret. Without the secret, builds keep the default test key as before.
+      - name: Get the signing key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$PW" ]; then
+            echo "No ANDROID_KEY_PASSWORD secret yet, so this build uses the default test key."
+            echo "SIGNING_LABEL=test" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          key="$RUNNER_TEMP/release.p12"
+          status=$(gh api -i "repos/$GITHUB_REPOSITORY/releases/tags/signing-key" 2>/dev/null | head -1 | awk '{print $2}')
+          if [ "$status" = "200" ]; then
+            gh release download signing-key --repo "$GITHUB_REPOSITORY" -p release.p12 -D "$RUNNER_TEMP"
+          elif [ "$status" = "404" ]; then
+            echo "Making the app's signing key for the first time."
+            keytool -genkeypair -storetype PKCS12 -keystore "$key" -alias tracking -keyalg RSA -keysize 4096 \
+              -validity 10000 -storepass:env PW -keypass:env PW -dname "CN=Tracking App, O=Tracking App"
+            gh release create signing-key "$key" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+              --title "App signing key (do not delete)" \
+              --notes "The key that signs Tracking App. Download release.p12 and keep it somewhere safe together with your ANDROID_KEY_PASSWORD. If it is lost, every phone needs a reinstall. Do not delete this release."
+          else
+            echo "Could not check for the signing key (status $status). Stopping so a new key is not made by mistake."
+            exit 1
+          fi
+          if ! keytool -list -storetype PKCS12 -keystore "$key" -storepass:env PW >/dev/null 2>&1; then
+            echo "The ANDROID_KEY_PASSWORD secret does not open the saved signing key."
+            exit 1
+          fi
+          echo "ANDROID_KEYSTORE_FILE=$key" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=tracking" >> "$GITHUB_ENV"
+          echo "SIGNING_LABEL=release-1" >> "$GITHUB_ENV"
+
       - name: Generate the Android project
         working-directory: apps/mobile
         env:
@@ -56,6 +92,7 @@ jobs:
         env:
           APP_BUILD_NUMBER: ${{ github.run_number }}
           FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 
       - name: Publish the app file as a release
@@ -67,4 +104,27 @@ jobs:
           gh release create "$tag" tracking-app.apk \
             --title "Tracking App build ${{ github.run_number }}" \
             --notes "Version 0.2.${{ github.run_number }}. Android app file. Open this page on your phone, download tracking-app.apk and open it to install. Built from ${GITHUB_SHA::7}." \
+            --latest
+
+      # In-app updates: the app reads version.json from the public releases repo. Runs only once the
+      # RELEASES_TOKEN secret (a token that can write to that repo) is set.
+      - name: Publish the update for the app's update check
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No RELEASES_TOKEN secret yet, so the app's update check does not see this build."
+            exit 0
+          fi
+          n="${{ github.run_number }}"
+          pub="${GITHUB_REPOSITORY_OWNER}/tracking-app-releases"
+          jq -n --argjson build "$n" --arg version "0.2.$n" --arg signing "$SIGNING_LABEL" \
+            --arg apk "https://github.com/$pub/releases/download/build-$n/tracking-app.apk" \
+            --argjson minBuild "$(jq '.minBuild' apps/mobile/update-policy.json)" \
+            --argjson change "$(jq '.[0]' apps/mobile/src/whats-new.json)" \
+            '{build: $build, version: $version, apk: $apk, signing: $signing, minBuild: $minBuild, title: $change.title, notes: $change.items}' > version.json
+          cat version.json
+          gh release create "build-$n" tracking-app.apk version.json --repo "$pub" \
+            --title "Tracking App build $n" \
+            --notes "Version 0.2.$n. Open this page on your phone, download tracking-app.apk and open it to install." \
             --latest

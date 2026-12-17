@@ -71,6 +71,7 @@ export default function SettingsScreen() {
       </SettingsGroup>
 
       <SettingsGroup title="About">
+        <LinkRow icon="system-update" title="App updates" subtitle={settings.updateCheck ? 'Looks for new versions on its own' : 'Automatic check is off'} href="/settings/updates" />
         <LinkRow icon="new-releases" title="What's new" subtitle="Changes in recent versions" href="/settings/whats-new" />
         <LinkRow icon="gavel" title="Licences and data sources" subtitle="Maps, routing, weather and places" href="/settings/legal" />
       </SettingsGroup>

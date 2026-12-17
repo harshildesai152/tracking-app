@@ -124,6 +124,8 @@ export interface AppSettings {
   groupAlerts: boolean;
   /** Group rides (added in build 61): send nothing while inside the privacy zone. */
   groupHideInZone: boolean;
+  /** In-app updates (added in build 65): look for a new version when the app opens, at most every 6 hours. */
+  updateCheck: boolean;
   /** Kept by the phone: the group this phone is in now, if any. */
   groupActive: { code: string; uid: string; slot: number; role: 'rider' | 'viewer'; owner: boolean; joinedAt: number } | null;
   /** Kept by the phone: codes of groups it was in, so expired ones can be deleted from the server. */
@@ -202,6 +204,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   groupNearby: 'auto',
   groupAlerts: true,
   groupHideInZone: true,
+  updateCheck: true,
   groupActive: null,
   groupKnown: [],
 };

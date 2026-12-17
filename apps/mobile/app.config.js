@@ -29,10 +29,14 @@ function firebaseConfig() {
   return out.apiKey && out.databaseURL && out.projectId && out.appId ? out : null;
 }
 
+// Which key signed this build ('test' or 'release-1'), so the update check can tell when an update
+// needs a one-time reinstall because the key changed.
+const signing = /^[a-z0-9-]{1,20}$/.test(process.env.SIGNING_LABEL || '') ? process.env.SIGNING_LABEL : 'test';
+
 module.exports = {
   ...base,
   version: `0.2.${buildNumber}`,
   android: { ...base.android, versionCode: buildNumber },
   ios: { ...base.ios, buildNumber: String(buildNumber) },
-  extra: { ...(base.extra ?? {}), buildNumber, firebase: firebaseConfig() },
+  extra: { ...(base.extra ?? {}), buildNumber, signing, firebase: firebaseConfig() },
 };
