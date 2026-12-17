@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - apps/mobile/**
+      - apps/admin/**
       - packages/**
       - pnpm-lock.yaml
       - .github/workflows/android.yml
@@ -103,7 +104,7 @@ jobs:
           tag="build-${{ github.run_number }}"
           gh release create "$tag" tracking-app.apk \
             --title "Tracking App build ${{ github.run_number }}" \
-            --notes "Version 0.2.${{ github.run_number }}. Android app file. Open this page on your phone, download tracking-app.apk and open it to install. Built from ${GITHUB_SHA::7}." \
+            --notes "Version 0.2.${{ github.run_number }}. Open this page on your phone, download tracking-app.apk and open it to install. tracking-admin.apk is the separate Admin app, for the admin only; it is added a few minutes later. Built from ${GITHUB_SHA::7}." \
             --latest
 
       # In-app updates: the app reads version.json from the public releases repo. Runs only once the
@@ -128,3 +129,93 @@ jobs:
             --title "Tracking App build $n" \
             --notes "Version 0.2.$n. Open this page on your phone, download tracking-app.apk and open it to install." \
             --latest
+
+  # Tracking Admin: a separate small app (its own package name and icon) that approves or blocks
+  # accounts. Built after the main app, with the same signing key, and added to the same release.
+  admin:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: 1
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      # Only reads the key the main app's job already made. Never makes a new one here.
+      - name: Get the signing key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$PW" ]; then
+            echo "No ANDROID_KEY_PASSWORD secret yet, so the Admin app uses the default test key."
+            echo "SIGNING_LABEL=test" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          key="$RUNNER_TEMP/release.p12"
+          gh release download signing-key --repo "$GITHUB_REPOSITORY" -p release.p12 -D "$RUNNER_TEMP"
+          if ! keytool -list -storetype PKCS12 -keystore "$key" -storepass:env PW >/dev/null 2>&1; then
+            echo "The ANDROID_KEY_PASSWORD secret does not open the saved signing key."
+            exit 1
+          fi
+          echo "ANDROID_KEYSTORE_FILE=$key" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=tracking" >> "$GITHUB_ENV"
+          echo "SIGNING_LABEL=release-1" >> "$GITHUB_ENV"
+
+      - name: Generate the Admin app's Android project
+        working-directory: apps/admin
+        env:
+          APP_BUILD_NUMBER: ${{ github.run_number }}
+          FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG }}
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build the Admin app file (APK)
+        working-directory: apps/admin/android
+        env:
+          APP_BUILD_NUMBER: ${{ github.run_number }}
+          FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Add the Admin app to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp apps/admin/android/app/build/outputs/apk/release/app-release.apk tracking-admin.apk
+          gh release upload "build-${{ github.run_number }}" tracking-admin.apk --repo "$GITHUB_REPOSITORY" --clobber
+
+      # Lets the Admin app see that this build is out. Marks version.json with admin: true only once
+      # the Admin app file is on the public release.
+      - name: Add the Admin app to the public update release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No RELEASES_TOKEN secret yet, so the Admin app's update check does not see this build."
+            exit 0
+          fi
+          n="${{ github.run_number }}"
+          pub="${GITHUB_REPOSITORY_OWNER}/tracking-app-releases"
+          mkdir -p "$RUNNER_TEMP/pub"
+          gh release download "build-$n" --repo "$pub" -p version.json -D "$RUNNER_TEMP/pub"
+          jq '.admin = true' "$RUNNER_TEMP/pub/version.json" > version.json
+          cat version.json
+          gh release upload "build-$n" tracking-admin.apk version.json --repo "$pub" --clobber

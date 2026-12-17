@@ -14,6 +14,8 @@ import '../lib/location';
 import { syncAutoWatch } from '../lib/autoRecord';
 import { MusicAskSheet } from '../components/MusicAskSheet';
 import { UpdatePrompt } from '../components/UpdatePrompt';
+import { AccountGate } from '../components/AccountFlow';
+import { account } from '../lib/account';
 import { appUpdate } from '../lib/appUpdate';
 import { MusicBar } from '../components/MusicBar';
 import { musicPlayer } from '../lib/music/player';
@@ -55,6 +57,8 @@ function Inner() {
     void groupRide.restore();
     startGroupSharing();
     startGroupWatch();
+    // Email accounts: reads whether the admin requires a login. Changes nothing while that is off.
+    account.start();
     void SplashScreen.hideAsync();
     // Sets the daily reminder again in case the phone dropped it, such as after the app was force-stopped.
     refreshReminders();
@@ -76,6 +80,7 @@ function Inner() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') void syncAutoWatch();
+      if (st === 'active') void account.refresh();
       // In-app updates: looks at most every 6 hours, when the app is opened or comes back.
       if (st === 'active' && updateOn.current) void appUpdate.check();
     });
@@ -101,6 +106,7 @@ function Inner() {
         <MusicBar inTabs={false} />
       </View>
       <MusicAskSheet />
+      <AccountGate />
       <UpdatePrompt />
     </PlannerProvider>
   );

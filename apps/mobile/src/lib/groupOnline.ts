@@ -69,7 +69,8 @@ let appRef: FirebaseApp | null = null;
 let authRef: FirebaseAuth.Auth | null = null;
 let dbRef: Database | null = null;
 
-function services(): { auth: FirebaseAuth.Auth; db: Database } {
+/** The app's Firebase sign-in and database. Also used by the account screens. */
+export function firebaseServices(): { auth: FirebaseAuth.Auth; db: Database } {
   if (authRef && dbRef) return { auth: authRef, db: dbRef };
   const config = onlineConfig();
   if (!config) throw new GroupOnlineError('not_set_up');
@@ -122,7 +123,7 @@ function toError(e: unknown): GroupOnlineError {
  * sign-in no longer works, so we sign out and get a fresh id.
  */
 export async function ensureSignedIn(): Promise<string> {
-  const { auth } = services();
+  const { auth } = firebaseServices();
   await auth.authStateReady();
   const cur = auth.currentUser;
   if (cur) {
@@ -230,7 +231,7 @@ export interface Joined {
 /** Makes a new group with this rider as leader in place 0. */
 export async function createGroup(name: string): Promise<Joined> {
   const uid = await ensureSignedIn();
-  const { db } = services();
+  const { db } = firebaseServices();
   watchServerOffset(db);
   const random = cryptoRandom();
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -264,7 +265,7 @@ export async function joinGroup(codeInput: string, name: string, role: MemberRol
   const code = normalizeGroupCode(codeInput);
   if (!code) throw new GroupOnlineError('not_found');
   const uid = await ensureSignedIn();
-  const { db } = services();
+  const { db } = firebaseServices();
   watchServerOffset(db);
   let metaSnap: DataSnapshot;
   let slotsSnap: DataSnapshot;
@@ -304,7 +305,7 @@ export async function joinGroup(codeInput: string, name: string, role: MemberRol
 
 /** Deletes this rider's positions and leaves the group. */
 export async function leaveGroup(code: string): Promise<void> {
-  const { auth, db } = services();
+  const { auth, db } = firebaseServices();
   const uid = auth.currentUser?.uid;
   if (!uid) return;
   try {
@@ -321,7 +322,7 @@ export async function leaveGroup(code: string): Promise<void> {
 
 /** The leader removes a member and their positions. */
 export async function removeMember(code: string, uid: string): Promise<void> {
-  const { db } = services();
+  const { db } = firebaseServices();
   try {
     const slots = ((await get(ref(db, groupPath(code, 'slots')))).val() ?? {}) as Record<string, unknown>;
     const out: Record<string, null> = { [`live/${uid}`]: null, [`trail/${uid}`]: null, [`members/${uid}`]: null };
@@ -334,7 +335,7 @@ export async function removeMember(code: string, uid: string): Promise<void> {
 
 /** The leader ends the ride: the whole group and every position is deleted. */
 export async function endGroup(code: string): Promise<void> {
-  const { db } = services();
+  const { db } = firebaseServices();
   try {
     await set(ref(db, groupPath(code)), null);
   } catch (e) {
@@ -345,7 +346,7 @@ export async function endGroup(code: string): Promise<void> {
 /** Deletes a group the phone remembers if it has expired. Quietly does nothing otherwise. */
 export async function deleteIfExpired(code: string): Promise<boolean> {
   try {
-    const { db } = services();
+    const { db } = firebaseServices();
     await ensureSignedIn();
     const meta = readMeta((await get(ref(db, groupPath(code, 'meta')))).val());
     if (!meta) return true; // already gone
@@ -358,7 +359,7 @@ export async function deleteIfExpired(code: string): Promise<boolean> {
 }
 
 export async function setLocked(code: string, locked: boolean): Promise<void> {
-  const { db } = services();
+  const { db } = firebaseServices();
   try {
     await set(ref(db, groupPath(code, 'meta/locked')), locked);
   } catch (e) {
@@ -375,7 +376,7 @@ export async function setLocked(code: string, locked: boolean): Promise<void> {
  * be another member when this phone passes on a position heard nearby.
  */
 export async function sendLive(code: string, p: GroupPosition): Promise<void> {
-  const { auth, db } = services();
+  const { auth, db } = firebaseServices();
   const by = auth.currentUser?.uid;
   if (!by) throw new GroupOnlineError('denied');
   await set(ref(db, groupPath(code, `live/${p.rider}`)), { ...toWire(p), by, at: serverTimestamp() });
@@ -384,7 +385,7 @@ export async function sendLive(code: string, p: GroupPosition): Promise<void> {
 /** Adds trail points (several riders allowed) in one write. */
 export async function sendTrail(code: string, points: readonly GroupPosition[]): Promise<void> {
   if (!points.length) return;
-  const { db } = services();
+  const { db } = firebaseServices();
   const out: Record<string, unknown> = {};
   for (const p of points) {
     const w = toWire(p);
@@ -395,7 +396,7 @@ export async function sendTrail(code: string, points: readonly GroupPosition[]):
 
 /** Marks this rider online, and offline by the server if the connection drops. */
 export async function markPresence(code: string): Promise<void> {
-  const { auth, db } = services();
+  const { auth, db } = firebaseServices();
   const uid = auth.currentUser?.uid;
   if (!uid) return;
   const r = ref(db, groupPath(code, `presence/${uid}`));
@@ -421,7 +422,7 @@ export interface GroupListener {
 
 /** Listens to a group. Returns a function that stops listening. */
 export function listenGroup(code: string, l: GroupListener): () => void {
-  const { db } = services();
+  const { db } = firebaseServices();
   watchServerOffset(db);
   const subs: Unsubscribe[] = [];
   const fail = (e: Error) => l.error?.(toError(e));
@@ -493,7 +494,7 @@ export function listenGroup(code: string, l: GroupListener): () => void {
 
 /** Reads a group's details once. Null when the group no longer exists. */
 export async function fetchMeta(code: string): Promise<GroupMeta | null> {
-  const { db } = services();
+  const { db } = firebaseServices();
   try {
     const s = await get(ref(db, groupPath(code, 'meta')));
     return readMeta(s.val());

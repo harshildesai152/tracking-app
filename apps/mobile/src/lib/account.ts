@@ -1,0 +1,322 @@
+/**
+ * Email accounts and admin approval.
+ *
+ * The admin turns on config/loginRequired in the Admin app. Until then nothing changes for anyone.
+ * Once it is on, the app asks for an email account, a confirmed email address and the admin's
+ * approval before it opens. The database rules enforce the same thing for group rides, so the check
+ * here is only the friendly side of it.
+ *
+ * What the app remembers (loginRequired, status, admin) is kept on the phone, so an approved rider
+ * can still open the app with no signal.
+ */
+import Constants from 'expo-constants';
+import Storage from 'expo-sqlite/kv-store';
+import * as FirebaseAuth from 'firebase/auth';
+import { get, onValue, ref, serverTimestamp, set, update, type Unsubscribe } from 'firebase/database';
+import { firebaseServices, isOnlineAvailable } from './groupOnline';
+
+export type AccountStatus = 'pending' | 'approved' | 'blocked';
+
+export interface AccountSnapshot {
+  /** Firebase is set up in this build. Without it there are no accounts and no gate. */
+  available: boolean;
+  loginRequired: boolean;
+  uid: string | null;
+  /** Set when signed in with an email account (not the hidden anonymous one used for group rides). */
+  email: string | null;
+  verified: boolean;
+  status: AccountStatus | null;
+  admin: boolean;
+  busy: boolean;
+  error: string | null;
+  notice: string | null;
+}
+
+const CACHE = 'account.cache';
+const BUILD = Number((Constants.expoConfig?.extra as { buildNumber?: number } | undefined)?.buildNumber ?? 0) || 0;
+
+interface Cache {
+  loginRequired: boolean;
+  uid: string | null;
+  email: string | null;
+  status: AccountStatus | null;
+  verified: boolean;
+  admin: boolean;
+}
+
+function readCache(): Cache {
+  try {
+    const raw = JSON.parse(Storage.getItemSync(CACHE) ?? 'null') as Partial<Cache> | null;
+    if (raw && typeof raw === 'object') {
+      return {
+        loginRequired: raw.loginRequired === true,
+        uid: typeof raw.uid === 'string' ? raw.uid : null,
+        email: typeof raw.email === 'string' ? raw.email : null,
+        status: raw.status === 'pending' || raw.status === 'approved' || raw.status === 'blocked' ? raw.status : null,
+        verified: raw.verified === true,
+        admin: raw.admin === true,
+      };
+    }
+  } catch {
+    // no cache yet
+  }
+  return { loginRequired: false, uid: null, email: null, status: null, verified: false, admin: false };
+}
+
+const cached = readCache();
+let state: AccountSnapshot = {
+  available: isOnlineAvailable(),
+  loginRequired: cached.loginRequired,
+  uid: cached.uid,
+  // The last signed-in email, until Firebase has read its saved sign-in, so the app does not flash the sign-in screen.
+  email: cached.email,
+  verified: cached.verified,
+  status: cached.status,
+  admin: cached.admin,
+  busy: false,
+  error: null,
+  notice: null,
+};
+const listeners = new Set<() => void>();
+
+function setState(patch: Partial<AccountSnapshot>) {
+  state = { ...state, ...patch };
+  for (const l of listeners) l();
+  const keep: Cache = { loginRequired: state.loginRequired, uid: state.uid, email: state.email, status: state.status, verified: state.verified, admin: state.admin };
+  void Storage.setItem(CACHE, JSON.stringify(keep)).catch(() => {});
+}
+
+/** True when the app should show the sign-in screens instead of opening. */
+export function gateNeeded(s: AccountSnapshot): boolean {
+  if (!s.available || !s.loginRequired) return false;
+  if (s.admin) return false;
+  return !!s.email && s.verified && s.status === 'approved' ? false : true;
+}
+
+/** Which sign-in screen to show. */
+export function gateStep(s: AccountSnapshot): 'signin' | 'verify' | 'waiting' | 'blocked' | 'open' {
+  if (!s.email) return 'signin';
+  if (s.status === 'blocked') return 'blocked';
+  if (s.admin) return 'open';
+  if (!s.verified) return 'verify';
+  if (s.status === 'approved') return 'open';
+  return 'waiting';
+}
+
+function withTimeout<T>(p: Promise<T>, ms = 10_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('network-timeout')), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** Plain words for Firebase's sign-in errors. */
+export function accountError(e: unknown): string {
+  const code = String((e as { code?: string })?.code ?? (e as Error)?.message ?? '');
+  if (code.includes('invalid-email')) return 'That email address does not look right.';
+  if (code.includes('email-already-in-use') || code.includes('credential-already-in-use')) return 'There is already an account for this email. Sign in instead.';
+  if (code.includes('weak-password')) return 'Use a password with at least 6 characters.';
+  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found') || code.includes('invalid-login')) return 'The email or password is wrong.';
+  if (code.includes('too-many-requests')) return 'Too many tries. Wait a few minutes and try again.';
+  if (code.includes('network') || code.includes('timeout') || code.includes('offline')) return 'No connection. Check your internet and try again.';
+  if (code.includes('operation-not-allowed')) return 'Email sign-in is not turned on for this app yet. Ask the admin.';
+  if (code.includes('user-disabled')) return 'This account has been turned off.';
+  if (code.includes('permission') || code.includes('denied')) return 'The app could not save your account. Try again in a moment.';
+  return 'Something went wrong. Try again.';
+}
+
+function emailUser(auth: FirebaseAuth.Auth): FirebaseAuth.User | null {
+  const u = auth.currentUser;
+  return u && !u.isAnonymous && u.email ? u : null;
+}
+
+let started = false;
+let touched = false;
+
+export const account = {
+  get snapshot() {
+    return state;
+  },
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
+
+  /** Starts once at app launch: reads the sign-in and the admin's switch. */
+  start() {
+    if (started || !state.available) return;
+    started = true;
+    try {
+      const { auth } = firebaseServices();
+      FirebaseAuth.onAuthStateChanged(auth, () => {
+        const u = emailUser(auth);
+        if (!u) {
+          setState({ email: null, uid: auth.currentUser?.uid ?? null, verified: false, status: null, admin: false });
+        } else {
+          setState({ email: u.email, uid: u.uid, verified: u.emailVerified || (state.uid === u.uid && state.verified) });
+        }
+        void account.refresh();
+      });
+    } catch {
+      // Firebase could not start; the app keeps working without accounts.
+    }
+  },
+
+  /** Reads the switch, the account's status and whether it is an admin. Quietly keeps the last values offline. */
+  async refresh() {
+    if (!state.available) return;
+    try {
+      const { auth, db } = firebaseServices();
+      const cfg = await withTimeout(get(ref(db, 'config/loginRequired')));
+      setState({ loginRequired: cfg.val() === true });
+      const u = emailUser(auth);
+      if (!u) return;
+      const [rec, adm] = await Promise.all([withTimeout(get(ref(db, `users/${u.uid}`))), withTimeout(get(ref(db, `admins/${u.uid}`)))]);
+      const v = rec.val() as { status?: string } | null;
+      const status = v?.status === 'approved' || v?.status === 'blocked' || v?.status === 'pending' ? v.status : null;
+      setState({ status, admin: adm.val() === true, verified: u.emailVerified });
+      if (!v) await writeRecord(u, '');
+      else if (!touched && (status === 'approved' || adm.val() === true)) {
+        touched = true;
+        await update(ref(db, `users/${u.uid}`), { lastSeen: serverTimestamp(), build: BUILD }).catch(() => {});
+      }
+    } catch {
+      // offline or not allowed yet: keep what we had
+    }
+  },
+
+  /** Live status while the waiting screen is open, so approval shows at once. */
+  watchStatus(): Unsubscribe {
+    try {
+      const { auth, db } = firebaseServices();
+      const u = emailUser(auth);
+      if (!u) return () => {};
+      return onValue(
+        ref(db, `users/${u.uid}/status`),
+        (s) => {
+          const v = s.val();
+          if (v === 'pending' || v === 'approved' || v === 'blocked') setState({ status: v });
+        },
+        () => {},
+      );
+    } catch {
+      return () => {};
+    }
+  },
+
+  async signUp(name: string, email: string, password: string) {
+    await run(async () => {
+      const { auth } = firebaseServices();
+      await auth.authStateReady();
+      const clean = email.trim().toLowerCase();
+      const cur = auth.currentUser;
+      let user: FirebaseAuth.User;
+      if (cur && cur.isAnonymous) {
+        // Keeps the same id, so an open group ride carries on.
+        const cred = await FirebaseAuth.linkWithCredential(cur, FirebaseAuth.EmailAuthProvider.credential(clean, password));
+        user = cred.user;
+      } else {
+        user = (await FirebaseAuth.createUserWithEmailAndPassword(auth, clean, password)).user;
+      }
+      await user.getIdToken(true);
+      await FirebaseAuth.sendEmailVerification(user).catch(() => {});
+      await writeRecord(user, name);
+      setState({ email: user.email, uid: user.uid, verified: user.emailVerified, status: 'pending', admin: false, notice: `We sent a link to ${clean}. Open it to confirm your email.` });
+    });
+  },
+
+  async signIn(email: string, password: string) {
+    await run(async () => {
+      const { auth } = firebaseServices();
+      const u = (await FirebaseAuth.signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password)).user;
+      setState({ email: u.email, uid: u.uid, verified: u.emailVerified });
+      await account.refresh();
+    });
+  },
+
+  async resetPassword(email: string) {
+    await run(async () => {
+      const { auth } = firebaseServices();
+      await FirebaseAuth.sendPasswordResetEmail(auth, email.trim().toLowerCase());
+      setState({ notice: 'If there is an account for that email, a link to set a new password is on its way.' });
+    });
+  },
+
+  async resendLink() {
+    await run(async () => {
+      const { auth } = firebaseServices();
+      const u = emailUser(auth);
+      if (!u) return;
+      await FirebaseAuth.sendEmailVerification(u);
+      setState({ notice: `Sent again to ${u.email}. Check the spam folder too.` });
+    });
+  },
+
+  /** After the person taps the link in the email. */
+  async checkVerified() {
+    await run(async () => {
+      const { auth, db } = firebaseServices();
+      const u = emailUser(auth);
+      if (!u) return;
+      await u.reload();
+      if (!u.emailVerified) {
+        setState({ notice: 'Your email is not confirmed yet. Open the link in the email, then tap this again.' });
+        return;
+      }
+      await u.getIdToken(true);
+      await update(ref(db, `users/${u.uid}`), { verified: true });
+      setState({ verified: true, notice: null });
+      await account.refresh();
+    });
+  },
+
+  async signOut() {
+    await run(async () => {
+      const { auth } = firebaseServices();
+      await FirebaseAuth.signOut(auth);
+      touched = false;
+      setState({ email: null, verified: false, status: null, admin: false, notice: null });
+    });
+  },
+
+  clearMessages() {
+    setState({ error: null, notice: null });
+  },
+};
+
+async function writeRecord(user: FirebaseAuth.User, name: string) {
+  const { db } = firebaseServices();
+  await set(ref(db, `users/${user.uid}`), {
+    email: user.email ?? '',
+    ...(name.trim() ? { name: name.trim().slice(0, 40) } : {}),
+    status: 'pending',
+    verified: user.emailVerified,
+    createdAt: serverTimestamp(),
+    lastSeen: serverTimestamp(),
+    build: BUILD,
+  });
+}
+
+async function run(fn: () => Promise<void>) {
+  if (!state.available) {
+    setState({ error: 'Accounts are not set up in this build.' });
+    return;
+  }
+  setState({ busy: true, error: null, notice: null });
+  try {
+    await withTimeout(fn(), 20_000);
+  } catch (e) {
+    setState({ error: accountError(e) });
+  } finally {
+    setState({ busy: false });
+  }
+}

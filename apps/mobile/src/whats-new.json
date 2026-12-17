@@ -1,5 +1,13 @@
 [
   {
+    "title": "Accounts and admin approval",
+    "items": [
+      "You can now create an account with your email in Settings, Account, then confirm your email from the link we send",
+      "The admin approves accounts in the separate Tracking Admin app",
+      "Nothing changes until the admin turns on required login. After that, the app opens only for approved accounts, and your activities still stay on this phone"
+    ]
+  },
+  {
     "title": "Updates inside the app",
     "items": [
       "The app now looks for a new version when you open it, at most every 6 hours, and offers Update now or Later",
@@ -41,7 +49,7 @@
     "title": "Group rides (part 5)",
     "items": [
       "Sharing keeps going with the screen off while you record",
-      "The recording notification shows your group, such as \"Group: 4 riders \u00b7 farthest Priya 1.2 km\"",
+      "The recording notification shows your group, such as \"Group: 4 riders · farthest Priya 1.2 km\"",
       "Battery under 15%: your position goes out every 10 seconds to save power, and the group page says so",
       "Alerts about riders: when one stops for 3 minutes, leaves the route you follow or is not heard for 2 minutes. Turn them off on the group page"
     ]
@@ -68,7 +76,7 @@
       "While you record in a group, your position goes to the others about every 3 seconds",
       "The other riders show on the Record map as coloured circles with their first letter, with the line they rode",
       "A rider fades when nothing was heard from them for a while. Tap a rider to see how far away they are and when they were last seen",
-      "The group page shows each rider\u2019s distance and last seen time",
+      "The group page shows each rider’s distance and last seen time",
       "With no signal, your newest position and route are sent when the signal is back",
       "A rider who is removed or whose group ended now gets the right message"
     ]
@@ -112,7 +120,7 @@
       "Longer explanations now sit behind a small (i) icon, so screens stay tidy",
       "Discover: SOS is a small red icon at the top, and the trail type is one filter icon",
       "Record: one button shows what you are tracking and opens the list of types",
-      "Plan: the route type is one button, Undo and Another loop are in the \u22ee menu, and Surface and Way types open from Route details"
+      "Plan: the route type is one button, Undo and Another loop are in the ⋮ menu, and Surface and Way types open from Route details"
     ]
   },
   {
@@ -262,7 +270,7 @@
     "items": [
       "Walks, hikes, treks and runs count your steps with the phone's own step sensor, and show them live and on the activity",
       "Calories burned are worked out from your speed, climbing and weight. Add your weight in Settings, Body, steps and calories, for your own number",
-      "Pages show only the buttons you use most. Everything else is in the menu at the top right, or in the \u22ef button while recording",
+      "Pages show only the buttons you use most. Everything else is in the menu at the top right, or in the ⋯ button while recording",
       "Route, plan, saved, history, timeline, daily plan, stops, places, gear, collections and profile pages are tidier"
     ]
   },

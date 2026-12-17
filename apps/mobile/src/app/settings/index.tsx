@@ -9,9 +9,11 @@ import { T } from '../../components/ui';
 import { getOrsKey } from '../../lib/providers';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
+import { useAccount } from '../../state/useAccount';
 
 export default function SettingsScreen() {
   const { settings } = useApp();
+  const account = useAccount();
   const [orsKey, setOrsKeySaved] = useState(false);
   useEffect(() => {
     getOrsKey().then((k) => setOrsKeySaved(!!k));
@@ -25,7 +27,7 @@ export default function SettingsScreen() {
         <View style={{ flex: 1 }}>
           <T v="titleLg">{settings.profileName || 'Tracking App'}</T>
           <T v="bodySm" tone="muted">
-            No account needed. Everything stays on this phone.
+            {account.loginRequired ? 'Your activities stay on this phone.' : 'No account needed. Everything stays on this phone.'}
           </T>
         </View>
       </View>
@@ -37,6 +39,14 @@ export default function SettingsScreen() {
       </SettingsGroup>
 
       <SettingsGroup title="You">
+        {account.available ? (
+          <LinkRow
+            icon="account-circle"
+            title="Account"
+            subtitle={account.email ? `${account.email} • ${account.admin ? 'admin' : account.status === 'approved' ? 'approved' : account.status === 'blocked' ? 'not approved' : 'waiting for approval'}` : 'Not signed in'}
+            href="/settings/account"
+          />
+        ) : null}
         <LinkRow icon="person" title="Profile information" subtitle={`${settings.profileName || 'No name yet'} • ${SPORT_INFO[settings.defaultSport].label} • body and steps`} href="/settings/profile" />
         <LinkRow icon="home" title="Home address" subtitle={settings.homeAddress ? settings.homeAddress.label : 'Not set'} href="/settings/home" />
       </SettingsGroup>
