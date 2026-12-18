@@ -155,8 +155,8 @@ async function handle(fixes: TrackPoint[]) {
     await session.handleFixes(fixes);
     buffer = autoTrimBuffer([...buffer, ...fixes], 15 * 60_000);
     const route = routes.find((r) => r.id === active.routeId);
-    const last = fixes[fixes.length - 1];
-    if (route && last && autoArrived(last, route)) {
+    // Every fix in the batch counts (build 74), so riding through the end circle isn't missed.
+    if (route && fixes.some((f) => autoArrived(f, route))) {
       await finishAuto(s, `Stopped at ${route.end?.label ?? 'the end point'}.`);
     } else if (route?.stillStopMin && autoStillFor(buffer) >= route.stillStopMin * 60_000) {
       await finishAuto(s, `Stopped after ${route.stillStopMin} min standing still.`);
@@ -187,7 +187,6 @@ async function handle(fixes: TrackPoint[]) {
   }
 }
 
-// Must be defined at module load so the phone can wake the app with new fixes.
 /**
  * Added in build 73: you left the start area outside the route's hours, so nothing records.
  * Says so once a day, so a trip at another time isn't lost without a word.
@@ -206,6 +205,7 @@ async function offHours(s: AppSettings, r: AutoRoute) {
   );
 }
 
+// Must be defined at module load so the phone can wake the app with new fixes.
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(AUTO_TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
   lastWatchFix = Date.now();

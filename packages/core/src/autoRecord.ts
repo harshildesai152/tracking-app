@@ -239,10 +239,14 @@ export function autoDeparture(
   return s === null ? null : autoMovementStart(buffer, s + 1);
 }
 
-/** You have reached the end point's circle. */
+/**
+ * You have reached the end point's circle. Since build 74 it allows the same extra room as the
+ * start point (at least 30 m), because phone GPS is often that far off and a 10 m circle alone
+ * could keep a ride recording after you parked.
+ */
 export function autoArrived(p: TrackPoint, r: Pick<AutoRoute, 'mode' | 'end' | 'radius'>): boolean {
   if (r.mode !== 'start-end' || !r.end) return false;
-  return haversine(p, r.end) <= r.radius + Math.min(p.accuracy ?? 10, r.radius);
+  return haversine(p, r.end) <= r.radius + Math.max(AUTO_NEAR_SLACK, Math.min(p.accuracy ?? 10, 50));
 }
 
 /** How long you have stood within `within` metres of the newest fix, in ms. */

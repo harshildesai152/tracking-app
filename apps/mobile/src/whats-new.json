@@ -1,5 +1,12 @@
 [
   {
+    "title": "Auto route stops at the end point more reliably",
+    "items": [
+      "With Start and end, recording now stops when GPS puts you within about 30 m of the end circle, even a 10 m one, and riding through it quickly still counts",
+      "A route on Start only that has an end point saved now says the end point isn't used, and points you to Start and end"
+    ]
+  },
+  {
     "title": "Auto route tells you when it won't record",
     "items": [
       "If you leave a route's start point outside its hours, a notification says it isn't recording, once a day, so you can start the trip yourself"

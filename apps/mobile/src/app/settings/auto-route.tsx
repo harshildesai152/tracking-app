@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { MonthCalendar } from '../../components/MonthCalendar';
 import { Screen } from '../../components/Screen';
-import { Button, Chip, Field, Icon, IconButton, type IconName, Segmented, T, ToggleRow } from '../../components/ui';
+import { Button, Chip, Field, Icon, IconButton, type IconName, Notice, Segmented, T, ToggleRow } from '../../components/ui';
 import { syncAutoWatch } from '../../lib/autoRecord';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
@@ -111,6 +111,12 @@ export default function AutoRouteScreen() {
   const last = at === steps.length - 1;
   const pointsMissing = key === 'points' && !ready;
   const overnight = route.to < route.from;
+  // Added in build 74: an end point saved on a route that never uses it.
+  const unusedEnd = route.mode === 'start' && route.end ? (
+    <Notice tone="warning">
+      Your end point, {route.end.label}, isn't used on Start only. To stop recording when you get there, choose Start and end.
+    </Notice>
+  ) : null;
   const saveName = () => update({ name: name.trim() || 'Auto route' });
   const next = () => {
     if (last) void saveName().then(() => router.back());
@@ -156,6 +162,7 @@ export default function AutoRouteScreen() {
           {MODE_OPTIONS.map((m) => (
             <Choice key={m.key} label={m.label} detail={MODE_NOTE[m.key]} on={route.mode === m.key} onPress={() => void update({ mode: m.key })} />
           ))}
+          {unusedEnd}
         </>
       ) : null}
 
@@ -165,6 +172,7 @@ export default function AutoRouteScreen() {
           {route.mode === 'start-end' ? (
             <PointCard icon="flag" title="End point" value={route.end?.label ?? null} hint="Choose where you stop, such as home" onPress={() => pickPoint('end')} />
           ) : null}
+          {unusedEnd}
           {pointsMissing ? (
             <T v="bodySm" tone="muted">
               Choose the {route.start ? 'end' : 'start'} point to go on.
@@ -268,6 +276,7 @@ export default function AutoRouteScreen() {
             <Summary label="Repeat" value={repeatLabel(route)} />
             <Summary label="Watches" value={route.from === route.to ? 'All day' : `${clockLabel(route.from)} to ${clockLabel(route.to)}${overnight ? ' the next day' : ''}`} />
           </View>
+          {unusedEnd}
           <ToggleRow icon="motion-photos-auto" title="Use this route" subtitle={route.on ? 'On' : 'Off: kept but not watched'} value={route.on} onChange={(v) => void update({ on: v })} />
         </>
       ) : null}

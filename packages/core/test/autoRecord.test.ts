@@ -174,6 +174,12 @@ describe('auto recording start and stop', () => {
     expect(autoArrived(fix(home, 0, 0), route({ mode: 'start' }))).toBe(false);
   });
 
+  it('allows rough GPS at a small end circle', () => {
+    // Parked 35 m from the end point with a 10 m circle still counts; 60 m away doesn't.
+    expect(autoArrived(fix(home, 35, 0), route({ radius: 10 }))).toBe(true);
+    expect(autoArrived(fix(home, 60, 0), route({ radius: 10 }))).toBe(false);
+  });
+
   it('measures standing still and trims the buffer', () => {
     const buf = [fix(home, 100, 0), fix(home, 5, 60), fix(home, 8, 300), fix(home, 2, 600)];
     expect(autoStillFor(buf)).toBe(540_000);
