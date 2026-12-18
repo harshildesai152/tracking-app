@@ -1,5 +1,11 @@
 [
   {
+    "title": "A clock dial for auto route times",
+    "items": [
+      "Watch from and Watch until now show a clock dial right on the page, like your phone's clock: tap or drag the hour, then the minutes, and pick AM or PM"
+    ]
+  },
+  {
     "title": "Auto route stops at the end point more reliably",
     "items": [
       "With Start and end, recording now stops when GPS puts you within about 30 m of the end circle, even a 10 m one, and riding through it quickly still counts",

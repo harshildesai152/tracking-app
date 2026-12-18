@@ -1,11 +1,12 @@
 import { AUTO_RADII, type AutoMode, type AutoRoute } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
+import { ClockDial } from '../../components/ClockDial';
 import { MonthCalendar } from '../../components/MonthCalendar';
 import { Screen } from '../../components/Screen';
-import { Button, Chip, Field, Icon, IconButton, type IconName, Notice, Segmented, T, ToggleRow } from '../../components/ui';
+import { Button, Field, Icon, IconButton, type IconName, Notice, T, ToggleRow } from '../../components/ui';
 import { syncAutoWatch } from '../../lib/autoRecord';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
@@ -345,47 +346,7 @@ function Summary({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Picks a time on the page itself: AM or PM, the hour, and the minutes in steps of five. */
+/** Picks a time on the page itself with a clock dial (build 75), with the chosen time above it. */
 function ClockPick({ value, onChange }: { value: number; onChange: (m: number) => void }) {
-  const h24 = Math.floor(value / 60);
-  const min = value % 60;
-  const pm = h24 >= 12;
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  const set = (hour12: number, minute: number, isPm: boolean) => onChange(((hour12 % 12) + (isPm ? 12 : 0)) * 60 + minute);
-  return (
-    <View style={{ gap: spacing.md }}>
-      <T v="displayLg" style={{ textAlign: 'center' }}>
-        {clockLabel(value)}
-      </T>
-      <Segmented<'am' | 'pm'>
-        options={[
-          { key: 'am', label: 'AM' },
-          { key: 'pm', label: 'PM' },
-        ]}
-        value={pm ? 'pm' : 'am'}
-        onChange={(k) => set(h12, min, k === 'pm')}
-      />
-      <Grid title="Hour">
-        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
-          <Chip key={h} label={String(h)} selected={h === h12} onPress={() => set(h, min, pm)} />
-        ))}
-      </Grid>
-      <Grid title="Minutes">
-        {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
-          <Chip key={m} label={`:${String(m).padStart(2, '0')}`} selected={m === min} onPress={() => set(h12, m, pm)} />
-        ))}
-      </Grid>
-    </View>
-  );
-}
-
-function Grid({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: spacing.xs }}>
-      <T v="labelLg" tone="muted">
-        {title}
-      </T>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>{children}</View>
-    </View>
-  );
+  return <ClockDial value={value} onChange={onChange} />;
 }
