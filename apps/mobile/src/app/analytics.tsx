@@ -30,7 +30,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { InfoTip } from '../components/InfoTip';
-import { BarChart, CompareChart, Donut, GradientBackdrop, HBars, Heatmap, LineChart, Sparkline, useChartColors } from '../components/Charts';
+import { BarChart, CompareChart, Donut, GradientBackdrop, HBars, Heatmap, Histogram, LineChart, Sparkline, useChartColors } from '../components/Charts';
 import { RangeFilter } from '../components/RangeFilter';
 import { Screen } from '../components/Screen';
 import { Button, Card, Chip, Empty, Icon, ListRow, T, type IconName } from '../components/ui';
@@ -127,6 +127,18 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
   const parts = timeOfDaySplit(now, offset);
   const weekdays = weekdayDistance(now, offset);
   const bands = distanceHistogram(now, BAND_EDGES);
+  // Short labels for the columns: the number on top, the unit under it (build 78).
+  const num = (m: number) => f.distance(m).split(' ')[0]!.replace(/\.0$/, '');
+  const unitWord = f.distance(BAND_EDGES[0]!).split(' ')[1] ?? '';
+  const bandRows = bands.map((n, i) => ({
+    key: String(i),
+    top: i === 0 ? `< ${num(BAND_EDGES[0]!)}` : i === BAND_EDGES.length ? `${num(BAND_EDGES[i - 1]!)}+` : `${num(BAND_EDGES[i - 1]!)}–${num(BAND_EDGES[i]!)}`,
+    bottom: unitWord,
+    label: i === 0 ? `Under ${f.distance(BAND_EDGES[0]!)}` : i === BAND_EDGES.length ? `${f.distance(BAND_EDGES[i - 1]!)} or more` : `${f.distance(BAND_EDGES[i - 1]!)} to ${f.distance(BAND_EDGES[i]!)}`,
+    value: n,
+  }));
+  const topBand = bandRows.reduce((b, r, i) => (r.value > (bandRows[b]?.value ?? -1) ? i : b), 0);
+  const bandNote = bandRows[topBand]?.value ? `Most are ${bandRows[topBand]!.label.charAt(0).toLowerCase()}${bandRows[topBand]!.label.slice(1)}.` : undefined;
   const rec = recordsOf(now);
   const speedTrend = [...now].filter((a) => a.distance > 500).sort((a, b) => a.startedAt - b.startedAt).slice(-30);
   const busiestDay = weekdays.indexOf(Math.max(...weekdays));
@@ -451,16 +463,8 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
           <ChartCard icon="calendar-today" color={palette[1]!} title="Distance by weekday" subtitle={`${WEEKDAYS[busiestDay]} is your biggest day.`}>
             <BarChart values={weekdays} labels={['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']} format={(v) => f.distance(v)} height={110} average />
           </ChartCard>
-          <ChartCard icon="straighten" color={palette[2]!} title="How far you usually go">
-            <HBars
-              color={c.tertiary}
-              rows={bands.map((n, i) => ({
-                key: String(i),
-                label: i === 0 ? `Under ${f.distance(BAND_EDGES[0]!)}` : i === BAND_EDGES.length ? `${f.distance(BAND_EDGES[i - 1]!)} or more` : `${f.distance(BAND_EDGES[i - 1]!)} to ${f.distance(BAND_EDGES[i]!)}`,
-                value: n,
-                text: `${n} ${n === 1 ? 'activity' : 'activities'}`,
-              }))}
-            />
+          <ChartCard icon="straighten" color={palette[2]!} title="How far you usually go" subtitle={bandNote}>
+            <Histogram color={c.tertiary} rows={bandRows} />
           </ChartCard>
         </>
       ) : (

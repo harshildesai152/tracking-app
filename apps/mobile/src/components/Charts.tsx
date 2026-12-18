@@ -108,6 +108,97 @@ export function BarChart({
   );
 }
 
+/**
+ * Added in build 78: how many activities fall in each distance range, as columns side by side
+ * from short to long, each with its count above and its range below. The most common range is
+ * picked first; tap a column to read another. Ranges in order read better as columns than as
+ * slices, because you see at a glance whether you mostly go short or long.
+ */
+export function Histogram({
+  rows,
+  color,
+  height = 132,
+}: {
+  rows: Array<{ key: string; top: string; bottom: string; label: string; value: number }>;
+  color?: string;
+  height?: number;
+}) {
+  const { colors: c } = useApp();
+  const [w, setW] = useState(0);
+  const [sel, setSel] = useState<number | null>(null);
+  const n = rows.length;
+  const total = rows.reduce((a, r) => a + r.value, 0);
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  const most = rows.reduce((best, r, i) => (r.value > (rows[best]?.value ?? -1) ? i : best), 0);
+  const chosen = sel ?? most;
+  const fill = color ?? c.primary;
+  const countH = 18;
+  const plotH = height - countH;
+  const gap = 4;
+  const slot = n ? w / n : 0;
+  const pick = rows[chosen];
+  const share = total && pick ? Math.round((pick.value / total) * 100) : 0;
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm, flexWrap: 'wrap' }}>
+        <T v="titleLg">{`${pick?.value ?? 0} ${pick?.value === 1 ? 'activity' : 'activities'}`}</T>
+        <T v="bodySm" tone="muted">{`${pick?.label ?? ''}, ${share}% of ${total}`}</T>
+      </View>
+      <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        {w > 0 ? (
+          <Svg width={w} height={height}>
+            {rows.map((r, i) => {
+              const h = r.value ? Math.max(4, (r.value / max) * (plotH - 4)) : 0;
+              const x = i * slot + gap / 2;
+              const bw = slot - gap;
+              const on = i === chosen;
+              return (
+                <G key={r.key}>
+                  {/* An empty range still shows where it would be, as a faint band. */}
+                  <Path d={barPath(x, countH, bw, plotH, 6)} fill={c.surfaceContainerHigh} opacity={0.7} />
+                  <Path d={barPath(x, height - h, bw, h, 6)} fill={fill} opacity={on ? 1 : 0.42} />
+                </G>
+              );
+            })}
+            <Line x1={0} x2={w} y1={height - 0.5} y2={height - 0.5} stroke={c.outlineVariant} strokeWidth={1} />
+          </Svg>
+        ) : null}
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row' }}>
+          {rows.map((r, i) => {
+            const h = r.value ? Math.max(4, (r.value / max) * (plotH - 4)) : 0;
+            return (
+              <Pressable
+                key={r.key}
+                style={{ flex: 1 }}
+                onPress={() => setSel(i)}
+                accessibilityRole="button"
+                accessibilityLabel={`${r.label}: ${r.value} ${r.value === 1 ? 'activity' : 'activities'}`}
+                accessibilityState={{ selected: i === chosen }}
+              >
+                <T v="labelLg" style={{ position: 'absolute', left: 0, right: 0, bottom: h + 2, textAlign: 'center', color: i === chosen ? c.onSurface : c.onSurfaceVariant }}>
+                  {String(r.value)}
+                </T>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        {rows.map((r, i) => (
+          <View key={r.key} style={{ flex: 1, alignItems: 'center' }}>
+            <T v="labelMd" numberOfLines={1} style={{ color: i === chosen ? c.onSurface : c.onSurfaceVariant }}>
+              {r.top}
+            </T>
+            <T v="labelSm" tone="muted" numberOfLines={1}>
+              {r.bottom}
+            </T>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 /** A line over time with a dot on the last point and a tap to read any point. */
 export function LineChart({ values, labels, format, color, height = 130 }: { values: number[]; labels: string[]; format: (v: number) => string; color?: string; height?: number }) {
   const { colors: c } = useApp();

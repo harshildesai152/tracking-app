@@ -1,5 +1,11 @@
 [
   {
+    "title": "A clearer distance chart",
+    "items": [
+      "How far you usually go is now a chart: one column for each distance range from short to long, with the count on top. Tap a column to see its share"
+    ]
+  },
+  {
     "title": "Auto recording starts more reliably",
     "items": [
       "A ride now starts even when the phone reports 0 km/h while you move: the app works out your speed from your positions",
