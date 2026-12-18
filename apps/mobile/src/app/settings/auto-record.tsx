@@ -2,13 +2,14 @@ import type { AutoRoute } from '@tracking/core';
 import { spacing } from '@tracking/ui-tokens';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { AppState, Switch, View } from 'react-native';
+import { AppState, Linking, Switch, View } from 'react-native';
 import { InfoTip } from '../../components/InfoTip';
 import { Screen } from '../../components/Screen';
 import { SettingsGroup } from '../../components/SettingsGroup';
 import { Button, ListRow, Notice, T, ToggleRow } from '../../components/ui';
 import { askAutoPermissions, autoPermissionOk, autoSupported, syncAutoWatch, type AutoWatchState } from '../../lib/autoRecord';
 import { routeSummary } from '../../lib/autoRecordText';
+import { getRepos } from '../../lib/db';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 
@@ -58,9 +59,16 @@ export default function AutoRecordScreen() {
   const { settings, setSetting, colors: c } = useApp();
   const [state, setState] = useState<AutoWatchState | null>(null);
   const [allowed, setAllowed] = useState(true);
+  // Read fresh each time, since the log is written in the background.
+  const [log, setLog] = useState<Array<{ t: number; m: string }>>([]);
 
   const refresh = useCallback(() => {
-    void syncAutoWatch().then(setState);
+    void syncAutoWatch()
+      .then(setState)
+      .then(() => getRepos())
+      .then((r) => r.settings.getAll())
+      .then((all) => setLog(all.autoLog ?? []))
+      .catch(() => undefined);
     void autoPermissionOk().then(setAllowed);
   }, []);
   useFocusEffect(
@@ -151,6 +159,32 @@ export default function AutoRecordScreen() {
             </View>
           ) : null}
 
+          <View style={{ gap: spacing.sm }}>
+            <T v="bodySm" tone="muted">
+              Some phones stop apps in the background to save battery, which stops auto recording too. In the app's settings, set Battery to Unrestricted.
+            </T>
+            <Button label="Open app settings" icon="battery-full" kind="outline" onPress={() => void Linking.openSettings()} />
+          </View>
+
+          {log.length ? (
+            <SettingsGroup title="What happened" note="The latest first. If a trip wasn't recorded, a screenshot of this helps find out why.">
+              <View style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.sm }}>
+                {[...log]
+                  .reverse()
+                  .slice(0, 20)
+                  .map((e) => (
+                    <View key={`${e.t}-${e.m}`} style={{ flexDirection: 'row', gap: spacing.sm }}>
+                      <T v="bodySm" tone="muted" style={{ width: 92 }}>
+                        {new Date(e.t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                      </T>
+                      <T v="bodySm" style={{ flex: 1 }}>
+                        {e.m}
+                      </T>
+                    </View>
+                  ))}
+              </View>
+            </SettingsGroup>
+          ) : null}
         </>
       ) : (
         <T v="bodyMd" tone="muted">

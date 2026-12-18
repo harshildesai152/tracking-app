@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   autoArrived,
   autoDeparture,
+  autoFillSpeeds,
   autoMovementStart,
   autoNextWindow,
   autoOpenWindow,
@@ -184,5 +185,24 @@ describe('auto recording start and stop', () => {
     const buf = [fix(home, 100, 0), fix(home, 5, 60), fix(home, 8, 300), fix(home, 2, 600)];
     expect(autoStillFor(buf)).toBe(540_000);
     expect(autoTrimBuffer(buf, 300_000).length).toBe(2);
+  });
+});
+
+describe('speeds the phone leaves out', () => {
+  // A fix `east` metres east of the office, `t` seconds in, with the phone's speed set to 0.
+  const east = (m: number, t: number): TrackPoint => ({ lat: office.lat, lon: office.lon + m / (111_320 * Math.cos((office.lat * Math.PI) / 180)), time: at(14, 18, 30) + t * 1000, accuracy: 5, speed: 0 });
+
+  it('works out the speed of a ride from the fixes', () => {
+    const ride = Array.from({ length: 40 }, (_, t) => east(t * 8, t));
+    const filled = autoFillSpeeds(ride);
+    expect(filled[30]?.speed ?? 0).toBeGreaterThan(6);
+    // A two-wheeler route starts even though the phone said 0 km/h the whole way.
+    expect(autoDeparture(ride, route({ sport: 'two-wheeler', mode: 'start' }))).not.toBeNull();
+  });
+
+  it('does not count GPS drift while standing as moving', () => {
+    const still = Array.from({ length: 40 }, (_, t) => east(t % 2 === 0 ? 0 : 6, t));
+    expect(Math.max(...autoFillSpeeds(still).map((p) => p.speed ?? 0))).toBeLessThan(0.85);
+    expect(autoDeparture(still, route({ sport: 'two-wheeler', mode: 'start' }))).toBeNull();
   });
 });

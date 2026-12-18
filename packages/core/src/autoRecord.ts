@@ -167,6 +167,26 @@ export function autoMovementStart(buffer: readonly TrackPoint[], index: number):
   return Math.max(0, i - 1);
 }
 
+/**
+ * Added in build 76. Some phones report a speed of 0, or none, while you ride. This takes the
+ * larger of the reported speed and one worked out from the fix at least 5 seconds before,
+ * less how rough both fixes are, so GPS drift while standing still doesn't count as moving.
+ */
+export function autoFillSpeeds(buffer: readonly TrackPoint[]): TrackPoint[] {
+  return buffer.map((p, i) => {
+    if (p.time === undefined) return p;
+    let j = i - 1;
+    while (j >= 0 && (buffer[j]?.time ?? p.time) > p.time - 5000) j--;
+    const q = buffer[j];
+    if (!q || q.time === undefined) return p;
+    const dt = (p.time - q.time) / 1000;
+    if (dt <= 0 || dt > 30) return p;
+    const d = Math.max(0, haversine(q, p) - ((p.accuracy ?? 10) + (q.accuracy ?? 10)) / 2);
+    const worked = d / dt;
+    return worked > (p.speed ?? 0) ? { ...p, speed: worked } : p;
+  });
+}
+
 /** You are outside a circle, allowing for how rough the fix is. */
 function clearlyOutside(p: TrackPoint, center: LatLng, radius: number): boolean {
   const d = haversine(p, center);
@@ -202,6 +222,7 @@ export function autoDeparture(
   r: Pick<AutoRoute, 'mode' | 'start' | 'radius'> & { sport?: Sport },
   opts: { leftStart?: boolean } = {},
 ): number | null {
+  buffer = autoFillSpeeds(buffer);
   const n = buffer.length;
   if (n < 2) return null;
   const gate = r.sport ? autoStartSpeed(r.sport) : null;

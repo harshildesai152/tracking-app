@@ -1,6 +1,7 @@
 import {
   autoArrived,
   autoDeparture,
+  autoFillSpeeds,
   autoNextWindow,
   autoOpenWindow,
   autoRouteReady,
@@ -9,6 +10,7 @@ import {
   autoTrimBuffer,
   formatDistance,
   formatDuration,
+  haversine,
   type AutoRoute,
   type TrackPoint,
 } from '@tracking/core';
@@ -51,6 +53,8 @@ let buffer: TrackPoint[] = [];
 let queue: Promise<void> = Promise.resolve();
 /** When the watch last sent a fix, in this app process; used to restart a watch that went quiet. */
 let lastWatchFix = 0;
+/** When the watch last noted where you are in the log. */
+let lastStatusLog = 0;
 
 export const autoSupported = Platform.OS === 'android';
 
@@ -59,6 +63,43 @@ const offsetNow = () => -new Date().getTimezoneOffset();
 /** Routes with the day each last recorded, as the rules in core expect. */
 function withLastRun(s: AppSettings): AutoRoute[] {
   return s.autoRoutes.map((r) => ({ ...r, lastRun: s.autoLastRun[r.id] ?? null }));
+}
+
+/**
+ * Added in build 76: keeps the last 40 things auto recording did, shown on its settings page,
+ * so when a trip isn't recorded the page shows which step didn't happen.
+ */
+export async function autoLog(m: string) {
+  try {
+    const repos = await getRepos();
+    const s = await repos.settings.getAll();
+    await repos.settings.set('autoLog', [...(s.autoLog ?? []), { t: Date.now(), m }].slice(-40));
+  } catch {
+    // The log is only a help; the recording doesn't depend on it.
+  }
+}
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 160);
+
+/**
+ * Added in build 76. An auto recording that was finished or lost while nothing was watching
+ * (the phone stopped the watch, or the app was closed) left the route marked as recording, so
+ * no new trip could start. Clears that mark when that recording isn't running any more.
+ */
+async function clearStaleActive(s: AppSettings): Promise<AppSettings> {
+  const active = s.autoActive;
+  if (!active) return s;
+  if (session.active && session.snapshot.activityId === active.activityId) return s;
+  const repos = await getRepos();
+  // Still unfinished in the database: the app just hasn't picked it up again yet.
+  const open = await repos.activities.findUnfinished().catch(() => null);
+  if (open && open.id === active.activityId) return s;
+  const saved = await repos.activities.get(active.activityId).catch(() => null);
+  const short = saved === null || saved === undefined || (saved.distance ?? 0) < AUTO_MIN_DISTANCE;
+  await repos.settings.set('autoActive', null);
+  if (!short) await repos.settings.set('autoLastRun', { ...s.autoLastRun, [active.routeId]: active.day });
+  await autoLog('An earlier auto recording was no longer running, so it was cleared');
+  return repos.settings.getAll();
 }
 
 function notify(title: string, text: string) {
@@ -122,6 +163,7 @@ async function finishAuto(s: AppSettings, reason: string) {
   await repos.settings.set('autoActive', null);
   await repos.settings.set('autoLastRun', { ...s.autoLastRun, [active.routeId]: active.day });
   buffer = [];
+  await autoLog(id ? `Recording saved. ${reason}` : 'Recording ended, too short to keep');
   if (id) notify('Auto recording saved', `${route?.name ?? 'Trip'}: ${formatDistance(distance, s.units)} in ${formatDuration(elapsed)}. ${reason}`);
   else if (route) notify('Auto recording not kept', `${route.name}: shorter than ${AUTO_MIN_DISTANCE} m, so it wasn't saved.`);
 }
@@ -167,12 +209,22 @@ async function handle(fixes: TrackPoint[]) {
 
   const open = routes.filter((r) => autoShouldWatch(r, now, offsetNow()));
   if (open.length === 0) {
+    await autoLog('The time window closed, so watching stopped');
     await stopWatch();
     return;
   }
   // A recording started by hand is left alone.
   if (session.active) return;
   buffer = autoTrimBuffer([...buffer, ...fixes], 3 * 60_000);
+  // About every 2 minutes, notes where you are, so the page can show why nothing started.
+  if (now - lastStatusLog > 120_000) {
+    lastStatusLog = now;
+    const r = open[0] as AutoRoute;
+    const p = fixes[fixes.length - 1] as TrackPoint;
+    const sp = autoFillSpeeds(buffer)[buffer.length - 1]?.speed ?? 0;
+    const far = r.start ? `${Math.round(haversine(p, r.start))} m from ${r.start.label}` : 'no start point';
+    await autoLog(`Watching ${r.name}: ${far}, GPS within ${Math.round(p.accuracy ?? 0)} m, ${Math.round(sp * 3.6)} km/h`);
+  }
   for (const r of open) {
     const left = s.autoLeftAt[r.id];
     const i = autoDeparture(buffer, r, { leftStart: left !== undefined && now - left < LEFT_START_MS });
@@ -183,6 +235,7 @@ async function handle(fixes: TrackPoint[]) {
     buffer = [];
     const activityId = await session.startFrom(r.sport, seed);
     await repos.settings.set('autoActive', { routeId: r.id, day, activityId });
+    await autoLog(`Recording started: ${r.name}`);
     return;
   }
 }
@@ -222,23 +275,27 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(AUTO_TASK, asyn
  */
 async function onLeftStart(routeId: string): Promise<{ route: AutoRoute; before: number } | null> {
   const repos = await getRepos();
-  const s = await repos.settings.getAll();
+  const s = await clearStaleActive(await repos.settings.getAll());
   if (!s.autoRecord || s.autoActive || session.active) return null;
   const r = withLastRun(s).find((x) => x.id === routeId);
   if (!r) return null;
   // Fences set just now report where you already are; that isn't you leaving.
   if (Date.now() - fenceSetAt < 60_000) return null;
   if (!autoShouldWatch(r, Date.now(), offsetNow())) {
+    await autoLog(`Left the ${r.start?.label ?? 'start'} area outside ${r.name}'s hours, or after it already recorded today`);
     await offHours(s, r);
     return null;
   }
   await repos.settings.set('autoLeftAt', { ...s.autoLeftAt, [r.id]: Date.now() });
+  await autoLog(`Left the ${r.start?.label ?? 'start'} area during ${r.name}'s hours`);
   if (await watching()) return null;
   const before = lastWatchFix;
   try {
     await startWatch(r);
-  } catch {
+    await autoLog('Started watching from the background');
+  } catch (e) {
     // Refused; the notification covers it.
+    await autoLog(`The phone didn't let watching start from the background: ${errText(e)}`);
   }
   return { route: r, before };
 }
@@ -255,6 +312,7 @@ TaskManager.defineTask<{ eventType: Location.GeofencingEventType; region: Locati
   await new Promise((done) => setTimeout(done, 45_000));
   if (lastWatchFix === started.before) {
     const r = started.route;
+    await autoLog('No location came within 45 seconds, so a notification asked for a tap');
     notify(`You left ${r.start?.label ?? 'the start point'}`, `Tap to record ${r.name}. It picks up your trip from where you are.`);
   }
 });
@@ -282,10 +340,12 @@ async function syncFences(s: AppSettings) {
     } else {
       fenceSetAt = Date.now();
       await Location.startGeofencingAsync(AUTO_FENCE_TASK, regions);
+      await autoLog(`Set the start area alert for ${regions.length} route${regions.length === 1 ? '' : 's'}`);
     }
     fenceKey = key;
-  } catch {
+  } catch (e) {
     // No background location yet; tried again next time the app opens.
+    await autoLog(`Couldn't set the start area alert: ${errText(e)}`);
   }
 }
 
@@ -356,7 +416,7 @@ export async function syncAutoWatch(): Promise<AutoWatchState> {
   if (!autoSupported) return { kind: 'off' };
   try {
     const repos = await getRepos();
-    const s = await repos.settings.getAll();
+    const s = await clearStaleActive(await repos.settings.getAll());
     syncReminders(s);
     void syncFences(s);
     if (!s.autoRecord) {
@@ -383,10 +443,18 @@ export async function syncAutoWatch(): Promise<AutoWatchState> {
         await stopWatch();
         await startWatch(first);
         lastWatchFix = Date.now();
+        await autoLog('Watching had gone quiet for 2 minutes, so it started again');
       }
     } else {
-      await startWatch(first);
+      try {
+        await startWatch(first);
+      } catch (e) {
+        await autoLog(`Couldn't start watching: ${errText(e)}`);
+        throw e;
+      }
       lastWatchFix = Date.now();
+      lastStatusLog = 0;
+      await autoLog(`Started watching for ${first.name}`);
     }
     return { kind: 'watching', route: first.name };
   } catch {

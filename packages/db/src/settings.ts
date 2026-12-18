@@ -106,6 +106,8 @@ export interface AppSettings {
   autoLeftAt: Record<string, number>;
   /** Kept by the phone (added in build 73): route id to the day it last said you left outside its hours. */
   autoOffHoursDay: Record<string, string>;
+  /** Kept by the phone (added in build 76): the last things auto recording did, newest last, shown on its page. */
+  autoLog: Array<{ t: number; m: string }>;
   /** Share cards: open the share page after each saved recording. */
   shareAfterRecording: boolean;
   /** Added in 0.2.31: warn while recording when the speed doesn't fit the activity type. */
@@ -199,6 +201,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoLastRun: {},
   autoLeftAt: {},
   autoOffHoursDay: {},
+  autoLog: [],
   shareAfterRecording: true,
   sportCheck: true,
   sportCheckKept: [],

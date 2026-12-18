@@ -1,5 +1,13 @@
 [
   {
+    "title": "Auto recording starts more reliably",
+    "items": [
+      "A ride now starts even when the phone reports 0 km/h while you move: the app works out your speed from your positions",
+      "An earlier auto recording that stopped while the app was closed no longer blocks new trips",
+      "The Auto recording page shows what happened, step by step, and a button to open the app's battery settings"
+    ]
+  },
+  {
     "title": "A clock dial for auto route times",
     "items": [
       "Watch from and Watch until now show a clock dial right on the page, like your phone's clock: tap or drag the hour, then the minutes, and pick AM or PM"
