@@ -1,5 +1,13 @@
 [
   {
+    "title": "Auto route, one step at a time",
+    "items": [
+      "Setting up an auto route now goes step by step, with Previous and Next",
+      "Each step shows its choices right on the page, so nothing opens on top",
+      "Times are picked on the page with AM or PM, the hour and the minutes, and the last step shows everything before you save"
+    ]
+  },
+  {
     "title": "A simpler auto route page",
     "items": [
       "Each setting is now one row: tap it to choose, so the page has far fewer buttons",
