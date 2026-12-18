@@ -27,6 +27,8 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BUILD, authError, fb, firebaseReady } from './firebase';
+import { adminSignIn, adminSendWait } from './limits';
+import { passwordProblem, SEND_RULES } from '@tracking/core';
 import { useColors } from './theme';
 import { checkAdminUpdate, type AdminUpdate } from './update';
 
@@ -266,7 +268,7 @@ function SignIn() {
       {notice ? <Note icon="mail-outline">{notice}</Note> : null}
       {mode === 'signin' ? (
         <>
-          <Btn label="Sign in" icon="login" busy={busy} disabled={!okEmail || !password} onPress={() => void run(async () => void (await FirebaseAuth.signInWithEmailAndPassword(auth, clean, password)))} />
+          <Btn label="Sign in" icon="login" busy={busy} disabled={!okEmail || !password} onPress={() => void run(() => adminSignIn(auth, clean, password))} />
           <Btn label="Forgot password?" kind="ghost" onPress={() => go('forgot')} />
           <Btn label="Create an admin account" kind="outline" icon="person-add" onPress={() => go('create')} />
         </>
@@ -276,9 +278,10 @@ function SignIn() {
             label="Create account"
             icon="person-add"
             busy={busy}
-            disabled={!okEmail || password.length < 6}
+            disabled={!okEmail || !!passwordProblem(password)}
             onPress={() =>
               void run(async () => {
+                adminSendWait('signup', SEND_RULES.signup);
                 const u = (await FirebaseAuth.createUserWithEmailAndPassword(auth, clean, password)).user;
                 await FirebaseAuth.sendEmailVerification(u).catch(() => {});
               })
@@ -295,7 +298,13 @@ function SignIn() {
             disabled={!okEmail}
             onPress={() =>
               void run(async () => {
-                await FirebaseAuth.sendPasswordResetEmail(auth, clean);
+                adminSendWait('reset', SEND_RULES.reset);
+                try {
+                  await FirebaseAuth.sendPasswordResetEmail(auth, clean);
+                } catch (e) {
+                  // The same answer whether or not the email has an account.
+                  if (!String((e as { code?: string })?.code ?? '').includes('user-not-found')) throw e;
+                }
                 setNotice('If there is an account for that email, a link is on its way.');
               })
             }

@@ -22,9 +22,9 @@ import {
   type GroupPosition,
 } from '@tracking/core';
 import Constants from 'expo-constants';
-import Storage from 'expo-sqlite/kv-store';
 import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import * as FirebaseAuth from 'firebase/auth';
+import { authStorage } from './authStorage';
 import {
   getDatabase,
   get,
@@ -77,13 +77,13 @@ export function firebaseServices(): { auth: FirebaseAuth.Auth; db: Database } {
   if (!config) throw new GroupOnlineError('not_set_up');
   appRef = getApps().length ? getApp() : initializeApp(config);
   // The React Native build of Firebase Auth keeps the sign-in with this storage,
-  // so a rider keeps the same id when the app restarts mid-ride.
+  // so a rider keeps the same id when the app restarts mid-ride. It is the phone's encrypted storage.
   const rn = FirebaseAuth as unknown as {
     getReactNativePersistence?: (s: unknown) => FirebaseAuth.Persistence;
   };
   try {
     authRef = rn.getReactNativePersistence
-      ? FirebaseAuth.initializeAuth(appRef, { persistence: rn.getReactNativePersistence(Storage) })
+      ? FirebaseAuth.initializeAuth(appRef, { persistence: rn.getReactNativePersistence(authStorage) })
       : FirebaseAuth.getAuth(appRef);
   } catch {
     // initializeAuth throws if it already ran (for example after a fast refresh).
@@ -123,6 +123,13 @@ function toError(e: unknown): GroupOnlineError {
  * accounts that have been idle for 30 days; when that has happened the saved
  * sign-in no longer works, so we sign out and get a fresh id.
  */
+let guestAllowed = true;
+
+/** The account code turns hidden guest sign-ins off while the admin requires an approved account. */
+export function setGuestSignInAllowed(allowed: boolean) {
+  guestAllowed = allowed;
+}
+
 export async function ensureSignedIn(): Promise<string> {
   const { auth } = firebaseServices();
   await auth.authStateReady();
@@ -137,6 +144,8 @@ export async function ensureSignedIn(): Promise<string> {
       await FirebaseAuth.signOut(auth).catch(() => undefined);
     }
   }
+  // While an approved account is required, a guest sign-in would get nothing from the database anyway.
+  if (!guestAllowed) throw new GroupOnlineError('denied');
   try {
     const cred = await FirebaseAuth.signInAnonymously(auth);
     return cred.user.uid;

@@ -19,6 +19,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import { RecordingNotification } from '../../modules/recording-notification';
+import { account, gateNeeded } from './account';
 import { clockLabel } from './autoRecordText';
 import { getRepos } from './db';
 import { toTrackPoint } from './location';
@@ -277,6 +278,8 @@ async function onLeftStart(routeId: string): Promise<{ route: AutoRoute; before:
   const repos = await getRepos();
   const s = await clearStaleActive(await repos.settings.getAll());
   if (!s.autoRecord || s.autoActive || session.active) return null;
+  // While the app asks for an approved account, auto recording waits too.
+  if (gateNeeded(account.snapshot)) return null;
   const r = withLastRun(s).find((x) => x.id === routeId);
   if (!r) return null;
   // Fences set just now report where you already are; that isn't you leaving.
@@ -421,6 +424,11 @@ export async function syncAutoWatch(): Promise<AutoWatchState> {
     void syncFences(s);
     if (!s.autoRecord) {
       if (!s.autoActive) await stopWatch();
+      return { kind: 'off' };
+    }
+    // While the app asks for an approved account, no new auto recording starts.
+    if (!s.autoActive && gateNeeded(account.snapshot)) {
+      await stopWatch();
       return { kind: 'off' };
     }
     const routes = withLastRun(s);

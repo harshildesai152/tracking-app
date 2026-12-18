@@ -1,5 +1,13 @@
 [
   {
+    "title": "Safer sign-in",
+    "items": [
+      "After 5 wrong passwords the app makes you wait a little before trying again",
+      "New accounts need a password of at least 8 characters with a letter and a number",
+      "Your sign-in is now kept in the phone's encrypted storage"
+    ]
+  },
+  {
     "title": "A clearer distance chart",
     "items": [
       "How far you usually go is now a chart: one column for each distance range from short to long, with the count on top. Tap a column to see its share"

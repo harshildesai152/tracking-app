@@ -15,7 +15,8 @@ import { syncAutoWatch } from '../lib/autoRecord';
 import { MusicAskSheet } from '../components/MusicAskSheet';
 import { UpdatePrompt } from '../components/UpdatePrompt';
 import { AccountGate } from '../components/AccountFlow';
-import { account } from '../lib/account';
+import { account, gateNeeded } from '../lib/account';
+import { useAccount } from '../state/useAccount';
 import { appUpdate } from '../lib/appUpdate';
 import { MusicBar } from '../components/MusicBar';
 import { musicPlayer } from '../lib/music/player';
@@ -32,6 +33,8 @@ void SplashScreen.preventAutoHideAsync();
 
 function Inner() {
   const { colors, dark, settings, repos } = useApp();
+  // While the sign-in cover is up, the app under it takes no touches and is hidden from screen readers.
+  const locked = gateNeeded(useAccount());
   useEffect(() => {
     session.configure(settings);
   }, [settings]);
@@ -76,7 +79,7 @@ function Inner() {
   // whenever the app comes back, and each minute while it is open.
   useEffect(() => {
     void syncAutoWatch();
-  }, [settings.autoRecord, settings.autoRoutes]);
+  }, [settings.autoRecord, settings.autoRoutes, locked]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') void syncAutoWatch();
@@ -95,7 +98,12 @@ function Inner() {
   return (
     <PlannerProvider>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <View style={{ flex: 1, backgroundColor: colors.surface }}>
+      <View
+        style={{ flex: 1, backgroundColor: colors.surface }}
+        pointerEvents={locked ? 'none' : 'auto'}
+        importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={locked}
+      >
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface }, animation: 'slide_from_right' }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />

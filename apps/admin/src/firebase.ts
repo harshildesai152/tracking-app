@@ -43,9 +43,10 @@ export function fb(): { auth: FirebaseAuth.Auth; db: Database } {
 export function authError(e: unknown): string {
   const code = String((e as { code?: string })?.code ?? (e as Error)?.message ?? '');
   if (code.includes('invalid-email')) return 'That email address does not look right.';
-  if (code.includes('email-already-in-use')) return 'There is already an account for this email. Sign in instead.';
-  if (code.includes('weak-password')) return 'Use a password with at least 6 characters.';
-  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) return 'The email or password is wrong.';
+  if (code.startsWith('wait:')) return code.slice(5);
+  if (code.includes('email-already-in-use')) return 'We could not create an account with this email. If you already have one, sign in or use Forgot password.';
+  if (code.includes('weak-password') || code.includes('password-does-not-meet-requirements')) return 'Use a password with at least 8 characters, with a letter and a number.';
+  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found') || code.includes('user-disabled')) return 'The email or password is wrong.';
   if (code.includes('too-many-requests')) return 'Too many tries. Wait a few minutes and try again.';
   if (code.includes('network') || code.includes('offline')) return 'No connection. Check your internet and try again.';
   if (code.includes('operation-not-allowed')) return 'Email sign-in is off. Turn on Email/Password in Firebase, Authentication, Sign-in method.';

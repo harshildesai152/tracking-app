@@ -2,6 +2,7 @@ import { spacing } from '@tracking/ui-tokens';
 import { useEffect, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { passwordProblem } from '@tracking/core';
 import { account, gateNeeded, gateStep, type AccountSnapshot } from '../lib/account';
 import { useAccount } from '../state/useAccount';
 import { useApp } from '../state/app';
@@ -13,6 +14,7 @@ type Form = 'signin' | 'signup' | 'forgot';
 export function AccountFlow({ inSettings = false }: { inSettings?: boolean }) {
   const a = useAccount();
   const step = gateStep(a);
+  if (step === 'check') return <Check a={a} />;
   if (step === 'signin') return <SignInForms a={a} inSettings={inSettings} />;
   if (step === 'verify') return <Verify a={a} />;
   if (step === 'waiting') return <Waiting a={a} />;
@@ -80,12 +82,13 @@ function SignInForms({ a, inSettings }: { a: AccountSnapshot; inSettings: boolea
         </T>
       </View>
       {form === 'signup' ? <Field label="Your name" value={name} onChangeText={setName} maxLength={40} autoCapitalize="words" textContentType="name" /> : null}
-      <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email" />
+      <Field label="Email" value={email} onChangeText={setEmail} maxLength={120} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email" />
       {form !== 'forgot' ? (
         <Field
           label="Password"
           value={password}
           onChangeText={setPassword}
+          maxLength={128}
           secureTextEntry
           autoCapitalize="none"
           textContentType={form === 'signup' ? 'newPassword' : 'password'}
@@ -94,7 +97,7 @@ function SignInForms({ a, inSettings }: { a: AccountSnapshot; inSettings: boolea
       ) : null}
       {form === 'signup' ? (
         <T v="bodySm" tone="muted">
-          At least 6 characters.
+          At least 8 characters, with a letter and a number.
         </T>
       ) : null}
       <Messages a={a} />
@@ -107,7 +110,7 @@ function SignInForms({ a, inSettings }: { a: AccountSnapshot; inSettings: boolea
         </>
       ) : form === 'signup' ? (
         <>
-          <Button label="Create account" icon="person-add" loading={a.busy} disabled={!okEmail || password.length < 6 || !name.trim() || a.busy} onPress={() => void account.signUp(name, email, password)} />
+          <Button label="Create account" icon="person-add" loading={a.busy} disabled={!okEmail || !!passwordProblem(password) || !name.trim() || a.busy} onPress={() => void account.signUp(name, email, password)} />
           <Button label="I already have an account" kind="ghost" onPress={() => go('signin')} />
         </>
       ) : (
@@ -135,6 +138,32 @@ function StatusHeader({ icon, title, body, tone }: { icon: IconName; title: stri
       <T v="bodyMd" tone="muted" style={{ textAlign: 'center' }}>
         {body}
       </T>
+    </View>
+  );
+}
+
+function Check({ a }: { a: AccountSnapshot }) {
+  // Tries again by itself while this screen is open, so it opens as soon as there is a signal.
+  useEffect(() => {
+    void account.refresh();
+    const t = setInterval(() => void account.refresh(), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <View style={{ gap: spacing.md }}>
+      <StatusHeader
+        icon="wifi"
+        tone="primary"
+        title="Connect to the internet"
+        body={
+          a.known
+            ? 'The app checks your account with the server at least every 14 days. Turn on mobile data or Wi-Fi, and it opens as soon as the check is done.'
+            : 'The app checks once whether an account is needed. Turn on mobile data or Wi-Fi, and it opens as soon as the check is done.'
+        }
+      />
+      <Messages a={a} />
+      <Button label="Try again" icon="refresh" onPress={() => void account.refresh()} />
+      {a.email ? <Button label="Sign out" kind="ghost" onPress={() => void account.signOut()} /> : null}
     </View>
   );
 }
