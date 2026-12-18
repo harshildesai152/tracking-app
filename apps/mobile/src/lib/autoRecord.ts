@@ -17,6 +17,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import { RecordingNotification } from '../../modules/recording-notification';
+import { clockLabel } from './autoRecordText';
 import { getRepos } from './db';
 import { toTrackPoint } from './location';
 import { ensureNotificationPermission } from './recordingNotification';
@@ -187,6 +188,24 @@ async function handle(fixes: TrackPoint[]) {
 }
 
 // Must be defined at module load so the phone can wake the app with new fixes.
+/**
+ * Added in build 73: you left the start area outside the route's hours, so nothing records.
+ * Says so once a day, so a trip at another time isn't lost without a word.
+ */
+async function offHours(s: AppSettings, r: AutoRoute) {
+  // Inside its hours but already recorded today: nothing to say.
+  if (autoShouldWatch({ ...r, lastRun: null }, Date.now(), offsetNow())) return;
+  const day = new Date(Date.now() + offsetNow() * 60_000).toISOString().slice(0, 10);
+  if (s.autoOffHoursDay[r.id] === day) return;
+  const repos = await getRepos();
+  await repos.settings.set('autoOffHoursDay', { ...s.autoOffHoursDay, [r.id]: day });
+  const hours = r.from === r.to ? 'on its days' : `from ${clockLabel(r.from)} to ${clockLabel(r.to)}`;
+  notify(
+    `You left ${r.start?.label ?? 'the start point'}, not recording`,
+    `${r.name} only watches ${hours}. Tap to open the app and record this trip yourself.`,
+  );
+}
+
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(AUTO_TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
   lastWatchFix = Date.now();
@@ -206,9 +225,13 @@ async function onLeftStart(routeId: string): Promise<{ route: AutoRoute; before:
   const s = await repos.settings.getAll();
   if (!s.autoRecord || s.autoActive || session.active) return null;
   const r = withLastRun(s).find((x) => x.id === routeId);
-  if (!r || !autoShouldWatch(r, Date.now(), offsetNow())) return null;
+  if (!r) return null;
   // Fences set just now report where you already are; that isn't you leaving.
   if (Date.now() - fenceSetAt < 60_000) return null;
+  if (!autoShouldWatch(r, Date.now(), offsetNow())) {
+    await offHours(s, r);
+    return null;
+  }
   await repos.settings.set('autoLeftAt', { ...s.autoLeftAt, [r.id]: Date.now() });
   if (await watching()) return null;
   const before = lastWatchFix;

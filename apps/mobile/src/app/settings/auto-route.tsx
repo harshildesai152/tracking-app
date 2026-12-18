@@ -179,7 +179,7 @@ export default function AutoRouteScreen() {
             <Choice key={r} label={`${r} m`} on={route.radius === r} onPress={() => void update({ radius: r })} />
           ))}
           <T v="bodySm" tone="muted">
-            Phone GPS is often 20 to 40 m off, so the app allows a little extra around the circle.
+            Phone GPS is often 20 to 40 m off, so the app always allows about 30 m more around the circle. Even 10 m works.
           </T>
         </>
       ) : null}
@@ -237,7 +237,7 @@ export default function AutoRouteScreen() {
         <>
           <ClockPick value={route.from} onChange={(m) => void update({ from: m })} />
           <T v="bodySm" tone="muted">
-            GPS starts watching at this time. A trip that starts earlier isn't recorded, so pick a little before you usually leave.
+            GPS starts watching at this time. A trip that starts earlier isn't recorded, so pick a little before you usually leave. If you leave the start point outside these hours, you get a notification instead.
           </T>
         </>
       ) : null}

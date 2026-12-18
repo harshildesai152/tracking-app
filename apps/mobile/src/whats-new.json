@@ -1,5 +1,11 @@
 [
   {
+    "title": "Auto route tells you when it won't record",
+    "items": [
+      "If you leave a route's start point outside its hours, a notification says it isn't recording, once a day, so you can start the trip yourself"
+    ]
+  },
+  {
     "title": "Auto route, one step at a time",
     "items": [
       "Setting up an auto route now goes step by step, with Previous and Next",
