@@ -75,6 +75,7 @@ export default function SettingsScreen() {
         <LinkRow icon="build" title="Gear" subtitle="Bikes and shoes, distance and service reminders" href="/gear" />
         <LinkRow icon="cloud-download" title="Offline maps" subtitle="Download map areas for use without signal" href="/offline" />
         <LinkRow icon="file-upload" title="GPX import and export" subtitle="Bring routes and activities in or out" href="/gpx" />
+        <LinkRow icon="people" title="Friends" subtitle="Invite by email and send timelines phone to phone" href="/friends" />
         <LinkRow icon="sos" title="SOS and emergency card" subtitle="Your position, emergency number and contact" href="/sos" />
         <LinkRow icon="share" title="Share my location" subtitle="Send your current position once" href="/share-location" />
       </SettingsGroup>

@@ -4,7 +4,7 @@
   "description": "Security rules for the live group ride database, with tests against the Firebase emulator. Not part of the app build.",
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only database --project demo-tracking \"node --test --test-concurrency=1 test/rules.test.mjs test/access.test.mjs\""
+    "test": "firebase emulators:exec --only database --project demo-tracking \"node --test --test-concurrency=1 test/rules.test.mjs test/access.test.mjs test/share.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.0",

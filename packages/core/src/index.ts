@@ -32,3 +32,4 @@ export * from './groupAlerts';
 export * from './mapFocus';
 export * from './appUpdate';
 export * from './authLimits';
+export * from './timelineShare';

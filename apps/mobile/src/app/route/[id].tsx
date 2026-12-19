@@ -21,6 +21,7 @@ import { joinedParts } from '../../lib/routeColor';
 import { activeRouteFrom, savedBreakdown } from '../../lib/routes';
 import { session } from '../../lib/session';
 import { shareGpx } from '../../lib/share';
+import { setOutgoing } from '../../lib/timelineShare';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { usePlanner } from '../../state/planner';
@@ -128,6 +129,22 @@ export default function RouteDetail() {
       },
     ]);
 
+  // The same file as Share GPX file, sent to a friend in the app (added in build 82).
+  const routeDoc = () => ({
+    name: r.name,
+    description: r.description,
+    tracks: [{ name: r.name, type: r.sport, segments: [r.coordinates] }],
+    routes: [],
+    waypoints: [
+      ...r.waypoints.filter((w) => w.name).map((w) => ({ lat: w.lat, lon: w.lon, name: w.name })),
+      ...notes.map((n) => ({ lat: n.lat, lon: n.lon, name: n.text ? `${NOTE_KIND_LABEL[n.kind]}: ${n.text}` : NOTE_KIND_LABEL[n.kind] })),
+    ],
+  });
+  const sendToFriend = () => {
+    setOutgoing({ doc: routeDoc(), kind: 'route', sport: r.sport });
+    router.push('/friends');
+  };
+
   const exportGpx = () =>
     shareGpx(
       {
@@ -167,6 +184,7 @@ export default function RouteDetail() {
             { key: 'collection', label: 'Add to a collection', icon: 'folder-open', onPress: () => setPicking(true) },
             { key: 'offline', label: 'Save the map offline', icon: 'download', onPress: () => router.push(`/offline?routeId=${r.id}`) },
             { key: 'gpx', label: 'Share GPX file', icon: 'ios-share', onPress: exportGpx },
+            { key: 'friend', label: 'Send to a friend', icon: 'send', hint: 'Only the friend you pick can open it', onPress: sendToFriend },
             { key: 'delete', label: 'Delete route', icon: 'delete-outline', danger: true, onPress: del },
           ]}
         />

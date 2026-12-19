@@ -26,6 +26,7 @@ import { activityColor } from '../../lib/routeColor';
 import { activeRouteFrom } from '../../lib/routes';
 import { session } from '../../lib/session';
 import { shareGpx } from '../../lib/share';
+import { setOutgoing } from '../../lib/timelineShare';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
@@ -313,6 +314,11 @@ export default function ActivityDetail() {
     shareGpx({ name: a.name, time: a.startedAt, tracks: [{ name: a.name, type: a.sport, segments: shared.filter((s) => s.length > 1) }], routes: [], waypoints: gpxStops }, a.name).catch((e: Error) =>
       Alert.alert('Export failed', e.message),
     );
+  // The same file as Share GPX file, privacy zone left out, sent to a friend in the app (added in build 82).
+  const sendToFriend = () => {
+    setOutgoing({ doc: { name: a.name, time: a.startedAt, tracks: [{ name: a.name, type: a.sport, segments: shared.filter((s) => s.length > 1) }], routes: [], waypoints: gpxStops }, kind: 'activity', sport: a.sport });
+    router.push('/friends');
+  };
   const saveAsRoute = async () => {
     if (all.length < 2) return;
     setBusy('route');
@@ -352,6 +358,7 @@ export default function ActivityDetail() {
             { key: 'type', label: 'Change activity type', icon: info.icon, hint: `Now ${info.label.toLowerCase()}. Calories, pace and the line are worked out again.`, loading: busy === 'type', onPress: () => setTypeSheet(true) },
             { key: 'card', label: 'Share a picture card', icon: 'image', hint: 'For Instagram, Facebook, chats or your gallery', onPress: () => router.push(`/share-activity?id=${a.id}`) },
             { key: 'gpx', label: 'Share GPX file', icon: 'ios-share', hint: settings.privacyZone ? 'Your privacy zone is left out' : undefined, onPress: shareFile },
+            { key: 'friend', label: 'Send to a friend', icon: 'send', hint: settings.privacyZone ? 'Your privacy zone is left out' : 'Only the friend you pick can open it', onPress: sendToFriend },
             { key: 'summary', label: 'Share a summary', icon: 'share', onPress: () => void Share.share({ message: summaryText }) },
             { key: 'collection', label: 'Add to a collection', icon: 'folder-open', onPress: () => setPicking(true) },
             { key: 'route', label: 'Save as a route', icon: 'route', loading: busy === 'route', disabled: all.length < 2, onPress: saveAsRoute },

@@ -16,6 +16,7 @@ import { MusicAskSheet } from '../components/MusicAskSheet';
 import { UpdatePrompt } from '../components/UpdatePrompt';
 import { AccountGate } from '../components/AccountFlow';
 import { account, gateNeeded } from '../lib/account';
+import { timelineShare } from '../lib/timelineShare';
 import { useAccount } from '../state/useAccount';
 import { appUpdate } from '../lib/appUpdate';
 import { MusicBar } from '../components/MusicBar';
@@ -34,7 +35,8 @@ void SplashScreen.preventAutoHideAsync();
 function Inner() {
   const { colors, dark, settings, repos } = useApp();
   // While the sign-in cover is up, the app under it takes no touches and is hidden from screen readers.
-  const locked = gateNeeded(useAccount());
+  const acct = useAccount();
+  const locked = gateNeeded(acct);
   useEffect(() => {
     session.configure(settings);
   }, [settings]);
@@ -80,10 +82,15 @@ function Inner() {
   useEffect(() => {
     void syncAutoWatch();
   }, [settings.autoRecord, settings.autoRoutes, locked]);
+  // Timelines from friends (build 82): listens only for a signed-in, confirmed email account.
+  useEffect(() => {
+    if (!locked) timelineShare.sync();
+  }, [locked, acct.uid, acct.email, acct.verified, acct.status, acct.loginRequired]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') void syncAutoWatch();
       if (st === 'active') void account.refresh();
+      if (st === 'active') timelineShare.sync();
       // In-app updates: looks at most every 6 hours, when the app is opened or comes back.
       if (st === 'active' && updateOn.current) void appUpdate.check();
     });

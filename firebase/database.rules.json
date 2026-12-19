@@ -197,6 +197,81 @@
           ".validate": false
         }
       }
+    },
+    "shareInvites": {
+      "$to": {
+        ".read": "(auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password' && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('status').val() === 'approved')) && $to === auth.token.email.toLowerCase().replace('.', ',')",
+        "$from": {
+          ".write": "(auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password' && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('status').val() === 'approved')) && ((!data.exists() && newData.exists() && $from === auth.uid && $to !== auth.token.email.toLowerCase().replace('.', ',')) || (data.exists() && newData.exists() && $from === auth.uid) || (data.exists() && !newData.exists() && ($from === auth.uid || $to === auth.token.email.toLowerCase().replace('.', ','))))",
+          ".validate": "newData.hasChildren(['name', 'email', 'pub', 'at'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          },
+          "email": {
+            ".validate": "newData.isString() && newData.val() === auth.token.email"
+          },
+          "pub": {
+            ".validate": "newData.isString() && newData.val().length === 44"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "shareFriends": {
+      "$owner": {
+        ".read": "(auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password' && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('status').val() === 'approved')) && auth.uid === $owner",
+        "$friend": {
+          ".write": "(auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password' && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('status').val() === 'approved')) && ((data.exists() && !newData.exists() && ($owner === auth.uid || $friend === auth.uid)) || (newData.exists() && $owner === auth.uid && (data.exists() || root.child('shareInvites').child(auth.token.email.toLowerCase().replace('.', ',')).child($friend).exists())) || (newData.exists() && $friend === auth.uid && newData.child('email').val() === auth.token.email && (data.exists() || root.child('shareInvites').child(auth.token.email.toLowerCase().replace('.', ',')).child($owner).exists())))",
+          ".validate": "$owner !== $friend && newData.hasChildren(['name', 'email', 'pub', 'at'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          },
+          "email": {
+            ".validate": "newData.isString() && newData.val().length <= 120"
+          },
+          "pub": {
+            ".validate": "newData.isString() && newData.val().length === 44"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "shareBox": {
+      "$to": {
+        ".read": "(auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password' && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('status').val() === 'approved')) && auth.uid === $to",
+        "$id": {
+          ".write": "(auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password' && (root.child('config').child('loginRequired').val() !== true || root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('status').val() === 'approved')) && ((!data.exists() && newData.exists() && newData.child('from').val() === auth.uid && root.child('shareFriends').child($to).child(auth.uid).exists() && root.child('shareFriends').child(auth.uid).child($to).exists()) || (data.exists() && !newData.exists() && ($to === auth.uid || data.child('from').val() === auth.uid)))",
+          ".validate": "$id.matches(/^[A-Za-z0-9_-]{16,32}$/) && newData.hasChildren(['from', 'at', 'expiresAt', 'n', 'c'])",
+          "from": {
+            ".validate": "newData.isString()"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() === now"
+          },
+          "expiresAt": {
+            ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 604800000"
+          },
+          "n": {
+            ".validate": "newData.isString() && newData.val().length === 32"
+          },
+          "c": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 2000000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
     }
   }
 }

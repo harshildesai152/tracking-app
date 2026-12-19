@@ -1,5 +1,13 @@
 [
   {
+    "title": "Send timelines to friends",
+    "items": [
+      "Invite a friend by email in Settings, Friends. Once they accept, send them any activity or route with Send to a friend",
+      "Only your friend's phone can open it. It is saved there as a route to follow and deleted from the internet",
+      "Sharing a GPX file still works as before"
+    ]
+  },
+  {
     "title": "Group ride lines fixed",
     "items": [
       "Auto-pause now starts again when you walk off, also on phones that report no speed, so your own line keeps drawing",
