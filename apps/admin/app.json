@@ -19,9 +19,7 @@
         "backgroundImage": "./assets/adaptive-bg.png",
         "backgroundColor": "#2D322A"
       },
-      "permissions": [
-        "android.permission.REQUEST_INSTALL_PACKAGES"
-      ],
+      "permissions": [],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
