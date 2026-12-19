@@ -137,3 +137,30 @@ describe('GroupSender on two links', () => {
     expect(a.map((p) => p.seq)).toEqual(b.map((p) => p.seq));
   });
 });
+
+describe('honest speeds and paused riders (build 81)', () => {
+  it('sends speed 0 and no trail point while the recording is paused', () => {
+    const live: GroupPosition[] = [];
+    const trail: GroupPosition[] = [];
+    let now = 0;
+    const s = new GroupSender('r', { sendLive: async (p) => void live.push(p), sendTrail: async (ps) => void trail.push(...ps), now: () => now }, 0);
+    for (let i = 0; i < 10; i++) {
+      now = i * 11_000;
+      s.offer({ lat: 23 + (i * 40) / 111_320, lon: 72, time: now, speed: 1.5, accuracy: 5, still: true });
+    }
+    expect(live.length).toBe(10);
+    expect(live.every((p) => p.speed === 0)).toBe(true);
+    expect(trail.length).toBe(0);
+  });
+
+  it('fills in the speed when the phone reports 0 while moving', () => {
+    const live: GroupPosition[] = [];
+    let now = 0;
+    const s = new GroupSender('r', { sendLive: async (p) => void live.push(p), sendTrail: async () => {}, now: () => now }, 0);
+    for (let i = 0; i <= 10; i++) {
+      now = i * 2000;
+      s.offer({ lat: 23 + (i * 3) / 111_320, lon: 72, time: now, speed: 0, accuracy: 5 });
+    }
+    expect(live[live.length - 1]!.speed!).toBeGreaterThan(0.8);
+  });
+});

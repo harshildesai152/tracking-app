@@ -283,6 +283,11 @@ export const GROUP_STILL_M = 25;
 export const GROUP_STILL_ACCURACY_X = 1.5;
 /** The most the still circle grows to, so a bad fix cannot hide a real move for long. */
 export const GROUP_STILL_MAX_M = 75;
+/**
+ * Added in build 81: a point whose speed is known and below this is the rider standing still,
+ * however far GPS wander moved it, so it starts no new piece of line.
+ */
+export const GROUP_STILL_MPS = 0.3;
 /** At or above this speed the newest point joins the line, so it reaches a moving rider. */
 export const GROUP_MOVING_MPS = 1.2;
 
@@ -311,6 +316,11 @@ export function trailForMap(trail: readonly GroupPosition[]): LatLng[] {
   for (const p of trail) {
     if (n === 0) {
       begin(p);
+      continue;
+    }
+    if (finite(p.speed) && p.speed < GROUP_STILL_MPS && haversine(centre, p) < 100) {
+      // Standing still by the rider's own speed: wander adds nothing to the line.
+      pending = [];
       continue;
     }
     if (haversine(centre, p) < stillSlack(p)) {

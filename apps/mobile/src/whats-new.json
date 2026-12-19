@@ -1,5 +1,12 @@
 [
   {
+    "title": "Group ride lines fixed",
+    "items": [
+      "Auto-pause now starts again when you walk off, also on phones that report no speed, so your own line keeps drawing",
+      "A friend standing still no longer draws a jagged line from GPS wander; their dot still shows where they are"
+    ]
+  },
+  {
     "title": "Fairer step count",
     "items": [
       "Steps walked late at night no longer land on the next day when the phone reads its step counter after midnight",

@@ -39,3 +39,29 @@ describe('AutoPauseDetector', () => {
     expect(d.update(at(22, 10), true)).toBe('resume');
   });
 });
+
+describe('phones that report a speed of 0 while you walk', () => {
+  const at = (t: number, north: number, speed = 0, accuracy = 6) => ({ lat: north / 111_320, lon: 0, time: t * 1000, accuracy, speed });
+
+  it('does not pause a walk just because the phone says 0', () => {
+    const d = new AutoPauseDetector(0.5);
+    for (let t = 0; t <= 40; t += 2) expect(d.update(at(t, t * 1.3), false)).toBeNull();
+  });
+
+  it('starts again when you walk off, even with speed 0', () => {
+    const d = new AutoPauseDetector(0.5);
+    let resumed = false;
+    for (let t = 0; t <= 20; t += 2) if (d.update(at(t, t * 1.3), true) === 'resume') resumed = true;
+    expect(resumed).toBe(true);
+  });
+
+  it('still pauses when you stand still and GPS wanders within its error', () => {
+    const d = new AutoPauseDetector(0.5);
+    const wander = [0, 3, -2, 4, 1, -3, 2, 0, 3, -1, 2, -2, 1];
+    let paused = false;
+    wander.forEach((n, i) => {
+      if (d.update(at(i * 2, n), false) === 'pause') paused = true;
+    });
+    expect(paused).toBe(true);
+  });
+});

@@ -80,7 +80,8 @@ function sync() {
   const inZone = !!(hideZone && hideZone.radius > 0 && fix && haversine(fix, hideZone) < hideZone.radius);
   setHidden(inZone && !!onlineSender);
   if (s.recording && fix && fix.time !== undefined && !inZone) {
-    const f = { ...fix, time: fix.time };
+    // While the recording is paused (auto-pause means you stopped), friends see your dot but no new line.
+    const f = { ...fix, time: fix.time, still: s.recording.status === 'paused' };
     onlineSender?.offer(f);
     nearbySender?.offer(f);
   }

@@ -70,3 +70,23 @@ describe('group riders standing still', () => {
     expect(drawn.length).toBeLessThanOrEqual(rideOnly.length + 1);
   });
 });
+
+describe('standing still by the rider\x27s own speed (build 81)', () => {
+  const at = (seq: number, north: number, east: number, speed?: number) => ({ rider: 'riderL', seq, t: seq * 3000, lat: 23 + north / 111_320, lon: 72 + east / 102_000, accuracy: 8, ...(speed !== undefined ? { speed } : {}) });
+
+  it('draws no line from wander of 40 to 60 m while the speed says still', () => {
+    const wander: Array<[number, number]> = [[0, 0], [45, 10], [50, 55], [-10, 60], [-40, 20], [5, -45], [40, -30], [0, 0]];
+    const trail = wander.map(([n, e], i) => at(i + 1, n, e, 0.1));
+    expect(trailForMap(trail).length).toBeLessThan(2);
+  });
+
+  it('still draws a walk', () => {
+    const trail = Array.from({ length: 20 }, (_, i) => at(i + 1, i * 15, 0, 1.3));
+    expect(trailForMap(trail).length).toBeGreaterThan(5);
+  });
+
+  it('keeps drawing riders whose phone sends no speed, as before', () => {
+    const trail = Array.from({ length: 20 }, (_, i) => at(i + 1, i * 40, 0));
+    expect(trailForMap(trail).length).toBeGreaterThan(5);
+  });
+});
