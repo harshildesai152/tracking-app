@@ -169,6 +169,7 @@ class RecordingNotificationModule : Module() {
     Function("dailyStepsOn") { DailySteps.isOn(context) }
     Function("dailySteps") { DailySteps.days(context) }
     Function("dailyStepsSince") { DailySteps.since(context) }
+    Function("setDailyStepsVehicle") { on: Boolean -> DailySteps.setVehicle(context, on); Unit }
     // Added in build 71: the phone's own clock-face time picker. Resolves minutes after midnight, or -1 when closed.
     AsyncFunction("pickTime") { hour: Int, minute: Int, is24: Boolean, dark: Boolean, promise: Promise ->
       val activity = appContext.currentActivity

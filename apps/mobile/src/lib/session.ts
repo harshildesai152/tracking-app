@@ -20,6 +20,7 @@ import {
   type Sport,
   type SportSuggestion,
   type TrackPoint,
+  isVehicle,
 } from '@tracking/core';
 import { defaultName, FITNESS_SPEED_FACTOR, type AppSettings, type RouteNote } from '@tracking/db';
 import { planRouteAny } from '@tracking/providers';
@@ -33,7 +34,7 @@ import { deletePhotoFile } from './photos';
 import { getOrsKey, providerContext } from './providers';
 import { bindRecordingNotification, ensureNotificationPermission } from './recordingNotification';
 import { SPORT_INFO } from './sports';
-import { ensureStepPermission, stepCounter } from './steps';
+import { ensureStepPermission, phoneSteps, stepCounter } from './steps';
 
 export interface ActiveRoute extends NavigableRoute {
   /** Saved route id, when navigating a saved route. */
@@ -649,6 +650,18 @@ class Session {
 }
 
 export const session = new Session();
+
+// All-day steps leave out what the phone counts during a car or two-wheeler trip (added in build 80).
+let vehicleOn: boolean | null = null;
+function syncVehicleSteps() {
+  const r = session.snapshot.recording;
+  const on = !!session.snapshot.activityId && !!r && isVehicle(r.sport) && r.status === 'recording';
+  if (on === vehicleOn) return;
+  vehicleOn = on;
+  phoneSteps.setVehicle(on);
+}
+session.subscribe(syncVehicleSteps);
+syncVehicleSteps();
 onFixes((fixes) => session.handleFixes(fixes));
 bindRecordingNotification({
   get snapshot() {

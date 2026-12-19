@@ -59,6 +59,8 @@ declare class RecordingNotificationModule extends NativeModule<Events> {
   dailySteps?(): Record<string, number>;
   /** When all-day counting started, in ms, or null. */
   dailyStepsSince?(): number | null;
+  /** Added in build 80. Leaves the phone's step counts out while a car or two-wheeler recording runs. */
+  setDailyStepsVehicle?(on: boolean): void;
   /** Reads the step counter now and returns the updated days. */
   sampleDailySteps?(): Promise<Record<string, number>>;
   /** Added in 0.2.27. Music playing in another app. */

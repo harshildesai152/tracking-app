@@ -1,5 +1,12 @@
 [
   {
+    "title": "Fairer step count",
+    "items": [
+      "Steps walked late at night no longer land on the next day when the phone reads its step counter after midnight",
+      "Bumps the phone counts as steps during a car or two-wheeler recording are left out of your daily steps"
+    ]
+  },
+  {
     "title": "Safer sign-in",
     "items": [
       "After 5 wrong passwords the app makes you wait a little before trying again",

@@ -103,6 +103,14 @@ export const phoneSteps = {
       return null;
     }
   },
+  /** Leaves the phone's counts out while a car or two-wheeler recording runs; they are bumps, not steps. */
+  setVehicle(on: boolean) {
+    try {
+      RecordingNotification?.setDailyStepsVehicle?.(on);
+    } catch {
+      // Not available on this build.
+    }
+  },
   async sample(): Promise<Record<string, number>> {
     try {
       return (await RecordingNotification?.sampleDailySteps?.()) ?? phoneSteps.days();
