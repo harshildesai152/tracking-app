@@ -30,7 +30,7 @@ import { BUILD, authError, fb, firebaseReady } from './firebase';
 import { adminSignIn, adminSendWait } from './limits';
 import { passwordProblem, SEND_RULES } from '@tracking/core';
 import { useColors } from './theme';
-import { checkAdminUpdate, type AdminUpdate } from './update';
+import { checkAdminUpdate, installAdminUpdate, type AdminUpdate } from './update';
 
 type IconName = ComponentProps<typeof MaterialIcons>['name'];
 type Status = 'pending' | 'approved' | 'blocked';
@@ -422,6 +422,21 @@ function Dashboard({ user }: { user: FirebaseAuth.User }) {
   const [error, setError] = useState<string | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [upd, setUpd] = useState<AdminUpdate | null>(null);
+  // In-app update (build 82): null when idle, 0 to 1 while downloading.
+  const [updProgress, setUpdProgress] = useState<number | null>(null);
+  const [updError, setUpdError] = useState<string | null>(null);
+  const startUpdate = async (u: AdminUpdate) => {
+    if (updProgress !== null) return;
+    setUpdError(null);
+    setUpdProgress(0);
+    try {
+      await installAdminUpdate(u, setUpdProgress);
+    } catch (e) {
+      setUpdError((e as Error).message || 'The update could not be downloaded.');
+    } finally {
+      setUpdProgress(null);
+    }
+  };
 
   useEffect(() => {
     const { db } = fb();
@@ -500,9 +515,28 @@ function Dashboard({ user }: { user: FirebaseAuth.User }) {
       {upd ? (
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: c.primaryContainer, borderColor: c.primaryContainer }}>
           <MaterialIcons name="system-update" size={22} color={c.onPrimaryContainer} />
-          <Txt style={{ flex: 1, color: c.onPrimaryContainer }} weight="600">{`Admin build ${upd.build} is out`}</Txt>
-          <Btn label="Download" kind="outline" onPress={() => void Linking.openURL(upd.url)} style={{ borderColor: c.onPrimaryContainer, paddingVertical: 6 }} />
+          <View style={{ flex: 1 }}>
+            <Txt style={{ color: c.onPrimaryContainer }} weight="600">{`Admin build ${upd.build} is out`}</Txt>
+            {updProgress !== null ? (
+              <Txt size={13} style={{ color: c.onPrimaryContainer }}>{`Downloading, ${Math.round(updProgress * 100)}%`}</Txt>
+            ) : updError ? (
+              <Txt size={13} style={{ color: c.onPrimaryContainer }}>{updError}</Txt>
+            ) : null}
+          </View>
+          <Btn
+            label={updError ? 'Try again' : 'Update'}
+            kind="outline"
+            busy={updProgress !== null}
+            disabled={updProgress !== null}
+            onPress={() => void startUpdate(upd)}
+            style={{ borderColor: c.onPrimaryContainer, paddingVertical: 6 }}
+          />
         </Card>
+      ) : null}
+      {upd && updError ? (
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(upd.url)}>
+          <Txt size={13} tone="muted">Or download it in the browser instead</Txt>
+        </Pressable>
       ) : null}
       <Card style={{ gap: spacing.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
