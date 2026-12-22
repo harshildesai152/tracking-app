@@ -27,14 +27,11 @@ const FONT_FILES: Record<string, Record<string, string>> = {
 export function typeStyle(variant: TypeVariant): TextStyle {
   const t = typography[variant];
   const files = FONT_FILES[t.family] ?? {};
-  // Apple-style look (build 88): headings and text use the phone's own system font; numbers keep the mono font.
-  const system = t.family !== 'mono';
   return {
     fontSize: t.fontSize,
     lineHeight: t.lineHeight,
     letterSpacing: t.letterSpacing,
-    ...(system ? { fontWeight: t.fontWeight } : {}),
-    fontFamily: system ? undefined : files[t.fontWeight] ?? Object.values(files)[0] ?? fontFamilies.body,
+    fontFamily: files[t.fontWeight] ?? Object.values(files)[0] ?? fontFamilies.body,
     fontVariant: t.family === 'mono' ? ['tabular-nums'] : undefined,
   };
 }
@@ -313,7 +310,7 @@ export function ListRow({
     <>
       {leading ?? (icon ? (
         <View style={[styles.rowIcon, { backgroundColor: iconColor ?? c.primary }]}>
-          <Icon name={icon} size={18} color="#FFFFFF" />
+          <Icon name={icon} size={18} color={iconColor ? '#FFFFFF' : c.onPrimary} />
         </View>
       ) : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -432,7 +429,7 @@ export function Notice({ tone = 'info', icon, children }: { tone?: 'info' | 'war
 export const styles = StyleSheet.create({
   button: {
     minHeight: 50,
-    borderRadius: radii.md,
+    borderRadius: radii.full,
     paddingHorizontal: spacing.xl,
     flexDirection: 'row',
     alignItems: 'center',
@@ -455,9 +452,9 @@ export const styles = StyleSheet.create({
   statCell: { flex: 1, minWidth: 0 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, minHeight: 52 },
-  rowIcon: { width: 30, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  segmented: { flexDirection: 'row', borderRadius: 9, padding: 2, gap: 2 },
-  segment: { flex: 1, flexDirection: 'row', gap: spacing.xs, alignItems: 'center', justifyContent: 'center', height: 32, borderRadius: 7 },
+  rowIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  segmented: { flexDirection: 'row', borderRadius: radii.full, padding: 3, gap: 2 },
+  segment: { flex: 1, flexDirection: 'row', gap: spacing.xs, alignItems: 'center', justifyContent: 'center', height: 34, borderRadius: radii.full },
   input: { borderWidth: 1, borderRadius: radii.base, paddingHorizontal: spacing.md, paddingVertical: spacing.md, minHeight: 48 },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.section, paddingHorizontal: spacing.xl },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },

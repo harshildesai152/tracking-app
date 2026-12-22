@@ -1,5 +1,13 @@
 [
   {
+    "title": "A sporty new look",
+    "items": [
+      "Light mode: white cards with purple and lime accents. Dark mode: deep charcoal with electric lime",
+      "A dark tab bar and rounded pill buttons on every page",
+      "Everything works as before; only the look changed"
+    ]
+  },
+  {
     "title": "Friends' lines fixed",
     "items": [
       "A friend's line no longer draws a long straight jump from an old spot to where they are now"

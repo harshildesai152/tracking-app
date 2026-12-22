@@ -12,7 +12,7 @@ import { useGroupRide } from '../../state/useGroupRide';
 type IconName = keyof typeof MaterialIcons.glyphMap;
 
 export default function TabsLayout() {
-  const { colors, settings } = useApp();
+  const { colors, settings, dark } = useApp();
   const s = useSession();
   const g = useGroupRide();
   const insets = useSafeAreaInsets();
@@ -24,7 +24,7 @@ export default function TabsLayout() {
     function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
       return (
         <View style={{ width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
-          <MaterialIcons name={name} size={24} color={override ?? (focused ? colors.primary : (color as string))} />
+          <MaterialIcons name={name} size={24} color={override ?? (color as string)} />
         </View>
       );
     };
@@ -40,12 +40,15 @@ export default function TabsLayout() {
       )}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.onSurfaceVariant,
+        // FitMeasure-style dark bar (build 90) in both themes, with the lime accent on the open tab.
+        tabBarActiveTintColor: '#C8F25A',
+        tabBarInactiveTintColor: '#9A9AA6',
         // Leave room for the phone's gesture bar so it never covers the labels.
         tabBarStyle: {
-          backgroundColor: colors.surfaceContainerLowest,
-          borderTopColor: colors.outlineVariant,
+          backgroundColor: dark ? '#1A1A1E' : '#141416',
+          borderTopColor: 'transparent',
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
           height: 68 + insets.bottom,
           paddingTop: 6,
           paddingBottom: Math.max(insets.bottom, 8),

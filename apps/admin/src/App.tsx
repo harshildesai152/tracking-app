@@ -625,15 +625,15 @@ function Tag({ icon, label, warn }: { icon: IconName; label: string; warn?: bool
 
 const st = StyleSheet.create({
   fill: { flex: 1 },
-  btn: { minHeight: 48, borderRadius: radii.md, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.lg },
+  btn: { minHeight: 48, borderRadius: radii.full, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.lg },
   input: { minHeight: 48, borderRadius: radii.base, borderWidth: 1, paddingHorizontal: spacing.md, fontSize: 16 },
   card: { borderRadius: radii.lg, borderWidth: 0, padding: spacing.md },
   note: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', borderRadius: radii.md, padding: spacing.md },
   badge: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   uid: { flexDirection: 'row', alignItems: 'center', borderRadius: radii.md, paddingLeft: spacing.md },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
-  tabs: { flexDirection: 'row', borderRadius: 9, padding: 2 },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, borderRadius: 7 },
+  tabs: { flexDirection: 'row', borderRadius: radii.full, padding: 3 },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, borderRadius: radii.full },
   count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radii.full, paddingHorizontal: 10, paddingVertical: 4 },
