@@ -1,5 +1,11 @@
 [
   {
+    "title": "White tab bar in the light theme",
+    "items": [
+      "The bottom bar now follows the light theme; dark mode stays as it was"
+    ]
+  },
+  {
     "title": "A sporty new look",
     "items": [
       "Light mode: white cards with purple and lime accents. Dark mode: deep charcoal with electric lime",

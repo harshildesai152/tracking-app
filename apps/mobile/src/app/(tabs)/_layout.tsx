@@ -40,13 +40,13 @@ export default function TabsLayout() {
       )}
       screenOptions={{
         headerShown: false,
-        // FitMeasure-style dark bar (build 90) in both themes, with the lime accent on the open tab.
-        tabBarActiveTintColor: '#C8F25A',
-        tabBarInactiveTintColor: '#9A9AA6',
+        // Build 91: a white bar with the purple accent in the light theme; dark keeps the charcoal bar with lime.
+        tabBarActiveTintColor: dark ? '#C8F25A' : colors.primary,
+        tabBarInactiveTintColor: dark ? '#9A9AA6' : colors.onSurfaceVariant,
         // Leave room for the phone's gesture bar so it never covers the labels.
         tabBarStyle: {
-          backgroundColor: dark ? '#1A1A1E' : '#141416',
-          borderTopColor: 'transparent',
+          backgroundColor: dark ? '#1A1A1E' : colors.surfaceContainerLowest,
+          borderTopColor: dark ? 'transparent' : colors.outlineVariant,
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
           height: 68 + insets.bottom,
