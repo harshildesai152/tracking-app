@@ -14,6 +14,7 @@ export const BACKUP_TABLES = [
   'gps_point',
   'activity_stop',
   'activity_photo',
+  'group_track',
   'collection',
   'saved_place',
   'collection_item',

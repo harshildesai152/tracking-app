@@ -29,22 +29,30 @@ export default function TimelineScreen() {
   const [maps, setMaps] = useState(true);
   const [period, setPeriod] = useState<Period>('all');
   const [open, setOpen] = useState(false);
+  // Build 87: only your own lines (as before), or with the group riders' lines saved from group rides.
+  const [group, setGroup] = useState<'me' | 'group'>('me');
+  const [groupCounts, setGroupCounts] = useState<Record<string, number>>({});
   useEffect(() => {
     // A filter from the other side of the Fitness or Travel switch would hide everything.
     if (filter !== 'all' && settings.trackMode !== 'all' && (settings.trackMode === 'fitness') !== (filter === 'outdoor')) setFilter('all');
   }, [settings.trackMode, filter]);
-  const changed = (filter === 'all' ? 0 : 1) + (period === 'all' ? 0 : 1);
+  const changed = (filter === 'all' ? 0 : 1) + (period === 'all' ? 0 : 1) + (group === 'me' ? 0 : 1);
 
   useEffect(() => {
     repos.activities.list({ limit: 1000 }).then((list) => setActivities(list.filter((a) => inMode(a.sport, settings.trackMode))));
   }, [repos, dataVersion, settings.trackMode]);
+  useEffect(() => {
+    repos.groupTracks.counts().then(setGroupCounts).catch(() => setGroupCounts({}));
+  }, [repos, dataVersion]);
 
   const list = useMemo(
     () => {
       const since = period === 'all' ? 0 : Date.now() - PERIOD_DAYS[period] * 86_400_000;
-      return (activities ?? []).filter((a) => a.startedAt >= since && (filter === 'all' || (filter === 'outdoor' ? !isMotorised(a.sport) : a.sport === filter)));
+      return (activities ?? []).filter(
+        (a) => a.startedAt >= since && (filter === 'all' || (filter === 'outdoor' ? !isMotorised(a.sport) : a.sport === filter)) && (group === 'me' || (groupCounts[a.id] ?? 0) > 0),
+      );
     },
-    [activities, filter, period],
+    [activities, filter, period, group, groupCounts],
   );
 
   return (
@@ -66,6 +74,10 @@ export default function TimelineScreen() {
             <Chip key={k} label={k === 'all' ? 'Any time' : PERIOD_LABEL[k]} selected={period === k} onPress={() => setPeriod(k)} />
           ))}
         </SheetRow>
+        <SheetRow title="Group rides">
+          <Chip label="Only me" icon="person" selected={group === 'me'} onPress={() => setGroup('me')} />
+          <Chip label="All group" icon="groups" selected={group === 'group'} onPress={() => setGroup('group')} />
+        </SheetRow>
         <ToggleRow icon="map" title="Small maps" subtitle="A map of each activity in the list" value={maps} onChange={setMaps} />
       </Sheet>
       {!settings.allowOnlineServices ? <Notice icon="cloud-off">Place names are looked up online. Turn on online services in Settings to see them.</Notice> : null}
@@ -75,10 +87,16 @@ export default function TimelineScreen() {
         <Empty
           icon="timeline"
           title={activities.length ? 'Nothing matches' : 'Nothing here yet'}
-          body={activities.length ? 'Try another filter.' : 'Activities you record show up here by day, with start and end times and places.'}
+          body={
+            activities.length
+              ? group === 'group'
+                ? 'Group rides you record from build 87 on show here with the other riders\' lines.'
+                : 'Try another filter.'
+              : 'Activities you record show up here by day, with start and end times and places.'
+          }
         />
       ) : (
-        <Timeline key={`${filter}-${period}`} activities={list} showMaps={maps} />
+        <Timeline key={`${filter}-${period}-${group}`} activities={list} showMaps={maps} showGroup={group === 'group'} />
       )}
     </Screen>
   );

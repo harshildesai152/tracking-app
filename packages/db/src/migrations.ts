@@ -310,6 +310,20 @@ CREATE TABLE music_track (
   created_at INTEGER NOT NULL
 );
 `,
+  // Added in build 87: other riders' tracks from a group ride, saved with your own activity when
+  // you finish. They stay on this phone only and are deleted with the activity.
+  `
+CREATE TABLE group_track (
+  id TEXT PRIMARY KEY,
+  activity_id TEXT NOT NULL REFERENCES activity (id) ON DELETE CASCADE,
+  rider TEXT NOT NULL,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,
+  points TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX group_track_activity ON group_track (activity_id);
+`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

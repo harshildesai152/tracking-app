@@ -186,7 +186,7 @@ class Session {
     if (wantSteps) await ensureStepPermission();
     await startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true, this.settings?.autoPause ?? false);
     const lineColor = this.settings?.recordLineColor ?? null;
-    const id = await repos.activities.start({ sport, routeId: route?.id ?? null, lineColor, elevationSource: 'gps' });
+    const id = await repos.activities.start({ sport, routeId: route?.id || null, lineColor, elevationSource: 'gps' });
     this.recorder = new ActivityRecorder(sport, fixFilterFor(sport));
     this.recorder.start();
     this.autoPause = new AutoPauseDetector(movingThresholdFor(sport));

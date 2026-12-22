@@ -8,6 +8,7 @@
  * Inside the privacy zone (when the rider chose to hide there): nothing is sent.
  * Watching members and phones that are not in a group send nothing.
  */
+import { startGroupTrackSaver } from './groupTracks';
 import { GROUP_SEND_LOW_BATTERY_MS, GROUP_SEND_NEARBY_MS, GROUP_SEND_ONLINE_MS, GroupSender, haversine } from '@tracking/core';
 import { groupBattery } from './groupBattery';
 import { groupRide } from './groupRide';
@@ -92,6 +93,7 @@ export function startGroupSharing(): void {
   if (started) return;
   started = true;
   startGroupRelay();
+  startGroupTrackSaver();
   groupRide.subscribe(sync);
   session.subscribe(sync);
   groupBattery.subscribe(sync);

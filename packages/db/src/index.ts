@@ -1,6 +1,7 @@
 import { ActivityRepository } from './activities';
 import type { SqlDriver } from './driver';
 import { GearRepository } from './gear';
+import { GroupTrackRepository } from './groupTracks';
 import { CollectionRepository, PlaceRepository } from './library';
 import { migrate } from './migrations';
 import { MusicRepository } from './music';
@@ -13,6 +14,7 @@ export * from './activities';
 export * from './backup';
 export * from './driver';
 export * from './gear';
+export * from './groupTracks';
 export * from './ids';
 export * from './library';
 export * from './migrations';
@@ -34,6 +36,7 @@ export interface Repositories {
   cache: CacheRepository;
   gear: GearRepository;
   music: MusicRepository;
+  groupTracks: GroupTrackRepository;
 }
 
 /** Migrates the database and returns every repository over it. */
@@ -51,5 +54,6 @@ export async function openRepositories(db: SqlDriver): Promise<Repositories> {
     cache: new CacheRepository(db),
     gear: new GearRepository(db),
     music: new MusicRepository(db),
+    groupTracks: new GroupTrackRepository(db),
   };
 }

@@ -82,7 +82,7 @@ function StopRows({ info, stopPlaces }: { info: StopInfo; stopPlaces: Record<str
   );
 }
 
-function Entry({ a, place, last, showMap, stopInfo, stopPlaces }: { a: Activity; place?: { start: string; end: string }; last: boolean; showMap: boolean; stopInfo?: StopInfo; stopPlaces: Record<string, string> }) {
+function Entry({ a, place, last, showMap, stopInfo, stopPlaces, showGroup = false }: { a: Activity; place?: { start: string; end: string }; last: boolean; showMap: boolean; stopInfo?: StopInfo; stopPlaces: Record<string, string>; showGroup?: boolean }) {
   const { colors: c, settings } = useApp();
   const f = useFormat();
   const info = SPORT_INFO[a.sport];
@@ -152,7 +152,7 @@ function Entry({ a, place, last, showMap, stopInfo, stopPlaces }: { a: Activity;
           <Stat label={speed ? 'Avg speed' : 'Pace'} value={speed ? f.speed(a.averageSpeed) : f.pace(a.averageSpeed)} />
           {isMotorised(a.sport) ? <Stat label="Top speed" value={f.speed(a.maxSpeed)} /> : <Stat label="Climb" value={f.elevation(a.gain)} />}
         </View>
-        {showMap ? <TrackMap activityId={a.id} height={150} color={activityColor(a)} /> : null}
+        {showMap ? <TrackMap activityId={a.id} height={150} color={activityColor(a)} withGroup={showGroup} /> : null}
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Pressable
             onPress={() => router.push(`/activity/map/${a.id}?view=elevation`)}
@@ -194,7 +194,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** Recorded activities, newest first, grouped by day with start and end times and places. */
-export function Timeline({ activities, pageSize = 8, showMaps = true }: { activities: readonly Activity[]; pageSize?: number; showMaps?: boolean }) {
+export function Timeline({ activities, pageSize = 8, showMaps = true, showGroup = false }: { activities: readonly Activity[]; pageSize?: number; showMaps?: boolean; showGroup?: boolean }) {
   const { colors: c } = useApp();
   const f = useFormat();
   const [count, setCount] = useState(pageSize);
@@ -246,7 +246,7 @@ export function Timeline({ activities, pageSize = 8, showMaps = true }: { activi
             onPress={() => router.push(`/day-replay?ids=${d.items.map((a) => a.id).join(',')}`)}
           />
           {d.items.map((a, i) => (
-            <Entry key={a.id} a={a} place={places[a.id]} last={i === d.items.length - 1} showMap={showMaps} stopInfo={stopInfo[a.id]} stopPlaces={stopPlaces} />
+            <Entry key={a.id} a={a} place={places[a.id]} last={i === d.items.length - 1} showMap={showMaps} stopInfo={stopInfo[a.id]} stopPlaces={stopPlaces} showGroup={showGroup} />
           ))}
         </View>
       ))}

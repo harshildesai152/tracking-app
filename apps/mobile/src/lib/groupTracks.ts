@@ -1,0 +1,51 @@
+/**
+ * Group ride tracks in your timeline (added in build 87). When you finish a recording during a
+ * group ride, the other riders' lines that this phone received during it are saved with your
+ * activity, on this phone only. Nothing new is sent or kept online.
+ */
+import { riderColor, trailForMap } from '@tracking/core';
+import { getRepos } from './db';
+import { groupRide } from './groupRide';
+import { session } from './session';
+
+let current: { id: string; startedAt: number } | null = null;
+let started = false;
+
+async function saveFor(id: string, startedAt: number) {
+  const g = groupRide.snapshot;
+  const me = g.active?.uid;
+  if (!g.active) return;
+  const repos = await getRepos();
+  const a = await repos.activities.get(id);
+  // Only a finished activity (not a discarded one) gets the group's lines.
+  if (!a || a.status !== 'finished') return;
+  const end = (a.startedAt ?? startedAt) + Math.max(a.elapsed, 0) + 10 * 60_000;
+  const from = (a.startedAt ?? startedAt) - 60_000;
+  const tracks = Object.entries(g.riders)
+    .filter(([uid]) => uid !== me)
+    .map(([uid, track]) => {
+      const m = g.members.find((x) => x.uid === uid);
+      const points = trailForMap(track.trail.filter((p) => p.t >= from && p.t <= Math.max(end, a.endedAt ?? 0)));
+      return { rider: uid, name: m?.name ?? 'Rider', color: riderColor(m?.slot ?? 7), points };
+    })
+    .filter((t) => t.points.length >= 2);
+  if (tracks.length) await repos.groupTracks.save(id, tracks);
+}
+
+/** Watches recordings start and end; called once when the app opens. */
+export function startGroupTrackSaver() {
+  if (started) return;
+  started = true;
+  session.subscribe(() => {
+    const s = session.snapshot;
+    if (s.activityId) {
+      if (current?.id !== s.activityId) current = { id: s.activityId, startedAt: s.recording?.startedAt ?? Date.now() };
+      return;
+    }
+    if (!current) return;
+    const done = current;
+    current = null;
+    // The finished activity is written just before the session clears it.
+    setTimeout(() => void saveFor(done.id, done.startedAt).catch(() => {}), 1500);
+  });
+}
