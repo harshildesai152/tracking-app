@@ -1,8 +1,10 @@
 [
   {
-    "title": "White tab bar in the light theme",
+    "title": "White tab bar and group ride invites",
     "items": [
-      "The bottom bar now follows the light theme; dark mode stays as it was"
+      "The bottom bar now follows the light theme; dark mode stays as it was",
+      "Group ride: invite a friend straight from the Group page, no code to copy (friends from Settings, Friends)",
+      "Friends' lines start from your recording, and \"Clear friends' lines\" in the recording menu starts them again"
     ]
   },
   {

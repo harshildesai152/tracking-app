@@ -115,3 +115,37 @@ describe('shared timelines', () => {
     await assertSucceeds(person('alice').ref('shareBox/bob/bbbbbbbbbbbbbbbbbbbb').remove());
   });
 });
+
+describe('group ride invites', () => {
+  const gi = (d, from, to, extra = {}) => d.ref(`groupInvites/${to}/${from}`).set({ code: 'K7QM4TZP', name: from, at: TS, expiresAt: Date.now() + DAY - 60_000, ...extra });
+
+  it('only friends both ways can invite, and only the friend can read', async () => {
+    await assertFails(gi(person('alice'), 'alice', 'bob'));
+    await invite(person('alice'), 'alice', 'bob');
+    await accept(person('bob'), 'bob', 'alice');
+    await assertSucceeds(gi(person('alice'), 'alice', 'bob'));
+    await assertSucceeds(person('bob').ref('groupInvites/bob').get());
+    await assertFails(person('carol').ref('groupInvites/bob').get());
+    await assertFails(gi(person('carol'), 'carol', 'bob'));
+    await assertFails(gi(anon('ghost'), 'ghost', 'bob'));
+  });
+
+  it('refuses a bad code, a wrong sender, a long life or extra fields', async () => {
+    await invite(person('alice'), 'alice', 'bob');
+    await accept(person('bob'), 'bob', 'alice');
+    await assertFails(gi(person('alice'), 'alice', 'bob', { code: 'http://x' }));
+    await assertFails(person('alice').ref('groupInvites/bob/carol').set({ code: 'K7QM4TZP', name: 'c', at: TS, expiresAt: Date.now() + DAY / 2 }));
+    await assertFails(gi(person('alice'), 'alice', 'bob', { expiresAt: Date.now() + 2 * DAY }));
+    await assertFails(gi(person('alice'), 'alice', 'bob', { link: 'x' }));
+  });
+
+  it('lets the friend or the sender delete it, and no one else', async () => {
+    await invite(person('alice'), 'alice', 'bob');
+    await accept(person('bob'), 'bob', 'alice');
+    await gi(person('alice'), 'alice', 'bob');
+    await assertFails(person('carol').ref('groupInvites/bob/alice').remove());
+    await assertSucceeds(person('bob').ref('groupInvites/bob/alice').remove());
+    await gi(person('alice'), 'alice', 'bob');
+    await assertSucceeds(person('alice').ref('groupInvites/bob/alice').remove());
+  });
+});

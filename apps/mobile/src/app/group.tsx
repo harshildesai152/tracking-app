@@ -2,7 +2,7 @@ import { GROUP_MAX_MEMBERS, cleanRiderName, formatGroupCode, normalizeGroupCode,
 import { radii, spacing } from '@tracking/ui-tokens';
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 import { InfoTip } from '../components/InfoTip';
 import { GroupAlertNotice } from '../components/GroupAlertNotice';
@@ -12,6 +12,7 @@ import { useGroupHidden } from '../state/useGroupHidden';
 import { Screen } from '../components/Screen';
 import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, T, ToggleRow } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
+import { timelineShare, type GroupInvite } from '../lib/timelineShare';
 import { useApp } from '../state/app';
 import { useGroupRiders } from '../state/useGroupMap';
 import { useFormat } from '../lib/format';
@@ -135,6 +136,22 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
     }
   };
 
+  const share = useSyncExternalStore(timelineShare.subscribe, () => timelineShare.snapshot);
+  // Build 91: join straight from a friend's invite, no code to copy.
+  const joinInvite = async (i: GroupInvite) => {
+    setCode(i.code);
+    setBusy('join');
+    setError(null);
+    try {
+      await groupRide.join(i.code, saveName(), 'rider');
+      void timelineShare.dismissGroupInvite(i);
+    } catch (e) {
+      setError(groupErrorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <Screen
       back={!inTab}
@@ -147,6 +164,15 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
     >
       {g.gone ? <Notice>{GONE_TEXT[g.gone]}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
+      {share.groupInvites.map((i) => (
+        <Card key={i.from} style={{ gap: spacing.md }}>
+          <T v="titleMd">{`${i.name} invited you to a group ride`}</T>
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button label="Join" icon="login" style={{ flex: 1 }} loading={busy === 'join'} disabled={busy !== null} onPress={() => void joinInvite(i)} />
+            <Button label="Dismiss" kind="outline" style={{ flex: 1 }} disabled={busy !== null} onPress={() => void timelineShare.dismissGroupInvite(i)} />
+          </View>
+        </Card>
+      ))}
       <Field label="Your name in the group" value={name} onChangeText={setName} placeholder="Rider" maxLength={24} autoCapitalize="words" />
       <Card style={{ gap: spacing.md }}>
         <T v="titleLg">Start a group</T>
@@ -240,6 +266,7 @@ function InGroup() {
           <Button label="Share" icon="share" style={{ flex: 1 }} onPress={share} />
         </View>
       </Card>
+      <InviteFriends code={a.code} expiresAt={g.meta?.expiresAt} name={settings.groupName || settings.profileName} />
       {a.role === 'viewer' ? (
         <Notice icon="visibility">You are watching. Your position is not shared. The riders show on the Record map.</Notice>
       ) : recording && hidden ? (
@@ -346,3 +373,46 @@ const st = StyleSheet.create({
   member: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
   dot: { width: 16, height: 16, borderRadius: radii.full, borderWidth: 2, borderColor: '#FFFFFF' },
 });
+
+/** Build 91: send the group code straight to a friend's app (friends from Settings > Friends). */
+function InviteFriends({ code, expiresAt, name }: { code: string; expiresAt?: number; name?: string }) {
+  const s = useSyncExternalStore(timelineShare.subscribe, () => timelineShare.snapshot);
+  const [sent, setSent] = useState<Record<string, boolean>>({});
+  const [sending, setSending] = useState<string | null>(null);
+  const invite = async (uid: string) => {
+    const f = s.friends.find((x) => x.uid === uid);
+    if (!f) return;
+    setSending(uid);
+    const ok = await timelineShare.inviteToGroup(f, code, expiresAt ?? Date.now() + 24 * 3_600_000, name || 'A friend');
+    setSending(null);
+    if (ok) setSent((m) => ({ ...m, [uid]: true }));
+  };
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <T v="titleMd">Invite friends</T>
+      {!s.ready || !s.friends.length ? (
+        <>
+          <T tone="muted">Invite friends straight to their app, no code to copy. Add them first in Settings, Friends.</T>
+          <Button label="Open Friends" icon="people" kind="tonal" onPress={() => router.push('/friends')} />
+        </>
+      ) : (
+        s.friends.map((f) => (
+          <View key={f.uid} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <T style={{ flex: 1 }} numberOfLines={1}>
+              {f.name}
+            </T>
+            <Button
+              compact
+              label={sent[f.uid] ? 'Invited' : 'Invite'}
+              icon={sent[f.uid] ? 'check' : 'send'}
+              kind={sent[f.uid] ? 'tonal' : 'primary'}
+              loading={sending === f.uid}
+              disabled={sending !== null || !!sent[f.uid]}
+              onPress={() => void invite(f.uid)}
+            />
+          </View>
+        ))
+      )}
+    </Card>
+  );
+}

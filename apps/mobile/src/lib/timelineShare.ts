@@ -62,6 +62,14 @@ export interface Received {
   error?: string;
 }
 
+/** Build 91: a friend's invite to join their group ride, straight in the app. */
+export interface GroupInvite {
+  from: string;
+  name: string;
+  code: string;
+  expiresAt: number;
+}
+
 export interface SentInvite {
   email: string;
   key: string;
@@ -75,6 +83,7 @@ export interface ShareState {
   invites: Invite[];
   sent: SentInvite[];
   received: Received[];
+  groupInvites: GroupInvite[];
   busy: boolean;
   error: string | null;
   notice: string | null;
@@ -108,6 +117,7 @@ let state: ShareState = {
   invites: [],
   sent: readJson<SentInvite[]>(SENT_INVITES, []),
   received: readJson<Received[]>(RECEIVED, []),
+  groupInvites: [],
   busy: false,
   error: null,
   notice: null,
@@ -202,7 +212,7 @@ export const timelineShare = {
     if (!who) {
       watching?.stop.forEach((s) => s());
       watching = null;
-      if (state.ready || state.friends.length || state.invites.length) setState({ ready: false, friends: [], invites: [] });
+      if (state.ready || state.friends.length || state.invites.length || state.groupInvites.length) setState({ ready: false, friends: [], invites: [], groupInvites: [] });
       return;
     }
     if (!state.ready) setState({ ready: true });
@@ -243,6 +253,23 @@ export const timelineShare = {
           ),
         );
       }
+      stop.push(
+        onValue(
+          ref(db, `groupInvites/${who.uid}`),
+          (snap) => {
+            const v = (snap.val() ?? {}) as Record<string, { name?: unknown; code?: unknown; expiresAt?: unknown }>;
+            const now = Date.now();
+            const groupInvites: GroupInvite[] = [];
+            for (const [from, i] of Object.entries(v)) {
+              const ok = typeof i?.code === 'string' && /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/.test(i.code) && typeof i.expiresAt === 'number' && i.expiresAt > now;
+              if (!ok) void remove(ref(db, `groupInvites/${who.uid}/${from}`)).catch(() => {});
+              else groupInvites.push({ from, name: cleanShareName(typeof i.name === 'string' ? i.name : null, 'A friend'), code: i.code as string, expiresAt: i.expiresAt as number });
+            }
+            setState({ groupInvites });
+          },
+          () => {},
+        ),
+      );
       stop.push(
         onValue(
           ref(db, `shareBox/${who.uid}`),
@@ -348,6 +375,30 @@ export const timelineShare = {
     } catch (e) {
       setState({ error: errText(e) });
     }
+  },
+
+  /** Invites a friend to the group ride you are in (build 91). They see it on their Group page. */
+  async inviteToGroup(f: Friend, code: string, expiresAt: number, name: string): Promise<boolean> {
+    const who = me();
+    if (!who) {
+      setState({ error: 'Sign in with a confirmed email account first.' });
+      return false;
+    }
+    try {
+      const until = Math.min(expiresAt, Date.now() + 24 * 3_600_000 - 60_000);
+      await set(ref(firebaseServices().db, `groupInvites/${f.uid}/${who.uid}`), { code, name: cleanShareName(name, 'A friend'), at: serverTimestamp(), expiresAt: until });
+      setState({ notice: `Invited ${f.name}. They see it on their Group page.`, error: null });
+      return true;
+    } catch (e) {
+      setState({ error: errText(e) });
+      return false;
+    }
+  },
+
+  async dismissGroupInvite(i: GroupInvite) {
+    const who = me();
+    if (!who) return;
+    await remove(ref(firebaseServices().db, `groupInvites/${who.uid}/${i.from}`)).catch(() => {});
   },
 
   /** Locks a timeline for one friend and leaves it in the box for their phone to pick up. */

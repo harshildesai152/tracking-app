@@ -72,9 +72,27 @@ export function useGroupRiders(me: LatLng | null): GroupRider[] {
   }, [on, g.members, g.riders, myId, now, me?.lat, me?.lon]);
 }
 
-/** Pins and trail lines for the other riders, to add to a map. */
-export function useGroupMapLayers(me: LatLng | null): { pins: MapPin[]; lines: MapLine[]; riders: GroupRider[] } {
+/** Build 91: friends' lines drawn before this time are hidden on the map ("Clear friends' lines"). */
+let linesClearedAt = 0;
+const clearListeners = new Set<() => void>();
+export function clearGroupLines() {
+  linesClearedAt = Date.now();
+  for (const l of clearListeners) l();
+}
+
+/**
+ * Pins and trail lines for the other riders, to add to a map. `since` (build 91) leaves out the part
+ * of each line from before that time, such as before your own recording started.
+ */
+export function useGroupMapLayers(me: LatLng | null, since = 0): { pins: MapPin[]; lines: MapLine[]; riders: GroupRider[] } {
   const g = useGroupRide();
+  const [cleared, setCleared] = useState(linesClearedAt);
+  useEffect(() => {
+    const l = () => setCleared(linesClearedAt);
+    clearListeners.add(l);
+    return () => void clearListeners.delete(l);
+  }, []);
+  const from = Math.max(since, cleared);
   const riders = useGroupRiders(me);
   const f = useFormat();
   const lines = useMemo(() => {
@@ -82,12 +100,12 @@ export function useGroupMapLayers(me: LatLng | null): { pins: MapPin[]; lines: M
     for (const r of riders) {
       // GPS drift while a rider stands still is not drawn as movement, and (build 89) a gap or a
       // jump starts a new piece, so an old spot is never joined to the newest by a straight line.
-      trailLinesForMap(g.riders[r.uid]?.trail ?? []).forEach((points, i) =>
+      trailLinesForMap((g.riders[r.uid]?.trail ?? []).filter((p) => p.t >= from)).forEach((points, i) =>
         out.push({ id: `group-${r.uid}${i ? `-${i}` : ''}`, points, color: r.color, width: 4, opacity: r.freshness === 'lost' ? 0.5 : 0.9 }),
       );
     }
     return out;
-  }, [riders.map((r) => `${r.uid}:${r.color}:${r.freshness}`).join(','), g.riders]);
+  }, [riders.map((r) => `${r.uid}:${r.color}:${r.freshness}`).join(','), g.riders, from]);
   const pins: MapPin[] = riders
     .filter((r): r is GroupRider & { at: LatLng } => r.at !== null)
     .map((r) => ({

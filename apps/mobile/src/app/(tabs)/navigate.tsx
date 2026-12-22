@@ -26,7 +26,7 @@ import { trackLines } from '../../lib/trackLines';
 import { useLiveOrHome } from '../../lib/useLiveOrHome';
 import { inMode, OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
-import { useGroupMapLayers } from '../../state/useGroupMap';
+import { clearGroupLines, useGroupMapLayers } from '../../state/useGroupMap';
 import { useGroupRide } from '../../state/useGroupRide';
 import { useSession } from '../../state/useSession';
 
@@ -452,7 +452,8 @@ function Recording() {
   }, [settings.keepScreenOn]);
 
   // Other riders in a group ride, if any. Empty when not in a group.
-  const group = useGroupMapLayers(s.lastFix);
+  // Friends' lines start from when your recording started (build 91), so old lines don't clutter the map.
+  const group = useGroupMapLayers(s.lastFix, rec?.startedAt ?? 0);
   const lines = useMemo(() => {
     const out: MapLine[] = [...group.lines];
     if (s.route) out.push({ id: 'route', points: s.route.coordinates, color: c.primary, width: 6, arrows: true });
@@ -758,6 +759,9 @@ function Recording() {
               ? { key: 'type', label: 'Change activity type', hint: `Now ${SPORT_INFO[rec.sport].label.toLowerCase()}. Picked the wrong one? Nothing recorded is lost.`, icon: SPORT_INFO[rec.sport].icon, onPress: () => setTypeSheet(true) }
               : null,
             { key: 'stop', label: 'Add a stop here', hint: 'Mark where you are, with photos and a note', icon: 'add-location-alt', loading: adding, onPress: () => void addStop() },
+            group.lines.length
+              ? { key: 'clear-group', label: "Clear friends' lines", hint: 'Their lines start again from now. Their dots stay, and their full routes are still saved when you finish.', icon: 'layers-clear', onPress: () => (clearGroupLines(), setMenu(false)) }
+              : null,
             s.route?.id
               ? {
                   key: 'note',
