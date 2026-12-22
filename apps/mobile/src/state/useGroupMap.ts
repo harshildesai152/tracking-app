@@ -1,4 +1,4 @@
-import { GROUP_MAX_MEMBERS, haversine, lastSeenText, predictPosition, riderAgeMs, riderColor, riderFreshness, trailForMap, type LatLng } from '@tracking/core';
+import { GROUP_MAX_MEMBERS, haversine, lastSeenText, predictPosition, riderAgeMs, riderColor, riderFreshness, trailLinesForMap, type LatLng } from '@tracking/core';
 import { createElement, useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { RiderPin } from '../components/RiderPin';
@@ -80,9 +80,11 @@ export function useGroupMapLayers(me: LatLng | null): { pins: MapPin[]; lines: M
   const lines = useMemo(() => {
     const out: MapLine[] = [];
     for (const r of riders) {
-      // GPS drift while a rider stands still is not drawn as movement.
-      const trail = trailForMap(g.riders[r.uid]?.trail ?? []);
-      if (trail.length >= 2) out.push({ id: `group-${r.uid}`, points: trail, color: r.color, width: 4, opacity: r.freshness === 'lost' ? 0.5 : 0.9 });
+      // GPS drift while a rider stands still is not drawn as movement, and (build 89) a gap or a
+      // jump starts a new piece, so an old spot is never joined to the newest by a straight line.
+      trailLinesForMap(g.riders[r.uid]?.trail ?? []).forEach((points, i) =>
+        out.push({ id: `group-${r.uid}${i ? `-${i}` : ''}`, points, color: r.color, width: 4, opacity: r.freshness === 'lost' ? 0.5 : 0.9 }),
+      );
     }
     return out;
   }, [riders.map((r) => `${r.uid}:${r.color}:${r.freshness}`).join(','), g.riders]);

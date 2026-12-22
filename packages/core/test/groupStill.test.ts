@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { destination, haversine } from '../src/geo';
-import { applyPosition, trailForMap, type GroupPosition, type GroupState } from '../src/groupRide';
+import { applyPosition, trailForMap, trailLinesForMap, type GroupPosition, type GroupState } from '../src/groupRide';
 import { keepTrailPoint } from '../src/groupSender';
 
 function rng(seed: number) {
@@ -88,5 +88,28 @@ describe('standing still by the rider\x27s own speed (build 81)', () => {
   it('keeps drawing riders whose phone sends no speed, as before', () => {
     const trail = Array.from({ length: 20 }, (_, i) => at(i + 1, i * 40, 0));
     expect(trailForMap(trail).length).toBeGreaterThan(5);
+  });
+});
+
+describe('pieces of a friend\x27s line (build 89)', () => {
+  const at = (seq: number, t: number, north: number, accuracy = 8) => ({ rider: 'riderL', seq, t, lat: 21.2 + north / 111_320, lon: 72.8, accuracy, speed: 1.3 });
+
+  it('does not join an old spot far away to the newest positions', () => {
+    const old = at(1, 0, -2000);
+    const walk = Array.from({ length: 12 }, (_, i) => at(i + 2, 600_000 + i * 10_000, i * 13));
+    const lines = trailLinesForMap([old, ...walk]);
+    expect(lines.length).toBe(1);
+    expect(lines[0]!.every((p) => p.lat > 21.19)).toBe(true);
+  });
+
+  it('leaves out a rough first fix and a GPS jump', () => {
+    const rough = at(1, 0, -1500, 900);
+    const walk = Array.from({ length: 12 }, (_, i) => at(i + 2, 10_000 + i * 10_000, i * 13));
+    expect(trailLinesForMap([rough, ...walk]).flat().every((p) => p.lat > 21.19)).toBe(true);
+  });
+
+  it('draws a normal walk in one piece, as before', () => {
+    const walk = Array.from({ length: 20 }, (_, i) => at(i + 1, i * 10_000, i * 15));
+    expect(trailLinesForMap(walk)).toEqual([trailForMap(walk)]);
   });
 });

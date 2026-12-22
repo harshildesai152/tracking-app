@@ -344,6 +344,38 @@ export function trailForMap(trail: readonly GroupPosition[]): LatLng[] {
   return out;
 }
 
+/** A gap this long between two of a rider's positions starts a new piece of line (build 89). */
+export const GROUP_TRAIL_GAP_MS = 120_000;
+/** Faster than this between two positions is a GPS jump, not travel. */
+export const GROUP_TRAIL_MAX_MPS = 70;
+/** Positions rougher than this (a first network fix, say) are left out of the line. */
+export const GROUP_TRAIL_MAX_ACCURACY_M = 100;
+
+/**
+ * The trail split where the rider wasn't heard for a while or jumped, so an old spot is never
+ * joined to the newest one by a long straight line. Each piece is cleaned like trailForMap, and
+ * pieces too short to draw are left out.
+ */
+export function trailLinesForMap(trail: readonly GroupPosition[]): LatLng[][] {
+  const pieces: GroupPosition[][] = [];
+  let cur: GroupPosition[] = [];
+  for (const p of trail) {
+    if (finite(p.accuracy) && p.accuracy > GROUP_TRAIL_MAX_ACCURACY_M) continue;
+    const prev = cur[cur.length - 1];
+    if (prev) {
+      const dt = (p.t - prev.t) / 1000;
+      const d = haversine(prev, p);
+      if (dt * 1000 > GROUP_TRAIL_GAP_MS || (dt > 0 ? d / dt > GROUP_TRAIL_MAX_MPS : d > 200)) {
+        pieces.push(cur);
+        cur = [];
+      }
+    }
+    cur.push(p);
+  }
+  if (cur.length) pieces.push(cur);
+  return pieces.map((x) => trailForMap(x)).filter((l) => l.length >= 2);
+}
+
 export function removeRider(state: GroupState, rider: string): GroupState {
   if (!(rider in state)) return state;
   const { [rider]: _gone, ...rest } = state;

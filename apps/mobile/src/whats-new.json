@@ -1,5 +1,11 @@
 [
   {
+    "title": "Friends' lines fixed",
+    "items": [
+      "A friend's line no longer draws a long straight jump from an old spot to where they are now"
+    ]
+  },
+  {
     "title": "A new look",
     "items": [
       "A cleaner, Apple-style design on every page: system colours, white cards on grey, rounded buttons and your phone's own font",

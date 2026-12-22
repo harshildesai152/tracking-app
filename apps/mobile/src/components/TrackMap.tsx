@@ -51,7 +51,7 @@ export function TrackMap({ activityId, height = 190, color, withGroup = false }:
       )}
       {group.length ? (
         <View style={{ position: 'absolute', left: 8, bottom: 8, right: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} pointerEvents="none">
-          {group.map((g) => (
+          {group.filter((g, i) => group.findIndex((x) => x.rider === g.rider) === i).map((g) => (
             <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: c.surface, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: g.color }} />
               <T v="labelSm">{g.name}</T>

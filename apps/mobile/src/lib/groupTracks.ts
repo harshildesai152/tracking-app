@@ -3,7 +3,7 @@
  * group ride, the other riders' lines that this phone received during it are saved with your
  * activity, on this phone only. Nothing new is sent or kept online.
  */
-import { riderColor, trailForMap } from '@tracking/core';
+import { riderColor, trailLinesForMap } from '@tracking/core';
 import { getRepos } from './db';
 import { groupRide } from './groupRide';
 import { session } from './session';
@@ -23,10 +23,10 @@ async function saveFor(id: string, startedAt: number) {
   const from = (a.startedAt ?? startedAt) - 60_000;
   const tracks = Object.entries(g.riders)
     .filter(([uid]) => uid !== me)
-    .map(([uid, track]) => {
+    .flatMap(([uid, track]) => {
       const m = g.members.find((x) => x.uid === uid);
-      const points = trailForMap(track.trail.filter((p) => p.t >= from && p.t <= Math.max(end, a.endedAt ?? 0)));
-      return { rider: uid, name: m?.name ?? 'Rider', color: riderColor(m?.slot ?? 7), points };
+      // Each unbroken piece of the rider's line is kept on its own (build 89).
+      return trailLinesForMap(track.trail.filter((p) => p.t >= from && p.t <= Math.max(end, a.endedAt ?? 0))).map((points) => ({ rider: uid, name: m?.name ?? 'Rider', color: riderColor(m?.slot ?? 7), points }));
     })
     .filter((t) => t.points.length >= 2);
   if (tracks.length) await repos.groupTracks.save(id, tracks);
