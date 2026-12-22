@@ -44,10 +44,10 @@ export function Screen({
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
       {title !== undefined ? (
-        <View style={[s.header, { paddingTop: insets.top + spacing.sm, backgroundColor: c.surfaceContainerLowest, borderBottomColor: c.outlineVariant }]}>
+        <View style={[s.header, { paddingTop: insets.top + spacing.sm, backgroundColor: c.surface, borderBottomColor: c.outlineVariant }]}>
           {back ? <IconButton icon="arrow-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} /> : null}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <T v="headlineSm" numberOfLines={1}>
+            <T v="headlineMd" numberOfLines={1}>
               {title}
             </T>
             {subtitle ? (

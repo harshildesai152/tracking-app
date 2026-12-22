@@ -27,11 +27,14 @@ const FONT_FILES: Record<string, Record<string, string>> = {
 export function typeStyle(variant: TypeVariant): TextStyle {
   const t = typography[variant];
   const files = FONT_FILES[t.family] ?? {};
+  // Apple-style look (build 88): headings and text use the phone's own system font; numbers keep the mono font.
+  const system = t.family !== 'mono';
   return {
     fontSize: t.fontSize,
     lineHeight: t.lineHeight,
     letterSpacing: t.letterSpacing,
-    fontFamily: files[t.fontWeight] ?? Object.values(files)[0] ?? fontFamilies.body,
+    ...(system ? { fontWeight: t.fontWeight } : {}),
+    fontFamily: system ? undefined : files[t.fontWeight] ?? Object.values(files)[0] ?? fontFamilies.body,
     fontVariant: t.family === 'mono' ? ['tabular-nums'] : undefined,
   };
 }
@@ -309,8 +312,8 @@ export function ListRow({
   const content = (
     <>
       {leading ?? (icon ? (
-        <View style={[styles.rowIcon, { backgroundColor: c.surfaceContainer }]}>
-          <Icon name={icon} size={20} color={iconColor ?? c.primary} />
+        <View style={[styles.rowIcon, { backgroundColor: iconColor ?? c.primary }]}>
+          <Icon name={icon} size={18} color="#FFFFFF" />
         </View>
       ) : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -428,15 +431,15 @@ export function Notice({ tone = 'info', icon, children }: { tone?: 'info' | 'war
 
 export const styles = StyleSheet.create({
   button: {
-    minHeight: 48,
-    borderRadius: radii.full,
+    minHeight: 50,
+    borderRadius: radii.md,
     paddingHorizontal: spacing.xl,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  buttonCompact: { minHeight: 36, paddingHorizontal: spacing.lg },
+  buttonCompact: { minHeight: 34, paddingHorizontal: spacing.lg, borderRadius: radii.full },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -447,15 +450,15 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pill: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radii.full },
-  card: { borderRadius: radii.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg, gap: spacing.sm },
-  statRow: { flexDirection: 'row', borderRadius: radii.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.md, gap: spacing.sm },
+  card: { borderRadius: radii.lg, borderWidth: 0, padding: spacing.lg, gap: spacing.sm },
+  statRow: { flexDirection: 'row', borderRadius: radii.lg, borderWidth: 0, padding: spacing.md, gap: spacing.sm },
   statCell: { flex: 1, minWidth: 0 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, minHeight: 56 },
-  rowIcon: { width: 40, height: 40, borderRadius: radii.md, alignItems: 'center', justifyContent: 'center' },
-  segmented: { flexDirection: 'row', borderRadius: radii.full, padding: 3, gap: 2 },
-  segment: { flex: 1, flexDirection: 'row', gap: spacing.xs, alignItems: 'center', justifyContent: 'center', height: 36, borderRadius: radii.full },
-  input: { borderWidth: 1, borderRadius: radii.md, paddingHorizontal: spacing.md, paddingVertical: spacing.md, minHeight: 48 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, minHeight: 52 },
+  rowIcon: { width: 30, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  segmented: { flexDirection: 'row', borderRadius: 9, padding: 2, gap: 2 },
+  segment: { flex: 1, flexDirection: 'row', gap: spacing.xs, alignItems: 'center', justifyContent: 'center', height: 32, borderRadius: 7 },
+  input: { borderWidth: 1, borderRadius: radii.base, paddingHorizontal: spacing.md, paddingVertical: spacing.md, minHeight: 48 },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.section, paddingHorizontal: spacing.xl },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   notice: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, alignItems: 'flex-start' },

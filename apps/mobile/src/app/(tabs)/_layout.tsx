@@ -23,8 +23,8 @@ export default function TabsLayout() {
   const icon = (name: IconName, override?: string) =>
     function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
       return (
-        <View style={{ width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.primaryContainer : 'transparent' }}>
-          <MaterialIcons name={name} size={24} color={override ?? (focused ? colors.onPrimaryContainer : (color as string))} />
+        <View style={{ width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
+          <MaterialIcons name={name} size={24} color={override ?? (focused ? colors.primary : (color as string))} />
         </View>
       );
     };
