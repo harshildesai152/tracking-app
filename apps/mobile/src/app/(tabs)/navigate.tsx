@@ -1,5 +1,7 @@
 import { caloriesBurned, formatClock, maneuverAction, NOTE_KIND_LABEL, type Sport } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
+import * as Battery from 'expo-battery';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -496,6 +498,19 @@ function Recording() {
     }, 4000);
     return () => clearTimeout(t);
   }, [settings.liveUpdateTipClosed]);
+  // Build 93: battery saver often stops GPS with the screen off, which draws dashed straight lines. Say so during a recording.
+  const [batterySaver, setBatterySaver] = useState(false);
+  const recording = !!rec;
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !recording) return;
+    let alive = true;
+    Battery.isBatteryOptimizationEnabledAsync()
+      .then((on) => alive && setBatterySaver(on))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [recording]);
   const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null);
   const saveNote = async (d: NoteDraft) => {
     const routeId = s.route?.id;
@@ -697,6 +712,27 @@ function Recording() {
           />
         ) : null}
         {s.rerouteError && !nav?.offRoute ? <Notice tone="warning">{s.rerouteError}</Notice> : null}
+        {group.lines.length ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, alignItems: 'center' }}>
+            {[{ uid: 'me', name: 'You (with arrows)', color: s.lineColor ?? c.secondary }, ...group.riders.filter((r) => group.lines.some((l) => l.id === `group-${r.uid}` || l.id.startsWith(`group-${r.uid}-`)))].map((r) => (
+              <View key={r.uid} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                <View style={{ width: 16, height: 4, borderRadius: 2, backgroundColor: r.color }} />
+                <T v="labelMd" tone="muted">
+                  {r.name}
+                </T>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {batterySaver ? (
+          <View style={{ gap: spacing.xs }}>
+            <Notice icon="battery-alert" tone="warning">Battery saver can stop GPS when the screen is off. Those parts show as dashed straight lines. Set this app to no battery limits.</Notice>
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Button label="Open settings" icon="settings" kind="tonal" compact style={{ flex: 1 }} onPress={() => void IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS).catch(() => {}).then(() => Battery.isBatteryOptimizationEnabledAsync().then(setBatterySaver).catch(() => {}))} />
+              <Button label="Not now" kind="outline" compact style={{ flex: 1 }} onPress={() => setBatterySaver(false)} />
+            </View>
+          </View>
+        ) : null}
         <GroupAlertNotice />
         {liveOff && !settings.liveUpdateTipClosed ? (
           <View style={{ gap: spacing.xs }}>
