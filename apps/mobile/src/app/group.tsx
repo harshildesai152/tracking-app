@@ -137,6 +137,8 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
   };
 
   const share = useSyncExternalStore(timelineShare.subscribe, () => timelineShare.snapshot);
+  // Build 94: make sure invites are being listened for whenever this page opens.
+  useEffect(() => timelineShare.sync(), []);
   // Build 91: join straight from a friend's invite, no code to copy.
   const joinInvite = async (i: GroupInvite) => {
     setCode(i.code);

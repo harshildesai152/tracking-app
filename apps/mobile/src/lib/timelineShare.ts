@@ -188,6 +188,43 @@ function inviteFrom(from: string, v: unknown): Invite | null {
 }
 
 let watching: { uid: string; stop: Unsubscribe[] } | null = null;
+
+/**
+ * Build 94: the group invite listener is kept apart and started again when it stops. Firebase drops a
+ * listener for good when a read is refused (for example before the new rules were published), so
+ * before this a phone saw no invites until the app was closed and opened again.
+ */
+let groupInviteWatch: { uid: string; stop: Unsubscribe } | null = null;
+let groupInviteRetry: ReturnType<typeof setTimeout> | null = null;
+function armGroupInvites(uid: string) {
+  if (groupInviteWatch?.uid === uid) return;
+  groupInviteWatch?.stop();
+  const { db } = firebaseServices();
+  const stop = onValue(
+    ref(db, `groupInvites/${uid}`),
+    (snap) => {
+      const v = (snap.val() ?? {}) as Record<string, { name?: unknown; code?: unknown; expiresAt?: unknown }>;
+      const now = Date.now();
+      const groupInvites: GroupInvite[] = [];
+      for (const [from, i] of Object.entries(v)) {
+        const ok = typeof i?.code === 'string' && /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/.test(i.code) && typeof i.expiresAt === 'number' && i.expiresAt > now;
+        if (!ok) void remove(ref(db, `groupInvites/${uid}/${from}`)).catch(() => {});
+        else groupInvites.push({ from, name: cleanShareName(typeof i.name === 'string' ? i.name : null, 'A friend'), code: i.code as string, expiresAt: i.expiresAt as number });
+      }
+      setState({ groupInvites });
+    },
+    () => {
+      // Refused or dropped: listen again in 30 seconds, or sooner when sync runs.
+      if (groupInviteWatch?.stop === stop) groupInviteWatch = null;
+      if (groupInviteRetry) clearTimeout(groupInviteRetry);
+      groupInviteRetry = setTimeout(() => {
+        groupInviteRetry = null;
+        timelineShare.sync();
+      }, 30_000);
+    },
+  );
+  groupInviteWatch = { uid, stop };
+}
 let syncing = false;
 
 export const timelineShare = {
@@ -212,6 +249,8 @@ export const timelineShare = {
     if (!who) {
       watching?.stop.forEach((s) => s());
       watching = null;
+      groupInviteWatch?.stop();
+      groupInviteWatch = null;
       if (state.ready || state.friends.length || state.invites.length || state.groupInvites.length) setState({ ready: false, friends: [], invites: [], groupInvites: [] });
       return;
     }
@@ -255,23 +294,6 @@ export const timelineShare = {
       }
       stop.push(
         onValue(
-          ref(db, `groupInvites/${who.uid}`),
-          (snap) => {
-            const v = (snap.val() ?? {}) as Record<string, { name?: unknown; code?: unknown; expiresAt?: unknown }>;
-            const now = Date.now();
-            const groupInvites: GroupInvite[] = [];
-            for (const [from, i] of Object.entries(v)) {
-              const ok = typeof i?.code === 'string' && /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/.test(i.code) && typeof i.expiresAt === 'number' && i.expiresAt > now;
-              if (!ok) void remove(ref(db, `groupInvites/${who.uid}/${from}`)).catch(() => {});
-              else groupInvites.push({ from, name: cleanShareName(typeof i.name === 'string' ? i.name : null, 'A friend'), code: i.code as string, expiresAt: i.expiresAt as number });
-            }
-            setState({ groupInvites });
-          },
-          () => {},
-        ),
-      );
-      stop.push(
-        onValue(
           ref(db, `shareBox/${who.uid}`),
           (snap) => {
             if (snap.exists()) void timelineShare.receive();
@@ -281,6 +303,7 @@ export const timelineShare = {
       );
       watching = { uid: who.uid, stop };
     }
+    armGroupInvites(who.uid);
     void timelineShare.cleanup();
   },
 

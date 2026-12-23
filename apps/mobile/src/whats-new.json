@@ -1,5 +1,11 @@
 [
   {
+    "title": "Group invites show up",
+    "items": [
+      "A friend's group ride invite now shows on the Group page even if the app was open before the invite feature was switched on"
+    ]
+  },
+  {
     "title": "Which line is whose",
     "items": [
       "While you record in a group, a small key shows your line (with arrows) and each friend's line by colour",
