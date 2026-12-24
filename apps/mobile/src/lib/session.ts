@@ -191,6 +191,10 @@ class Session {
     this.recorder.start();
     this.autoPause = new AutoPauseDetector(movingThresholdFor(sport));
     this.fixAt = null;
+    // Build 96: if no position has come 20 seconds after starting, start the location updates once more.
+    setTimeout(() => {
+      if (this.recorder && this.fixAt === null) void startLocationUpdates(this.settings?.gpsMode ?? 'high', this.settings?.backgroundTracking ?? true, this.settings?.autoPause ?? false).catch(() => {});
+    }, 20_000);
     this.lastSplit = { distance: 0, elapsed: 0 };
     this.routeNotes = [];
     this.announcedNotes = new Set();

@@ -68,7 +68,9 @@ const ACCURACY = {
  */
 export async function startLocationUpdates(mode: keyof typeof ACCURACY, background = true, whileStill = false): Promise<void> {
   await ensureLocationPermission(background);
-  if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) return;
+  // Build 96: a registration left over from before (after an app update, or the app being closed)
+  // can say "started" while no positions come, so recording waited for GPS for ever. Start afresh.
+  if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => {});
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {
     ...ACCURACY[mode],
     ...(whileStill ? { distanceInterval: 0 } : {}),

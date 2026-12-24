@@ -1,5 +1,11 @@
 [
   {
+    "title": "Recording starts getting GPS",
+    "items": [
+      "Fixed a recording that could stay on \"Waiting for GPS\" after an app update or after the app was closed. Location starts fresh each time you record, and again if nothing comes in 20 seconds"
+    ]
+  },
+  {
     "title": "Clear friends' lines after you finish",
     "items": [
       "\"Clear friends' lines\" is now also in the map's three-dot menu when you are not recording, so a friend's line can be hidden after your own ride ends"
