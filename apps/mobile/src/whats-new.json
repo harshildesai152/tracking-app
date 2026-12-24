@@ -1,5 +1,11 @@
 [
   {
+    "title": "Clear friends' lines after you finish",
+    "items": [
+      "\"Clear friends' lines\" is now also in the map's three-dot menu when you are not recording, so a friend's line can be hidden after your own ride ends"
+    ]
+  },
+  {
     "title": "Group invites show up",
     "items": [
       "A friend's group ride invite now shows on the Group page even if the app was open before the invite feature was switched on"

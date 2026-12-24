@@ -146,7 +146,7 @@ function useDragSheet(collapsed: boolean, onChange: (collapsed: boolean) => void
 const TRACK_SPORTS: Sport[] = ['car', 'two-wheeler', ...OUTDOOR_SPORTS, 'transit'];
 
 /** The extra options of the Navigate panel, in a sheet that opens from the three-dot button. */
-function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+function MoreSheet({ open, onClose, friendLines = false }: { open: boolean; onClose: () => void; friendLines?: boolean }) {
   const { colors: c, settings, setSetting } = useApp();
   const insets = useSafeAreaInsets();
   const go = (href: string) => {
@@ -155,6 +155,8 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   };
   const palette = useChartColors();
   const links: Array<{ key: string; label: string; hint: string; icon: IconName; href: string }> = [
+    // Build 95: friends' lines can be cleared here too, after your own recording has ended.
+    ...(friendLines ? [{ key: 'clear-group', label: "Clear friends' lines", hint: 'Hide their lines up to now. Their dots stay', icon: 'layers-clear' as IconName, href: '' }] : []),
     { key: 'history', label: 'Route history', hint: 'Show and follow your recorded routes', icon: 'layers', href: '/history' },
     { key: 'timeline', label: 'Timeline', hint: 'Your activities by day', icon: 'timeline', href: '/timeline' },
     { key: 'layers', label: 'Map layers', hint: 'Change how the map looks', icon: 'map', href: '/layers' },
@@ -184,7 +186,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
             return (
               <Pressable
                 key={l.key}
-                onPress={() => (l.key === 'music' ? (onClose(), openMusic(settings.musicMode)) : go(l.href))}
+                onPress={() => (l.key === 'music' ? (onClose(), openMusic(settings.musicMode)) : l.key === 'clear-group' ? (clearGroupLines(), onClose()) : go(l.href))}
                 accessibilityRole="button"
                 accessibilityLabel={l.label}
                 style={({ pressed }) => [st.linkRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.outlineVariant }, pressed && { opacity: 0.6 }]}
@@ -378,7 +380,7 @@ function Idle() {
           </Animated.View>
         </View>
       </Animated.View>
-      <MoreSheet open={more} onClose={() => setMore(false)} />
+      <MoreSheet open={more} onClose={() => setMore(false)} friendLines={group.lines.length > 0} />
       <MenuSheet
         open={sportOpen}
         onClose={() => setSportOpen(false)}
