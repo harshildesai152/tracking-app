@@ -20,6 +20,8 @@ import { session } from './session';
 let onlineSender: GroupSender | null = null;
 let nearbySender: GroupSender | null = null;
 let senderKey = '';
+/** Build 97: true once the paused position went out, so nothing more is sent while paused. */
+let pausedSent = false;
 let nearbyWanted = false;
 let nearbyCode = '';
 let started = false;
@@ -80,11 +82,15 @@ function sync() {
   }
   const inZone = !!(hideZone && hideZone.radius > 0 && fix && haversine(fix, hideZone) < hideZone.radius);
   setHidden(inZone && !!onlineSender);
-  if (s.recording && fix && fix.time !== undefined && !inZone) {
-    // While the recording is paused (auto-pause means you stopped), friends see your dot but no new line.
-    const f = { ...fix, time: fix.time, still: s.recording.status === 'paused' };
+  const paused = s.recording?.status === 'paused';
+  if (!paused) pausedSent = false;
+  if (s.recording && fix && fix.time !== undefined && !inZone && !(paused && pausedSent)) {
+    // Build 97: when the recording is paused, one last position marked paused goes out, then nothing
+    // until you resume, so the server gets no writes and friends see you as paused.
+    const f = { ...fix, time: paused ? Math.max(fix.time, Date.now()) : fix.time, still: paused, paused };
     onlineSender?.offer(f);
     nearbySender?.offer(f);
+    if (paused) pausedSent = true;
   }
 }
 

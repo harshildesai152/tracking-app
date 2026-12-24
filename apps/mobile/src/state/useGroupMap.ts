@@ -18,6 +18,8 @@ export interface GroupRider {
   freshness: 'live' | 'stale' | 'lost';
   /** How the newest position came: over the internet or from a phone close by. */
   via: 'online' | 'nearby' | null;
+  /** Build 97: the rider paused their recording. */
+  paused: boolean;
 }
 
 /** Ticks once a second while the group has riders, so positions glide and "seen" times count up. */
@@ -57,6 +59,7 @@ export function useGroupRiders(me: LatLng | null): GroupRider[] {
         seen: lastSeenText(age),
         freshness,
         via: track?.via ?? null,
+        paused: !!track?.latest?.paused,
       });
     }
     // Riders heard only from phones close by, before this phone has the member list (no internet yet).
@@ -66,7 +69,7 @@ export function useGroupRiders(me: LatLng | null): GroupRider[] {
       const age = riderAgeMs(track, now);
       const freshness = riderFreshness(track, now);
       const at = freshness === 'live' ? predictPosition(track.latest, age) : { lat: track.latest.lat, lon: track.latest.lon };
-      out.push({ uid, name: 'Rider', color: riderColor(GROUP_MAX_MEMBERS - 1 - (extra++ % GROUP_MAX_MEMBERS)), at, distance: me ? haversine(me, at) : null, seen: lastSeenText(age), freshness, via: track.via });
+      out.push({ uid, name: 'Rider', color: riderColor(GROUP_MAX_MEMBERS - 1 - (extra++ % GROUP_MAX_MEMBERS)), at, distance: me ? haversine(me, at) : null, seen: lastSeenText(age), freshness, via: track.via, paused: !!track.latest.paused });
     }
     return out;
   }, [on, g.members, g.riders, myId, now, me?.lat, me?.lon]);

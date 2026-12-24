@@ -71,6 +71,12 @@ export class GroupWatch {
         this.riders.set(tr.rider, w);
       }
 
+      // Build 97: a rider who paused sends nothing on purpose, so no alerts about them.
+      if (p.paused) {
+        w.lost = false;
+        continue;
+      }
+
       // Lost contact.
       const quiet = now - tr.heardAt;
       if (quiet >= GROUP_LOST_MS) {

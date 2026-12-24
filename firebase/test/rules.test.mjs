@@ -130,6 +130,11 @@ describe('positions', () => {
     await assertFails(g('bob', 'live/bob').set(live('bob', 11)));
     await assertFails(g('bob', 'live/bob').set(live('bob', 5)));
   });
+  it('a rider can mark their position paused, and nothing else goes in that field', async () => {
+    await assertSucceeds(g('bob', 'live/bob').set({ ...live('bob', 10), pa: 1 }));
+    await backdate('bob');
+    await assertFails(g('bob', 'live/bob').set({ ...live('bob', 11), pa: 'yes' }));
+  });
   it('members can read positions', async () => {
     await g('bob', 'live/bob').set(live('bob', 10));
     await assertSucceeds(g('alice', 'live').get());

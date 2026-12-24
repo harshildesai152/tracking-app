@@ -1,5 +1,12 @@
 [
   {
+    "title": "Pausing stops sharing your position",
+    "items": [
+      "In a group ride, pausing your recording sends one last position and then nothing until you resume, so the server gets no writes while you are paused",
+      "Friends see you as Paused, with no \"nothing heard\" alerts"
+    ]
+  },
+  {
     "title": "Recording starts getting GPS",
     "items": [
       "Fixed a recording that could stay on \"Waiting for GPS\" after an app update or after the app was closed. Location starts fresh each time you record, and again if nothing comes in 20 seconds"

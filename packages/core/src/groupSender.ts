@@ -20,6 +20,8 @@ export interface SenderFix {
    * position still goes out (their dot stays right) with speed 0, and it adds nothing to the trail.
    */
   still?: boolean;
+  /** Build 97: the recording is paused; this is the last position sent until it resumes. */
+  paused?: boolean;
 }
 
 export interface SenderDeps {
@@ -112,6 +114,7 @@ export class GroupSender {
     if (fix.speed != null) p.speed = fix.speed;
     if (fix.heading != null) p.heading = fix.heading;
     if (fix.accuracy != null) p.accuracy = fix.accuracy;
+    if (fix.paused) p.paused = true;
     this.deps.sendLive(p).catch((e) => this.deps.onError?.(e));
     if (!fix.still && keepTrailPoint(this.lastTrail, p)) {
       this.lastTrail = p;

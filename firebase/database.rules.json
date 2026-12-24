@@ -105,6 +105,9 @@
             },
             "$other": {
               ".validate": false
+            },
+            "pa": {
+              ".validate": "newData.val() === 1"
             }
           }
         },

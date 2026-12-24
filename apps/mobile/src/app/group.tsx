@@ -357,12 +357,13 @@ function InGroup() {
 /** Online or offline, then how far away and when last heard, for riders who have sent a position. */
 function memberLine(
   on: boolean,
-  r: { distance: number | null; seen: string; at: unknown; via: 'online' | 'nearby' | null; freshness: string } | undefined,
+  r: { distance: number | null; seen: string; at: unknown; via: 'online' | 'nearby' | null; freshness: string; paused?: boolean } | undefined,
   distance: (m: number) => string,
 ): string {
   // Heard from a phone close by with no internet: say so instead of "Offline".
   const close = !on && r?.via === 'nearby' && r.freshness !== 'lost';
-  const parts = [on ? 'Online' : close ? 'Close by' : 'Offline'];
+  // Build 97: a rider who paused their recording sends nothing until they resume.
+  const parts = [r?.paused ? 'Paused' : on ? 'Online' : close ? 'Close by' : 'Offline'];
   if (r?.at) {
     if (r.distance !== null) parts.push(`${distance(r.distance)} away`);
     parts.push(`seen ${r.seen}`);

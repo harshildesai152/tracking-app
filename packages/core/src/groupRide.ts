@@ -115,6 +115,8 @@ export interface GroupPosition extends LatLng {
   speed?: number | null;
   heading?: number | null;
   accuracy?: number | null;
+  /** Build 97: the rider paused their recording. Nothing more is sent until they resume. */
+  paused?: boolean;
 }
 
 /** The compact form sent on both links. */
@@ -126,6 +128,8 @@ export interface WirePosition {
   sp?: number;
   hd?: number;
   ac?: number;
+  /** Build 97: 1 when the rider paused their recording. */
+  pa?: 1;
 }
 
 const RIDER_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -156,6 +160,7 @@ export function toWire(p: GroupPosition): WirePosition {
   if (finite(p.speed) && p.speed >= 0) w.sp = round(p.speed, 1);
   if (finite(p.heading) && p.heading >= 0) w.hd = Math.round(p.heading) % 360;
   if (finite(p.accuracy) && p.accuracy >= 0) w.ac = Math.round(p.accuracy);
+  if (p.paused) w.pa = 1;
   return w;
 }
 
@@ -172,6 +177,7 @@ export function fromWire(rider: unknown, w: unknown): GroupPosition | null {
   if (finite(o.sp) && o.sp >= 0 && o.sp < 150) p.speed = o.sp;
   if (finite(o.hd) && o.hd >= 0 && o.hd < 360) p.heading = o.hd;
   if (finite(o.ac) && o.ac >= 0) p.accuracy = o.ac;
+  if (o.pa === 1) p.paused = true;
   return p;
 }
 
