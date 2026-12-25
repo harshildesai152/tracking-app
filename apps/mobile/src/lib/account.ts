@@ -398,15 +398,41 @@ export const account = {
     });
   },
 
+  /**
+   * Build 99: checks quietly while the confirm screen is open, so it moves on by itself once the
+   * link was opened. Shows nothing and changes nothing until the email is confirmed.
+   */
+  async pollVerified() {
+    if (!state.available || state.busy || state.verified) return;
+    try {
+      const { auth } = firebaseServices();
+      const u = emailUser(auth);
+      if (!u) return;
+      await withTimeout(u.reload(), 10_000);
+      if (u.emailVerified) await account.checkVerified();
+    } catch {
+      // No signal or too many checks: the next check or a tap tries again.
+    }
+  },
+
   /** After the person taps the link in the email. */
   async checkVerified() {
     await run(async () => {
       const { auth, db } = firebaseServices();
       const u = emailUser(auth);
       if (!u) return;
-      await u.reload();
+      try {
+        await u.reload();
+      } catch (e) {
+        // Build 99: tapping many times before the link is opened is not an error worth alarming anyone.
+        if (String((e as { code?: string })?.code ?? '').includes('too-many-requests')) {
+          setState({ notice: 'Not confirmed yet. Open the link in the email; this screen moves on by itself once you have.' });
+          return;
+        }
+        throw e;
+      }
       if (!u.emailVerified) {
-        setState({ notice: 'Your email is not confirmed yet. Open the link in the email, then tap this again.' });
+        setState({ notice: 'Not confirmed yet. Open the link in the email (check spam too); this screen moves on by itself once you have.' });
         return;
       }
       await u.getIdToken(true);

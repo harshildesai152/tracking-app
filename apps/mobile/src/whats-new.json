@@ -1,5 +1,12 @@
 [
   {
+    "title": "Clearer email confirmation",
+    "items": [
+      "After sign-up, the confirm screen checks by itself and moves on once you open the link, so there is no need to keep tapping",
+      "Tapping before the link is opened says \"Not confirmed yet\" instead of an error"
+    ]
+  },
+  {
     "title": "Tidier Group page",
     "items": [
       "Inviting friends now has its own tab on the Group page, so a long friends list doesn't make the page long",

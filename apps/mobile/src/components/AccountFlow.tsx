@@ -1,6 +1,6 @@
 import { spacing } from '@tracking/ui-tokens';
 import { useEffect, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { passwordProblem } from '@tracking/core';
 import { account, gateNeeded, gateStep, type AccountSnapshot } from '../lib/account';
@@ -169,10 +169,27 @@ function Check({ a }: { a: AccountSnapshot }) {
 }
 
 function Verify({ a }: { a: AccountSnapshot }) {
+  // Build 99: checks by itself every 5 seconds and when you come back to the app, so there is no need to keep tapping.
+  useEffect(() => {
+    const t = setInterval(() => void account.pollVerified(), 5_000);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void account.pollVerified());
+    return () => {
+      clearInterval(t);
+      sub.remove();
+    };
+  }, []);
   return (
     <View style={{ gap: spacing.md }}>
-      <StatusHeader icon="mark-email-unread" tone="primary" title="Confirm your email" body={`Open the link we sent to ${a.email}, then come back and tap the button below.`} />
+      <StatusHeader
+        icon="mark-email-unread"
+        tone="primary"
+        title="Confirm your email"
+        body={`We sent a link to ${a.email}. Open it on this phone or any other device. This screen moves on by itself once it's done, which can take a minute.`}
+      />
       <Messages a={a} />
+      <T v="bodySm" tone="muted" style={{ textAlign: 'center' }}>
+        Checking for your confirmation…
+      </T>
       <Button label="I've confirmed my email" icon="check" loading={a.busy} disabled={a.busy} onPress={() => void account.checkVerified()} />
       <Button label="Send the link again" kind="outline" icon="refresh" disabled={a.busy} onPress={() => void account.resendLink()} />
       <Button label="Use another account" kind="ghost" onPress={() => void account.signOut()} />
