@@ -299,6 +299,21 @@
           }
         }
       }
+    },
+    "pushTokens": {
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['t', 'at'])",
+        "t": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 4096"
+        },
+        "at": {
+          ".validate": "newData.isNumber() && newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

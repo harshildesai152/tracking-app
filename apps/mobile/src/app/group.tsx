@@ -13,6 +13,7 @@ import { Screen } from '../components/Screen';
 import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, Segmented, T, ToggleRow } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
 import { timelineShare, type GroupInvite } from '../lib/timelineShare';
+import { GROUP_PUSH_TEXT, sendGroupPush } from '../lib/groupPush';
 import { useApp } from '../state/app';
 import { useGroupRiders } from '../state/useGroupMap';
 import { useFormat } from '../lib/format';
@@ -213,6 +214,14 @@ function InGroup() {
   const [busy, setBusy] = useState(false);
   // Build 98: inviting friends has its own tab, so a long friends list doesn't make the page long.
   const [tab, setTab] = useState<'ride' | 'invite'>('ride');
+  // Build 102: notifications to friends, through Firebase, even when their app is closed.
+  const [pushing, setPushing] = useState<string | null>(null);
+  const push = async (type: 'remind' | 'leaving', to?: string, name?: string) => {
+    setPushing(to ?? 'all');
+    const res = await sendGroupPush(a.code, type, to);
+    setPushing(null);
+    Alert.alert(res === 'sent' ? (type === 'leaving' ? 'Told the group you are leaving' : `Reminder sent to ${name ?? 'your friend'}`) : 'Notification', GROUP_PUSH_TEXT[res]);
+  };
   const code = formatGroupCode(a.code);
 
   useEffect(() => groupRide.dismissGone(), []);
@@ -282,6 +291,9 @@ function InGroup() {
         <InviteFriends code={a.code} expiresAt={g.meta?.expiresAt} name={settings.groupName || settings.profileName} members={g.members.map((m) => m.uid)} />
       ) : null}
       <View style={{ display: tab === 'ride' ? 'flex' : 'none', gap: spacing.lg }}>
+      {g.members.length > 1 ? (
+        <Button label="I'm leaving now" icon="directions-walk" kind="tonal" loading={pushing === 'all'} disabled={pushing !== null} onPress={() => void push('leaving')} />
+      ) : null}
       {a.role === 'viewer' ? (
         <Notice icon="visibility">You are watching. Your position is not shared. The riders show on the Record map.</Notice>
       ) : recording && hidden ? (
@@ -323,7 +335,7 @@ function InGroup() {
             const on = me ? g.connected : g.presence[m.uid] === true;
             return (
               <View key={m.uid} style={[st.member, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.outlineVariant }]}>
-                <View style={[st.dot, { backgroundColor: riderColor(m.slot) }]} />
+                <View style={[st.dot, { backgroundColor: riders.find((r) => r.uid === m.uid)?.color ?? riderColor(m.slot) }]} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <T v="titleMd" numberOfLines={1}>
                     {me ? `${m.name} (you)` : m.name}
@@ -334,6 +346,9 @@ function InGroup() {
                 </View>
                 {leader ? <Pill label="Leader" tone="primary" /> : null}
                 {m.role === 'viewer' ? <Pill label="Watching" icon="visibility" tone="muted" /> : null}
+                {!me && !on ? (
+                  <IconButton icon="notifications-active" label={`Send ${m.name} a reminder`} size={36} disabled={pushing !== null} onPress={() => void push('remind', m.uid, m.name)} />
+                ) : null}
                 {a.owner && !me ? (
                   <IconButton
                     icon="person-remove"

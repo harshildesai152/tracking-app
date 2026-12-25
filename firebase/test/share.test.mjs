@@ -149,3 +149,14 @@ describe('group ride invites', () => {
     await assertSucceeds(person('alice').ref('groupInvites/bob/alice').remove());
   });
 });
+
+describe('notification tokens', () => {
+  it('only you can save your token, and nobody can read it', async () => {
+    await assertSucceeds(person('alice').ref('pushTokens/alice').set({ t: 'tok', at: TS }));
+    await assertFails(person('bob').ref('pushTokens/alice').set({ t: 'tok', at: TS }));
+    await assertFails(person('alice').ref('pushTokens/alice').get());
+    await assertFails(person('bob').ref('pushTokens').get());
+    await assertFails(person('alice').ref('pushTokens/alice').set({ t: 'tok', at: TS, x: 1 }));
+    await assertFails(person('alice').ref('pushLog/alice').set({ at: 1 }));
+  });
+});

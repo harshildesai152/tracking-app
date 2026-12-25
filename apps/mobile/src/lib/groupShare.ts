@@ -8,6 +8,7 @@
  * Inside the privacy zone (when the rider chose to hide there): nothing is sent.
  * Watching members and phones that are not in a group send nothing.
  */
+import { registerGroupPush } from './groupPush';
 import { startGroupTrackSaver } from './groupTracks';
 import { GROUP_SEND_LOW_BATTERY_MS, GROUP_SEND_NEARBY_MS, GROUP_SEND_ONLINE_MS, GroupSender, haversine } from '@tracking/core';
 import { groupBattery } from './groupBattery';
@@ -47,6 +48,8 @@ function syncNearby() {
 function sync() {
   syncNearby();
   const a = groupRide.snapshot.active;
+  // Build 102: in a group, keep this phone's notification token saved so friends can reach it.
+  if (a) void registerGroupPush();
   const key = a && a.role === 'rider' ? `${a.code}:${a.uid}` : '';
   if (key !== senderKey) {
     onlineSender?.stop();

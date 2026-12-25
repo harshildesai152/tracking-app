@@ -25,6 +25,7 @@ import { refreshReminders } from '../lib/reminders';
 import { syncPhoneSteps } from '../lib/steps';
 import { groupRide } from '../lib/groupRide';
 import { setGroupHideZone, setNearbyWanted, startGroupSharing } from '../lib/groupShare';
+import { startGroupPush } from '../lib/groupPush';
 import { setGroupAlertsOn, startGroupWatch } from '../lib/groupWatch';
 import { session } from '../lib/session';
 import { AppProvider, useApp } from '../state/app';
@@ -61,6 +62,7 @@ function Inner() {
     // Picks a group ride back up if one was open when the app closed. Does nothing otherwise.
     void groupRide.restore();
     startGroupSharing();
+    startGroupPush();
     startGroupWatch();
     // Email accounts: reads whether the admin requires a login. Changes nothing while that is off.
     account.start();

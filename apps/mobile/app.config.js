@@ -1,6 +1,12 @@
 // Gives every build its own version, so the phone installs it as an update and Settings shows
 // which build is running. CI sets APP_BUILD_NUMBER to the build number; local builds use 1.
 const base = require('./app.json').expo;
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Build 102: the Firebase file for Android notifications. CI writes it from the GOOGLE_SERVICES_JSON
+// secret; builds without it work as before, only group notifications can't reach this phone.
+const googleServices = fs.existsSync(path.join(__dirname, 'google-services.json')) ? { googleServicesFile: './google-services.json' } : {};
 
 const build = Number.parseInt(process.env.APP_BUILD_NUMBER ?? '', 10);
 const buildNumber = Number.isFinite(build) && build > 0 ? build : 1;
@@ -36,7 +42,7 @@ const signing = /^[a-z0-9-]{1,20}$/.test(process.env.SIGNING_LABEL || '') ? proc
 module.exports = {
   ...base,
   version: `0.2.${buildNumber}`,
-  android: { ...base.android, versionCode: buildNumber },
+  android: { ...base.android, versionCode: buildNumber, ...googleServices },
   ios: { ...base.ios, buildNumber: String(buildNumber) },
   extra: { ...(base.extra ?? {}), buildNumber, signing, firebase: firebaseConfig() },
 };

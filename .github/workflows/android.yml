@@ -81,6 +81,13 @@ jobs:
           echo "ANDROID_KEY_ALIAS=tracking" >> "$GITHUB_ENV"
           echo "SIGNING_LABEL=release-1" >> "$GITHUB_ENV"
 
+      - name: Add the Firebase file for group notifications (if the secret is set)
+        working-directory: apps/mobile
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json; echo "Firebase file added"; else echo "No Firebase file: group notifications stay off"; fi
+
       - name: Generate the Android project
         working-directory: apps/mobile
         env:
