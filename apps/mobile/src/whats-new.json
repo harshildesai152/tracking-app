@@ -1,5 +1,12 @@
 [
   {
+    "title": "Tidier Group page",
+    "items": [
+      "Inviting friends now has its own tab on the Group page, so a long friends list doesn't make the page long",
+      "A friend who is already in your group shows \"In the group\" instead of an Invite button. Once they leave, Invite shows again"
+    ]
+  },
+  {
     "title": "Pausing stops sharing your position",
     "items": [
       "In a group ride, pausing your recording sends one last position and then nothing until you resume, so the server gets no writes while you are paused",

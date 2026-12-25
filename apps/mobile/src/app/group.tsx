@@ -10,7 +10,7 @@ import { NearbyCard } from '../components/NearbyCard';
 import { useGroupLowBattery } from '../state/useGroupBattery';
 import { useGroupHidden } from '../state/useGroupHidden';
 import { Screen } from '../components/Screen';
-import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, T, ToggleRow } from '../components/ui';
+import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, Segmented, T, ToggleRow } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
 import { timelineShare, type GroupInvite } from '../lib/timelineShare';
 import { useApp } from '../state/app';
@@ -211,6 +211,8 @@ function InGroup() {
   const f = useFormat();
   const recording = !!session.recording;
   const [busy, setBusy] = useState(false);
+  // Build 98: inviting friends has its own tab, so a long friends list doesn't make the page long.
+  const [tab, setTab] = useState<'ride' | 'invite'>('ride');
   const code = formatGroupCode(a.code);
 
   useEffect(() => groupRide.dismissGone(), []);
@@ -268,7 +270,18 @@ function InGroup() {
           <Button label="Share" icon="share" style={{ flex: 1 }} onPress={share} />
         </View>
       </Card>
-      <InviteFriends code={a.code} expiresAt={g.meta?.expiresAt} name={settings.groupName || settings.profileName} />
+      <Segmented
+        options={[
+          { key: 'ride', label: 'Ride', icon: 'groups' },
+          { key: 'invite', label: 'Invite friends', icon: 'person-add' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 'invite' ? (
+        <InviteFriends code={a.code} expiresAt={g.meta?.expiresAt} name={settings.groupName || settings.profileName} members={g.members.map((m) => m.uid)} />
+      ) : null}
+      <View style={{ display: tab === 'ride' ? 'flex' : 'none', gap: spacing.lg }}>
       {a.role === 'viewer' ? (
         <Notice icon="visibility">You are watching. Your position is not shared. The riders show on the Record map.</Notice>
       ) : recording && hidden ? (
@@ -350,6 +363,7 @@ function InGroup() {
           />
         </Card>
       ) : null}
+      </View>
     </Screen>
   );
 }
@@ -378,10 +392,23 @@ const st = StyleSheet.create({
 });
 
 /** Build 91: send the group code straight to a friend's app (friends from Settings > Friends). */
-function InviteFriends({ code, expiresAt, name }: { code: string; expiresAt?: number; name?: string }) {
+function InviteFriends({ code, expiresAt, name, members = [] }: { code: string; expiresAt?: number; name?: string; members?: string[] }) {
   const s = useSyncExternalStore(timelineShare.subscribe, () => timelineShare.snapshot);
   const [sent, setSent] = useState<Record<string, boolean>>({});
   const [sending, setSending] = useState<string | null>(null);
+  // Build 98: a friend already in this group gets no Invite button; once they leave, Invite shows again.
+  const inGroup = new Set(members);
+  const memberKey = members.join(',');
+  useEffect(() => {
+    setSent((m) => {
+      const joined = Object.keys(m).filter((uid) => inGroup.has(uid));
+      if (!joined.length) return m;
+      const next = { ...m };
+      for (const uid of joined) delete next[uid];
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberKey]);
   const invite = async (uid: string) => {
     const f = s.friends.find((x) => x.uid === uid);
     if (!f) return;
@@ -404,15 +431,19 @@ function InviteFriends({ code, expiresAt, name }: { code: string; expiresAt?: nu
             <T style={{ flex: 1 }} numberOfLines={1}>
               {f.name}
             </T>
-            <Button
-              compact
-              label={sent[f.uid] ? 'Invited' : 'Invite'}
+            {inGroup.has(f.uid) ? (
+              <Pill label="In the group" icon="check" tone="primary" />
+            ) : (
+              <Button
+                compact
+                label={sent[f.uid] ? 'Invited' : 'Invite'}
               icon={sent[f.uid] ? 'check' : 'send'}
               kind={sent[f.uid] ? 'tonal' : 'primary'}
               loading={sending === f.uid}
               disabled={sending !== null || !!sent[f.uid]}
               onPress={() => void invite(f.uid)}
-            />
+              />
+            )}
           </View>
         ))
       )}
