@@ -1,4 +1,4 @@
-import { GROUP_MAX_MEMBERS, haversine, lastSeenText, predictPosition, riderAgeMs, riderColor, riderFreshness, trailLinesForMap, type LatLng } from '@tracking/core';
+import { GROUP_MAX_MEMBERS, groupColors, haversine, lastSeenText, predictPosition, riderAgeMs, riderColor, riderFreshness, trailLinesForMap, type LatLng } from '@tracking/core';
 import { createElement, useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { RiderPin } from '../components/RiderPin';
@@ -36,13 +36,18 @@ function useTick(on: boolean): number {
 /** The other riders in the group, for the map and the riders list. Empty when not in a group. */
 export function useGroupRiders(me: LatLng | null): GroupRider[] {
   const g = useGroupRide();
-  const { settings } = useApp();
+  const { settings, colors } = useApp();
   const myId = g.active?.uid ?? null;
   const on = !!g.active && settings.groupRides;
   const now = useTick(on && Object.keys(g.riders).length > 0);
   return useMemo(() => {
     if (!on) return [];
     const out: GroupRider[] = [];
+    // Build 101: no rider's colour may look like your own line or another rider's.
+    const palette = groupColors(
+      g.members.filter((m) => m.uid !== myId && m.role === 'rider').map((m) => m.slot),
+      settings.recordLineColor ?? colors.secondary,
+    );
     for (const m of g.members) {
       if (m.uid === myId || m.role !== 'rider') continue;
       const track = g.riders[m.uid];
@@ -53,7 +58,7 @@ export function useGroupRiders(me: LatLng | null): GroupRider[] {
       out.push({
         uid: m.uid,
         name: m.name,
-        color: riderColor(m.slot),
+        color: palette.get(m.slot) ?? riderColor(m.slot),
         at,
         distance: at && me ? haversine(me, at) : null,
         seen: lastSeenText(age),
@@ -72,7 +77,7 @@ export function useGroupRiders(me: LatLng | null): GroupRider[] {
       out.push({ uid, name: 'Rider', color: riderColor(GROUP_MAX_MEMBERS - 1 - (extra++ % GROUP_MAX_MEMBERS)), at, distance: me ? haversine(me, at) : null, seen: lastSeenText(age), freshness, via: track.via, paused: !!track.latest.paused });
     }
     return out;
-  }, [on, g.members, g.riders, myId, now, me?.lat, me?.lon]);
+  }, [on, g.members, g.riders, myId, now, me?.lat, me?.lon, settings.recordLineColor, colors.secondary]);
 }
 
 /** Build 91: friends' lines drawn before this time are hidden on the map ("Clear friends' lines"). */

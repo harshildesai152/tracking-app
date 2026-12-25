@@ -3,7 +3,7 @@
  * group ride, the other riders' lines that this phone received during it are saved with your
  * activity, on this phone only. Nothing new is sent or kept online.
  */
-import { riderColor, trailLinesForMap } from '@tracking/core';
+import { groupColors, riderColor, trailLinesForMap } from '@tracking/core';
 import { getRepos } from './db';
 import { groupRide } from './groupRide';
 import { session } from './session';
@@ -21,12 +21,17 @@ async function saveFor(id: string, startedAt: number) {
   if (!a || a.status !== 'finished') return;
   const end = (a.startedAt ?? startedAt) + Math.max(a.elapsed, 0) + 10 * 60_000;
   const from = (a.startedAt ?? startedAt) - 60_000;
+  // Build 101: the saved lines get the same clash-free colours as on the map.
+  const palette = groupColors(
+    g.members.filter((x) => x.uid !== me).map((x) => x.slot),
+    a.lineColor ?? '#FF7A1A',
+  );
   const tracks = Object.entries(g.riders)
     .filter(([uid]) => uid !== me)
     .flatMap(([uid, track]) => {
       const m = g.members.find((x) => x.uid === uid);
       // Each unbroken piece of the rider's line is kept on its own (build 89).
-      return trailLinesForMap(track.trail.filter((p) => p.t >= from && p.t <= Math.max(end, a.endedAt ?? 0))).map((points) => ({ rider: uid, name: m?.name ?? 'Rider', color: riderColor(m?.slot ?? 7), points }));
+      return trailLinesForMap(track.trail.filter((p) => p.t >= from && p.t <= Math.max(end, a.endedAt ?? 0))).map((points) => ({ rider: uid, name: m?.name ?? 'Rider', color: (m ? palette.get(m.slot) : undefined) ?? riderColor(m?.slot ?? 7), points }));
     })
     .filter((t) => t.points.length >= 2);
   if (tracks.length) await repos.groupTracks.save(id, tracks);

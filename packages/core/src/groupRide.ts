@@ -60,6 +60,63 @@ export function riderColor(index: number): string {
   return RIDER_COLORS[((Math.floor(index) % n) + n) % n]!;
 }
 
+function hsl(hex: string): { h: number; s: number; l: number } | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1]!, 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return { h: 0, s: 0, l };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: h * 60, s, l };
+}
+
+/** Build 101: true when two line colours are hard to tell apart on the map (similar hue and lightness). */
+export function colorsClash(a: string, b: string): boolean {
+  const x = hsl(a);
+  const y = hsl(b);
+  if (!x || !y) return a.toLowerCase() === b.toLowerCase();
+  if (x.s < 0.2 || y.s < 0.2) return Math.abs(x.l - y.l) < 0.15 && x.s < 0.2 && y.s < 0.2;
+  const dh = Math.min(Math.abs(x.h - y.h), 360 - Math.abs(x.h - y.h));
+  return dh < 30 && Math.abs(x.l - y.l) < 0.3;
+}
+
+/**
+ * Build 101: colours for the other riders, by slot, so that none is close to your own line colour
+ * or to another rider's. A rider keeps their usual colour unless it clashes; then the next free one
+ * in the list is used. Same slots and own colour give the same answer on every call.
+ */
+export function groupColors(slots: readonly number[], own: string | null | undefined): Map<number, string> {
+  const out = new Map<number, string>();
+  const used: string[] = own ? [own] : [];
+  for (const slot of [...new Set(slots)].sort((a, b) => a - b)) {
+    const usual = riderColor(slot);
+    let pick = usual;
+    if (used.some((u) => colorsClash(u, usual))) {
+      let found = false;
+      for (let k = 1; k < RIDER_COLORS.length; k++) {
+        const c = riderColor(slot + k);
+        if (!used.some((u) => colorsClash(u, c))) {
+          pick = c;
+          found = true;
+          break;
+        }
+      }
+      // With many riders every colour may be near another; then at least don't repeat one.
+      if (!found && used.includes(usual)) pick = RIDER_COLORS.find((c) => !used.includes(c)) ?? usual;
+    }
+    out.set(slot, pick);
+    used.push(pick);
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ */
 /* Group code                                                         */
 /* ------------------------------------------------------------------ */

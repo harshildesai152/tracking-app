@@ -1,5 +1,11 @@
 [
   {
+    "title": "Friends' lines in clearly different colours",
+    "items": [
+      "In a group ride, a friend whose colour looks like your own line (or another friend's) gets a clearly different colour by itself, on the map, in the colour key and in saved group timelines"
+    ]
+  },
+  {
     "title": "Clearer email confirmation",
     "items": [
       "After sign-up, the confirm screen checks by itself and moves on once you open the link, so there is no need to keep tapping",
