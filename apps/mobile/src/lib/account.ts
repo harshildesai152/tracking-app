@@ -208,7 +208,7 @@ function withTimeout<T>(p: Promise<T>, ms = 10_000): Promise<T> {
 
 /** Plain words for Firebase's sign-in errors. */
 export function accountError(e: unknown): string {
-  const code = String((e as { code?: string })?.code ?? (e as Error)?.message ?? '');
+  const code = String((e as { code?: string })?.code ?? (e as Error)?.message ?? '').toLowerCase();
   if (code.includes('invalid-email')) return 'That email address does not look right.';
   // Worded the same whether or not the email has an account, so the app does not tell strangers who has one.
   if (code.includes('email-already-in-use') || code.includes('credential-already-in-use')) return 'We could not create an account with this email. If you already have one, sign in or use Forgot password.';
@@ -436,7 +436,18 @@ export const account = {
         return;
       }
       await u.getIdToken(true);
-      await update(ref(db, `users/${u.uid}`), { verified: true });
+      // Build 100: the database can still see the old sign-in token for a moment and refuse this
+      // save. Wait a little and try again a few times before saying anything went wrong.
+      for (let i = 0; ; i++) {
+        try {
+          await update(ref(db, `users/${u.uid}`), { verified: true });
+          break;
+        } catch (e) {
+          if (i >= 3 || !/permission/i.test(String((e as { code?: string })?.code ?? (e as Error)?.message ?? ''))) throw e;
+          await new Promise((res) => setTimeout(res, 1500));
+          await u.getIdToken(true);
+        }
+      }
       setState({ verified: true, notice: null });
       await account.refresh();
     });

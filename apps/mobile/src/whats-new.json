@@ -3,7 +3,8 @@
     "title": "Clearer email confirmation",
     "items": [
       "After sign-up, the confirm screen checks by itself and moves on once you open the link, so there is no need to keep tapping",
-      "Tapping before the link is opened says \"Not confirmed yet\" instead of an error"
+      "Tapping before the link is opened says \"Not confirmed yet\" instead of an error",
+      "Fixed \"Something went wrong\" right after confirming your email: the app now tries the save again for a few seconds"
     ]
   },
   {
