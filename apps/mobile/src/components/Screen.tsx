@@ -3,6 +3,7 @@ import { router, useSegments } from 'expo-router';
 import { useRef, type ComponentRef, type ReactNode } from 'react';
 import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useColors } from '../state/app';
 import { useMusicBarPlace } from './MusicBar';
 import { AmbientGlow } from './AmbientGlow';
@@ -86,9 +87,22 @@ export function Screen({
       )}
       {body}
       {fab ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: spacing.lg + bottomInset }}>
-          {fab}
-        </View>
+        <>
+          {/* A soft fade under the button so the page slides away under it instead of being cut by it. */}
+          <Svg pointerEvents="none" width="100%" height={FAB_FADE + bottomInset} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+            <Defs>
+              <LinearGradient id="fabFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={c.surface} stopOpacity={0} />
+                <Stop offset="0.6" stopColor={c.surface} stopOpacity={0.85} />
+                <Stop offset="1" stopColor={c.surface} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#fabFade)" />
+          </Svg>
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: spacing.md + bottomInset }}>
+            {fab}
+          </View>
+        </>
       ) : null}
       {footer ? (
         <View style={[s.footer, { paddingBottom: bottomInset + spacing.md, backgroundColor: c.surfaceContainerLowest, borderTopColor: c.outlineVariant }]}>{footer}</View>
@@ -96,6 +110,8 @@ export function Screen({
     </View>
   );
 }
+
+const FAB_FADE = 88;
 
 const s = StyleSheet.create({
   header: {

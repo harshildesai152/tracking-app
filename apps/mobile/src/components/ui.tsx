@@ -70,6 +70,8 @@ export function T({
   children,
   numberOfLines,
   selectable,
+  adjustsFontSizeToFit,
+  minimumFontScale,
 }: {
   v?: TypeVariant;
   tone?: Tone;
@@ -77,10 +79,13 @@ export function T({
   children: ReactNode;
   numberOfLines?: number;
   selectable?: boolean;
+  /** Shrink the text to fit one line instead of cutting it off. */
+  adjustsFontSizeToFit?: boolean;
+  minimumFontScale?: number;
 }) {
   const c = useColors();
   return (
-    <Text style={[typeStyle(v), { color: toneColor(c, tone) }, style]} numberOfLines={numberOfLines} selectable={selectable}>
+    <Text style={[typeStyle(v), { color: toneColor(c, tone) }, style]} numberOfLines={numberOfLines} selectable={selectable} adjustsFontSizeToFit={adjustsFontSizeToFit} minimumFontScale={minimumFontScale}>
       {children}
     </Text>
   );
@@ -270,6 +275,17 @@ export function useEnter(delay = 0) {
   return { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] };
 }
 
+// Size and place keys of a card's style. When the card can be pressed, these go on the outer
+// wrapper so the card still fills its share of a row; the rest goes on the card itself.
+const OUTER_KEYS = ['flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'minWidth', 'maxWidth', 'height', 'minHeight', 'maxHeight', 'alignSelf', 'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical', 'position', 'top', 'bottom', 'left', 'right'] as const;
+function splitCardStyle(style: StyleProp<ViewStyle>): { outer: ViewStyle; inner: ViewStyle } {
+  const flat = (StyleSheet.flatten(style) ?? {}) as Record<string, unknown>;
+  const outer: Record<string, unknown> = {};
+  const inner: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(flat)) ((OUTER_KEYS as readonly string[]).includes(k) ? outer : inner)[k] = v;
+  return { outer: outer as ViewStyle, inner: inner as ViewStyle };
+}
+
 export function Card({ children, style, onPress, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accessibilityLabel?: string }) {
   const glass = useGlass();
   const reveal = useReveal();
@@ -280,9 +296,10 @@ export function Card({ children, style, onPress, accessibilityLabel }: { childre
         {children}
       </Animated.View>
     );
+  const { outer, inner } = splitCardStyle(style);
   return (
-    <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={reveal.style}>
-      <PressScale onPress={onPress} accessibilityLabel={accessibilityLabel} style={base}>
+    <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={[outer, reveal.style]}>
+      <PressScale onPress={onPress} accessibilityLabel={accessibilityLabel} wrapStyle={{ flexGrow: 1 }} style={[styles.card, glass, inner, { flexGrow: 1 }]}>
         {children}
       </PressScale>
     </Animated.View>
@@ -290,11 +307,11 @@ export function Card({ children, style, onPress, accessibilityLabel }: { childre
 }
 
 /** A pressable that sinks a little under the finger and springs back. */
-export function PressScale({ children, onPress, style, accessibilityLabel }: { children: ReactNode; onPress: () => void; style?: StyleProp<ViewStyle>; accessibilityLabel?: string }) {
+export function PressScale({ children, onPress, style, wrapStyle, accessibilityLabel }: { children: ReactNode; onPress: () => void; style?: StyleProp<ViewStyle>; wrapStyle?: StyleProp<ViewStyle>; accessibilityLabel?: string }) {
   const v = useRef(new Animated.Value(1)).current;
   const to = (x: number) => Animated.spring(v, { toValue: x, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
   return (
-    <Pressable onPress={onPress} onPressIn={() => to(0.97)} onPressOut={() => to(1)} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
+    <Pressable style={wrapStyle} onPress={onPress} onPressIn={() => to(0.97)} onPressOut={() => to(1)} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
       <Animated.View style={[style, { transform: [{ scale: v }] }]}>{children}</Animated.View>
     </Pressable>
   );
@@ -415,11 +432,11 @@ export function Tile({ label, value, sub, color = 'lime', onPress, style }: { la
   return (
     <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={[{ flex: 1, minWidth: 0 }, reveal.style, style]}>
       {onPress ? (
-        <PressScale onPress={onPress} accessibilityLabel={`${label}: ${value}`} style={[styles.tile, { backgroundColor: bg }]}>
+        <PressScale onPress={onPress} accessibilityLabel={`${label}: ${value}`} wrapStyle={{ flexGrow: 1 }} style={[styles.tile, { backgroundColor: bg, flexGrow: 1 }]}>
           {body}
         </PressScale>
       ) : (
-        <View style={[styles.tile, { backgroundColor: bg }]}>{body}</View>
+        <View style={[styles.tile, { backgroundColor: bg, flexGrow: 1 }]}>{body}</View>
       )}
     </Animated.View>
   );
