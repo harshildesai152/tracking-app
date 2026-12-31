@@ -9,8 +9,9 @@ import { ActionMenu } from '../../components/ActionMenu';
 import { InfoTip } from '../../components/InfoTip';
 import { Timeline } from '../../components/Timeline';
 import { TrailMap, type TrailMapHandle } from '../../components/TrailMap';
-import { Button, Icon, IconButton, ListRow, T, type IconName } from '../../components/ui';
+import { Button, Icon, IconButton, ListRow, T, type IconName, HeroCard, splitFigure } from '../../components/ui';
 import { useFormat } from '../../lib/format';
+import { RevealScrollView } from '../../components/motion';
 import { deletePhotoFile, pickPhoto } from '../../lib/photos';
 import { inMode, MODE_INFO, SPORT_INFO } from '../../lib/sports';
 import { useApp, useColors } from '../../state/app';
@@ -20,7 +21,7 @@ type Tab = 'overview' | 'timeline' | 'photos';
 function CountCard({ value, label, icon, onPress }: { value: number; label: string; icon: IconName; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${value} ${label}`} style={[st.count, { backgroundColor: c.surfaceContainer }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${value} ${label}`} style={[st.count, { backgroundColor: c.surfaceContainerLowest }]}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <T v="headlineLg">{String(value)}</T>
         <Icon name={icon} size={22} color={c.onSurfaceVariant} />
@@ -96,6 +97,12 @@ export default function ProfileScreen() {
   );
   // Photos, the map, saved routes and completed routes follow the app mode too.
   const modeIds = useMemo(() => new Set(activities.map((a) => a.id)), [activities]);
+  const month = useMemo(() => {
+    const d = new Date();
+    const from = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+    const inMonth = activities.filter((a) => a.startedAt >= from);
+    return { count: inMonth.length, big: splitFigure(f.distance(inMonth.reduce((t, a) => t + (a.distance || 0), 0))) };
+  }, [activities, f]);
   const shownPhotos = useMemo(() => (mode === 'all' ? photos : photos.filter((p) => modeIds.has(p.activityId))), [mode, photos, modeIds]);
   const shownTracks = useMemo(() => (mode === 'all' ? tracks : tracks.filter((t) => modeIds.has(t.id.slice(0, t.id.lastIndexOf(':'))))), [mode, tracks, modeIds]);
   const routesInMode = useMemo(() => allRoutes.filter((r) => inMode(r.sport, mode)), [allRoutes, mode]);
@@ -157,7 +164,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + spacing.sm, paddingHorizontal: spacing.page, paddingBottom: spacing.section * 2, gap: spacing.lg }}>
+      <RevealScrollView contentContainerStyle={{ paddingTop: insets.top + spacing.sm, paddingHorizontal: spacing.page, paddingBottom: spacing.section * 2, gap: spacing.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
           <Pressable onPress={changePhoto} accessibilityRole="button" accessibilityLabel="Change profile photo">
             <View style={[st.avatar, { backgroundColor: c.primaryContainer }]}>
@@ -208,6 +215,9 @@ export default function ProfileScreen() {
             />
           </View>
         </View>
+
+        {/* Design D: this month's distance big on the top card, then the profile's other figures. */}
+        <HeroCard label="This month" value={month.big.value} small={month.big.small} note={`${month.count} ${month.count === 1 ? 'activity' : 'activities'} this month • ${activities.length} in all`} />
 
         {/* Progress left the bottom bar; it opens from here, the same page as before. */}
         <Pressable
@@ -343,7 +353,7 @@ export default function ProfileScreen() {
             </View>
           )
         ) : null}
-      </ScrollView>
+      </RevealScrollView>
     </View>
   );
 }

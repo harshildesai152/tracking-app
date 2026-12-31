@@ -10,6 +10,7 @@ import { getOrsKey } from '../../lib/providers';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useAccount } from '../../state/useAccount';
+import { animateNext } from '../../components/motion';
 
 export default function SettingsScreen() {
   const { settings } = useApp();
@@ -65,7 +66,7 @@ export default function SettingsScreen() {
       </SettingsGroup>
 
       {!more ? (
-        <Button label="More settings" icon="expand-more" kind="ghost" onPress={() => setMore(true)} />
+        <Button label="More settings" icon="expand-more" kind="ghost" onPress={() => (animateNext(), setMore(true))} />
       ) : (
         <SettingsGroup title="More settings">
           <LinkRow icon="bar-chart" title="Statistics" subtitle="Monthly and yearly totals, personal records" href="/stats" />

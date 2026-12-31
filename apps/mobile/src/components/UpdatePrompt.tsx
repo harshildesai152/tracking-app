@@ -1,25 +1,29 @@
 import { radii, spacing } from '@tracking/ui-tokens';
 import { router } from 'expo-router';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appUpdate, currentApp } from '../lib/appUpdate';
 import { useApp } from '../state/app';
 import { useAppUpdate } from '../state/useAppUpdate';
 import { ProgressBar } from './Charts';
 import { Button, Icon, Notice, T } from './ui';
+import { useModalAnim } from './motion';
 
 /** "A new version is ready": what's new, then Update now or Later. */
 export function UpdatePrompt() {
   const u = useAppUpdate();
+  const anim = useModalAnim(!!(u.open && u.info));
   const { colors: c } = useApp();
   const insets = useSafeAreaInsets();
   if (!u.open || !u.info) return null;
   const busy = u.status === 'downloading' || u.status === 'installing';
   const reinstall = u.decision.kind === 'reinstall';
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={() => appUpdate.later()}>
+    <Modal visible={anim.mounted} transparent animationType="none" onRequestClose={() => appUpdate.later()}>
+      <Animated.View style={[{ flex: 1 }, anim.backdrop]}>
       <Pressable style={st.backdrop} onPress={() => appUpdate.later()} accessibilityLabel="Close the update" />
-      <View style={[st.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
+      </Animated.View>
+      <Animated.View style={[st.sheet, anim.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
         <ScrollView contentContainerStyle={{ gap: spacing.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <View style={[st.badge, { backgroundColor: c.primaryContainer }]}>
@@ -69,7 +73,7 @@ export function UpdatePrompt() {
           ) : null}
           {!u.decision.required && !busy ? <Button label="Later" kind="outline" onPress={() => appUpdate.later()} /> : null}
         </ScrollView>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

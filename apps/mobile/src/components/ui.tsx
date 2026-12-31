@@ -17,6 +17,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useApp, useColors } from '../state/app';
+import { useReveal } from './motion';
 
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -251,12 +252,12 @@ export function Pill({ icon, label, tone = 'tertiary', inverse }: { icon?: IconN
   );
 }
 
-/** Build 104: glass cards. Dark: a faint light layer with a thin edge over the glow. Light: white with a hairline. */
+/** Design D: solid cards with a soft shadow, so they lift off the page. */
 export function useGlass(): ViewStyle {
   const { colors: c, dark } = useApp();
   return dark
-    ? { backgroundColor: 'rgba(255,255,255,0.045)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }
-    : { backgroundColor: c.surfaceContainerLowest, borderWidth: StyleSheet.hairlineWidth, borderColor: c.outlineVariant };
+    ? { backgroundColor: c.surfaceContainerLowest, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3 }
+    : { backgroundColor: c.surfaceContainerLowest, shadowColor: '#1B1B2F', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 2 };
 }
 
 /** Build 104: content that rises in softly when it first shows. */
@@ -270,13 +271,138 @@ export function useEnter(delay = 0) {
 
 export function Card({ children, style, onPress, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accessibilityLabel?: string }) {
   const glass = useGlass();
-  const enter = useEnter();
+  const reveal = useReveal();
   const base = [styles.card, glass, style];
-  if (!onPress) return <Animated.View style={[base, enter]}>{children}</Animated.View>;
+  if (!onPress)
+    return (
+      <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={[base, reveal.style]}>
+        {children}
+      </Animated.View>
+    );
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [base, pressed && { opacity: 0.9 }]}>
-      {children}
+    <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={reveal.style}>
+      <PressScale onPress={onPress} accessibilityLabel={accessibilityLabel} style={base}>
+        {children}
+      </PressScale>
+    </Animated.View>
+  );
+}
+
+/** A pressable that sinks a little under the finger and springs back. */
+export function PressScale({ children, onPress, style, accessibilityLabel }: { children: ReactNode; onPress: () => void; style?: StyleProp<ViewStyle>; accessibilityLabel?: string }) {
+  const v = useRef(new Animated.Value(1)).current;
+  const to = (x: number) => Animated.spring(v, { toValue: x, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+  return (
+    <Pressable onPress={onPress} onPressIn={() => to(0.97)} onPressOut={() => to(1)} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
+      <Animated.View style={[style, { transform: [{ scale: v }] }]}>{children}</Animated.View>
     </Pressable>
+  );
+}
+
+/** The top card's colours: white with ink text on the dark theme, ink with white text on the light one. */
+export function useHeroInk() {
+  const { dark } = useApp();
+  return dark ? { bg: '#FFFFFF', ink: '#121214', soft: '#9A9AA3', track: '#ECECF1' } : { bg: '#16161A', ink: '#FFFFFF', soft: '#8E8E96', track: '#2C2C33' };
+}
+
+/**
+ * Design D: the big top card of a main page. White on the dark theme and ink on the light one,
+ * with the page's main number large and its decimals or unit smaller and lighter.
+ */
+export function HeroCard({
+  label,
+  value,
+  small,
+  note,
+  right,
+  children,
+}: {
+  label: string;
+  value: string;
+  small?: string;
+  note?: ReactNode;
+  right?: ReactNode;
+  children?: ReactNode;
+}) {
+  const { bg, ink, soft } = useHeroInk();
+  const reveal = useReveal();
+  return (
+    <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={[styles.hero, { backgroundColor: bg }, reveal.style]}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.sm }}>
+        <T v="bodySm" style={{ color: soft }}>
+          {label}
+        </T>
+        {right}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <T v="displayLg" style={{ color: ink }} numberOfLines={1}>
+          {value}
+        </T>
+        {small ? (
+          <T v="headlineMd" style={{ color: soft, marginLeft: 2 }}>
+            {small}
+          </T>
+        ) : null}
+      </View>
+      {note ? (typeof note === 'string' ? <T v="labelMd" style={{ color: ink }}>{note}</T> : note) : null}
+      {children}
+    </Animated.View>
+  );
+}
+
+/** A thick progress bar for the top card; it fills with a spring when the page opens. */
+export function HeroBar({ fraction }: { fraction: number }) {
+  const { dark } = useApp();
+  const v = useRef(new Animated.Value(0)).current;
+  const f = Math.max(0, Math.min(1, fraction));
+  useEffect(() => {
+    Animated.spring(v, { toValue: f, useNativeDriver: false, speed: 6, bounciness: 4 }).start();
+  }, [f, v]);
+  return (
+    <View style={{ height: 12, borderRadius: 6, backgroundColor: dark ? '#ECECF1' : '#2C2C33', overflow: 'hidden', marginTop: spacing.xs }}>
+      <Animated.View style={{ height: 12, borderRadius: 6, backgroundColor: dark ? '#AD87FF' : '#DAFF72', width: v.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }} />
+    </View>
+  );
+}
+
+/** Split a figure like "42.8 km" into the big part and the smaller decimals and unit. */
+export function splitFigure(text: string): { value: string; small: string } {
+  const m = /^(-?[\d,\s]*\d)(.*)$/.exec(text.trim());
+  if (!m) return { value: text, small: '' };
+  return { value: m[1]!, small: m[2]! };
+}
+
+/** Design D: a bold coloured tile with a label, a figure and a line under it. */
+export function Tile({ label, value, sub, color = 'lime', onPress, style }: { label: string; value: string; sub?: string; color?: 'lime' | 'lavender' | 'mint' | 'plain'; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
+  const c = useColors();
+  const bg = color === 'lime' ? c.primaryContainer : color === 'lavender' ? c.secondaryContainer : color === 'mint' ? c.tertiaryContainer : c.surfaceContainer;
+  const ink = color === 'plain' ? c.onSurface : '#121214';
+  const reveal = useReveal(60);
+  const body = (
+    <>
+      <T v="labelMd" style={{ color: ink }}>
+        {label}
+      </T>
+      <T v="headlineLg" style={{ color: ink }} numberOfLines={1}>
+        {value}
+      </T>
+      {sub ? (
+        <T v="bodySm" style={{ color: ink, opacity: 0.75 }} numberOfLines={1}>
+          {sub}
+        </T>
+      ) : null}
+    </>
+  );
+  return (
+    <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={[{ flex: 1, minWidth: 0 }, reveal.style, style]}>
+      {onPress ? (
+        <PressScale onPress={onPress} accessibilityLabel={`${label}: ${value}`} style={[styles.tile, { backgroundColor: bg }]}>
+          {body}
+        </PressScale>
+      ) : (
+        <View style={[styles.tile, { backgroundColor: bg }]}>{body}</View>
+      )}
+    </Animated.View>
   );
 }
 
@@ -330,8 +456,8 @@ export function ListRow({
   const content = (
     <>
       {leading ?? (icon ? (
-        <View style={[styles.rowIcon, { backgroundColor: iconColor ?? c.primary }]}>
-          <Icon name={icon} size={18} color={iconColor ? '#FFFFFF' : c.onPrimary} />
+        <View style={[styles.rowIcon, { backgroundColor: iconColor ?? c.surfaceContainerHigh }]}>
+          <Icon name={icon} size={18} color={iconColor ? '#FFFFFF' : c.onSurface} />
         </View>
       ) : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -519,11 +645,13 @@ export const styles = StyleSheet.create({
   },
   pill: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radii.full },
   card: { borderRadius: radii.lg, padding: spacing.lg, gap: spacing.sm },
+  hero: { borderRadius: radii.xl, padding: spacing.xl, gap: spacing.sm },
+  tile: { borderRadius: radii.lg, padding: spacing.lg, gap: 4, minHeight: 104 },
   statRow: { flexDirection: 'row', borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },
   statCell: { flex: 1, minWidth: 0 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, minHeight: 52 },
-  rowIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  rowIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   segmented: { flexDirection: 'row', borderRadius: radii.full, padding: 3 },
   segment: { flex: 1, flexDirection: 'row', gap: spacing.xs, alignItems: 'center', justifyContent: 'center', height: 36, borderRadius: radii.full },
   input: { borderWidth: 1, borderRadius: radii.base, paddingHorizontal: spacing.md, paddingVertical: spacing.md, minHeight: 48 },

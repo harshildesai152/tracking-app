@@ -5,11 +5,12 @@ import { ScrollView, View } from 'react-native';
 import { localClock, useFormat } from '../lib/format';
 import { currentHour, useWeather } from '../lib/useWeather';
 import { useApp } from '../state/app';
-import { Card, Icon, type IconName, Notice, T } from './ui';
+import { Card, HeroCard, Icon, type IconName, Notice, splitFigure, T, useHeroInk } from './ui';
 
 /** Current conditions and the next hours from Open-Meteo, cached on the phone. */
-export function WeatherCard({ at, title = 'Weather here', hours = 12 }: { at: LatLng | null; title?: string; hours?: number }) {
+export function WeatherCard({ at, title = 'Weather here', hours = 12, hero = false }: { at: LatLng | null; title?: string; hours?: number; hero?: boolean }) {
   const { colors: c, settings } = useApp();
+  const ink = useHeroInk();
   const f = useFormat();
   const { forecast, error, loading, fetchedAt } = useWeather(settings.allowOnlineServices ? at : null);
   if (!settings.allowOnlineServices) return <Notice>Weather is off because online services are turned off in Settings.</Notice>;
@@ -21,6 +22,38 @@ export function WeatherCard({ at, title = 'Weather here', hours = 12 }: { at: La
   const start = currentHour(forecast);
   const next = forecast.hourly.slice(start, start + hours);
   const today = forecast.daily[0];
+  if (hero) {
+    // Design D: the weather is Discover's big top card.
+    const t = splitFigure(f.temp(now.temperature));
+    return (
+      <HeroCard
+        label={title}
+        value={t.value}
+        small={t.small}
+        right={<Icon name={w.icon as IconName} size={34} color={ink.ink} />}
+        note={
+          <T v="bodySm" style={{ color: ink.soft }}>
+            {`${w.label} • wind ${Math.round(now.windSpeed)} km/h from ${windFrom(now.windDirection)}${today ? ` • ${f.tempShort(today.min)} to ${f.tempShort(today.max)}` : ''}`}
+          </T>
+        }
+      >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingTop: spacing.xs }}>
+          {next.map((h, i) => (
+            <View key={h.time} style={{ alignItems: 'center', gap: 2, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: 18, backgroundColor: i === 0 ? c.primaryContainer : ink.track }}>
+              <T v="labelSm" style={{ color: i === 0 ? '#121214' : ink.soft }}>
+                {i === 0 ? 'Now' : localClock(h.time)}
+              </T>
+              <Icon name={describeWeather(h.weatherCode).icon as IconName} size={18} color={i === 0 ? '#121214' : ink.ink} />
+              <T v="labelLg" style={{ color: i === 0 ? '#121214' : ink.ink }}>{`${f.tempShort(h.temperature)}`}</T>
+            </View>
+          ))}
+        </ScrollView>
+        <T v="labelSm" style={{ color: ink.soft }}>
+          {`${WEATHER_ATTRIBUTION}${fetchedAt ? ` • updated ${new Date(fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`}
+        </T>
+      </HeroCard>
+    );
+  }
   return (
     <Card style={{ gap: spacing.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

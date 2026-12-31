@@ -21,11 +21,11 @@ export function SettingsGroup({ title, children, note }: { title?: string; child
           {note ? <InfoTip title={title}>{note}</InfoTip> : null}
         </View>
       ) : null}
-      <View style={[st.group, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
+      {/* Design D: each row is its own rounded pill, with a little space between them. */}
+      <View style={{ gap: spacing.sm }}>
         {items.map((child, i) => (
           <Fragment key={i}>
-            {i > 0 ? <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.outlineVariant, marginLeft: 56 }} /> : null}
-            {child}
+            <View style={[st.group, { backgroundColor: c.surfaceContainerLowest }]}>{child}</View>
           </Fragment>
         ))}
       </View>
@@ -44,5 +44,5 @@ export function LinkRow({ icon, title, subtitle, href }: { icon: IconName; title
 }
 
 const st = StyleSheet.create({
-  group: { borderRadius: radii.lg, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: spacing.md },
+  group: { borderRadius: radii.lg, paddingHorizontal: spacing.md },
 });

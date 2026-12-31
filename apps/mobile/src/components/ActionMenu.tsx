@@ -1,9 +1,10 @@
 import { radii, spacing } from '@tracking/ui-tokens';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state/app';
 import { Icon, IconButton, T, type IconName } from './ui';
+import { useModalAnim } from './motion';
 
 export interface MenuAction {
   key: string;
@@ -38,10 +39,13 @@ export function MenuSheet({
   const { colors: c } = useApp();
   const insets = useSafeAreaInsets();
   const shown = actions.filter((a): a is MenuAction => !!a);
+  const anim = useModalAnim(open);
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={anim.mounted} transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View style={[{ flex: 1 }, anim.backdrop]}>
       <Pressable style={st.backdrop} onPress={onClose} accessibilityLabel={`Close ${title}`} />
-      <View style={[st.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
+      </Animated.View>
+      <Animated.View style={[st.sheet, anim.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
         <View style={[st.grabber, { backgroundColor: c.outlineVariant }]} />
         <ScrollView contentContainerStyle={{ gap: spacing.xs }}>
           <T v="titleLg" style={{ paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
@@ -80,7 +84,7 @@ export function MenuSheet({
             );
           })}
         </ScrollView>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

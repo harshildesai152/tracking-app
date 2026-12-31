@@ -31,6 +31,7 @@ import { clearGroupLines, useGroupMapLayers } from '../../state/useGroupMap';
 import { setSaveFriendLines } from '../../lib/groupTracks';
 import { useGroupRide } from '../../state/useGroupRide';
 import { useSession } from '../../state/useSession';
+import { useModalAnim } from '../../components/motion';
 
 export default function NavigateScreen() {
   const s = useSession();
@@ -162,10 +163,13 @@ function MoreSheet({ open, onClose, friendLines = false }: { open: boolean; onCl
     { key: 'layers', label: 'Map layers', hint: 'Change how the map looks', icon: 'map', href: '/layers' },
     { key: 'settings', label: 'Recording settings', hint: 'GPS, auto pause and more', icon: 'tune', href: '/settings/recording' },
   ];
+  const anim = useModalAnim(open);
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={anim.mounted} transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View style={[{ flex: 1 }, anim.backdrop]}>
       <Pressable style={st.backdrop} onPress={onClose} accessibilityLabel="Close more options" />
-      <View style={[st.moreSheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
+      </Animated.View>
+      <Animated.View style={[st.moreSheet, anim.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
         <View style={[st.grabber, { backgroundColor: c.outlineVariant, alignSelf: 'center' }]} />
         <View style={[st.moreCard, { backgroundColor: c.surfaceContainer }]}>
           <LineColorPicker value={settings.recordLineColor} onChange={(col) => void setSetting('recordLineColor', col)} />
@@ -204,7 +208,7 @@ function MoreSheet({ open, onClose, friendLines = false }: { open: boolean; onCl
             );
           })}
         </View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

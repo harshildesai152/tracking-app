@@ -1,5 +1,6 @@
 import { radii, spacing } from '@tracking/ui-tokens';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet } from 'react-native';
+import { useModalAnim } from './motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state/app';
 import { Icon, T, type IconName } from './ui';
@@ -19,10 +20,11 @@ export interface PlanMenuItem {
 export function PlanMenu({ open, onClose, items }: { open: boolean; onClose: () => void; items: PlanMenuItem[] }) {
   const { colors: c } = useApp();
   const insets = useSafeAreaInsets();
+  const anim = useModalAnim(open);
   return (
-    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={anim.mounted} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Close menu">
-        <View style={[s.menu, { top: insets.top + 52, backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
+        <Animated.View style={[s.menu, anim.pop, { transformOrigin: 'top right' }, { top: insets.top + 52, backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }]}>
           {items.map((it) => {
             const color = it.disabled ? c.outline : it.danger ? c.error : c.onSurface;
             return (
@@ -43,7 +45,7 @@ export function PlanMenu({ open, onClose, items }: { open: boolean; onClose: () 
               </Pressable>
             );
           })}
-        </View>
+        </Animated.View>
       </Pressable>
     </Modal>
   );

@@ -18,6 +18,7 @@ import { providerContext } from '../../lib/providers';
 import { inMode } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { FITNESS_SPEED_FACTOR } from '@tracking/db';
+import { animateNext } from '../../components/motion';
 
 type Filter = 'all' | TrailSummary['sport'];
 const TRAIL_FILTERS: ReadonlyArray<readonly [Filter, string, IconName]> = [
@@ -114,7 +115,7 @@ export default function DiscoverScreen() {
       subtitle={settings.profileName ? `Hi ${settings.profileName}` : 'Trails and weather near you'}
     >
       {locError ? <Notice tone="warning">{locError}</Notice> : null}
-      <WeatherCard at={here} />
+      <WeatherCard at={here} hero title="Weather now" />
 
       <SectionTitle
         right={
@@ -171,7 +172,7 @@ export default function DiscoverScreen() {
               right={opening === t.id ? <T tone="muted">Opening…</T> : <Icon name="chevron-right" color={c.onSurfaceVariant} />}
             />
           ))}
-          {shown.length > 5 && !allTrails ? <Button label={`Show all ${Math.min(shown.length, 20)}`} kind="ghost" compact onPress={() => setAllTrails(true)} /> : null}
+          {shown.length > 5 && !allTrails ? <Button label={`Show all ${Math.min(shown.length, 20)}`} kind="ghost" compact onPress={() => (animateNext(), setAllTrails(true))} /> : null}
           </Card>
           ) : null}
           {trails?.length ? (

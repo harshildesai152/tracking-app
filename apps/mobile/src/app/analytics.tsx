@@ -39,6 +39,7 @@ import { useFormat } from '../lib/format';
 import { bucketLabel, choiceLabel, resolveRange, shortDay, UNIT_WORD, type RangeChoice } from '../lib/ranges';
 import { inMode, MODE_INFO, RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
 import { useApp } from '../state/app';
+import { animateNext } from '../components/motion';
 
 type Metric = 'distance' | 'time' | 'count' | 'gain';
 
@@ -442,7 +443,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
       ) : null}
 
       {!more ? (
-        <Button label="Show more insights" icon="insights" kind="tonal" onPress={() => setMore(true)} />
+        <Button label="Show more insights" icon="insights" kind="tonal" onPress={() => (animateNext(), setMore(true))} />
       ) : (
       <>
       <Section icon="insights" color={palette[3]!} title="Your habits" />

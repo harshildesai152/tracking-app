@@ -10,7 +10,7 @@ import { NearbyCard } from '../components/NearbyCard';
 import { useGroupLowBattery } from '../state/useGroupBattery';
 import { useGroupHidden } from '../state/useGroupHidden';
 import { Screen } from '../components/Screen';
-import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, Segmented, T, ToggleRow } from '../components/ui';
+import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, Segmented, T, ToggleRow, HeroCard, useHeroInk } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
 import { timelineShare, type GroupInvite } from '../lib/timelineShare';
 import { GROUP_PUSH_TEXT, sendGroupPush } from '../lib/groupPush';
@@ -19,6 +19,7 @@ import { useGroupRiders } from '../state/useGroupMap';
 import { useFormat } from '../lib/format';
 import { useSession } from '../state/useSession';
 import { useGroupRide } from '../state/useGroupRide';
+import { animateNext } from '../components/motion';
 
 const GONE_TEXT = {
   ended: 'The leader ended the group ride, and its positions were deleted.',
@@ -197,7 +198,7 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
         <Button label="Start a group" icon="group-add" onPress={() => void start()} loading={busy === 'start'} disabled={busy !== null} />
       </Card>
       {!showCode ? (
-        <Button label="I have a group code" icon="keyboard" kind="ghost" onPress={() => setShowCode(true)} />
+        <Button label="I have a group code" icon="keyboard" kind="ghost" onPress={() => (animateNext(), setShowCode(true))} />
       ) : (
       <Card style={{ gap: spacing.md }}>
         <T v="titleLg">Join with a code</T>
@@ -232,6 +233,7 @@ function InGroup() {
   const [busy, setBusy] = useState(false);
   // Build 98: inviting friends has its own tab, so a long friends list doesn't make the page long.
   const [tab, setTab] = useState<'ride' | 'invite'>(g.members.length > 1 ? 'ride' : 'invite');
+  const heroInk = useHeroInk();
   // Build 102: notifications to friends, through Firebase, even when their app is closed.
   const [pushing, setPushing] = useState<string | null>(null);
   const [rideSettings, setRideSettings] = useState(false);
@@ -284,12 +286,14 @@ function InGroup() {
     >
       {g.error ? <Notice tone="error">{g.error}</Notice> : null}
       {!g.connected ? <Notice tone="warning" icon="cloud-off">No internet right now. The group updates again when you have signal.</Notice> : null}
-      {/* Build 103: the code is small; inviting friends in the app comes first. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }} accessible accessibilityLabel={`Group code ${a.code.split('').join(' ')}`}>
-        <T v="bodySm" tone="muted" style={{ flex: 1 }} selectable>{`Code ${code}`}</T>
-        <IconButton icon="content-copy" label="Copy the group code" size={36} onPress={() => void Clipboard.setStringAsync(code)} />
-        <IconButton icon="share" label="Share the group code" size={36} onPress={share} />
-      </View>
+      {/* Design D: riders count big on the top card, with the small group code and its copy and share buttons. */}
+      <HeroCard label="Riders in this group" value={String(g.members.length)} small={` / ${GROUP_MAX_MEMBERS}`}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }} accessible accessibilityLabel={`Group code ${a.code.split('').join(' ')}`}>
+          <T v="labelLg" style={{ flex: 1, color: heroInk.ink }} selectable>{`Code ${code}`}</T>
+          <IconButton icon="content-copy" label="Copy the group code" size={36} onPress={() => void Clipboard.setStringAsync(code)} />
+          <IconButton icon="share" label="Share the group code" size={36} onPress={share} />
+        </View>
+      </HeroCard>
       <Segmented
         options={[
           { key: 'ride', label: 'Ride', icon: 'groups' },
@@ -361,7 +365,7 @@ function InGroup() {
       </View>
       {/* Build 104: the less-used switches wait under Ride settings, so the page shows the riders first. */}
       {!rideSettings ? (
-        <Button label="Ride settings" icon="tune" kind="ghost" onPress={() => setRideSettings(true)} />
+        <Button label="Ride settings" icon="tune" kind="ghost" onPress={() => (animateNext(), setRideSettings(true))} />
       ) : (
         <>
       <NearbyCard />

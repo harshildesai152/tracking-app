@@ -23,12 +23,12 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { ActionMenu } from '../components/ActionMenu';
-import { Ring } from '../components/Charts';
 import { Screen } from '../components/Screen';
 import { CalendarKey, MonthCalendar } from '../components/MonthCalendar';
 import { Sheet, SheetRow } from '../components/Sheet';
 import { InfoTip } from '../components/InfoTip';
-import { Button, Card, Chip, Icon, IconButton, Notice, RollNumber, SectionTitle, T, ToggleRow } from '../components/ui';
+import { Button, Card, Chip, HeroBar, HeroCard, Icon, IconButton, Notice, Pill, SectionTitle, T, Tile, ToggleRow } from '../components/ui';
+import { animateNext } from '../components/motion';
 import { useFormat } from '../lib/format';
 import { ensureNotificationPermission } from '../lib/recordingNotification';
 import { addReminderToCalendar, applyDailyReminder, calendarSupported, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, type ReminderHealth } from '../lib/reminders';
@@ -214,23 +214,21 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
       }
     >
       {top}
+      {/* Design D: the day's steps big on the top card, the streak on two bold tiles. */}
+      <HeroCard
+        label="Steps today"
+        value={n(todaySteps)}
+        small={` / ${short(target)}`}
+        right={<Pill label={`${Math.min(100, Math.round(progress * 100))}% of goal`} tone={progress >= 1 ? 'primary' : 'muted'} />}
+        note={progress >= 1 ? 'Goal reached today' : `${n(left)} steps to go`}
+      >
+        <HeroBar fraction={progress} />
+      </HeroCard>
+      <View style={{ flexDirection: 'row', gap: spacing.md }}>
+        <Tile label="Streak" value={`${streak.current} ${streak.current === 1 ? 'day' : 'days'}`} sub={streak.todayDone ? 'Today counts' : 'Keep it going'} color="lime" />
+        <Tile label="Best streak" value={`${streak.best} ${streak.best === 1 ? 'day' : 'days'}`} sub="Your record" color="lavender" />
+      </View>
       <Card style={{ gap: spacing.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
-          <Ring fraction={progress} color={progress >= 1 ? c.primary : c.tertiary}>
-            <T v="headlineSm">{short(todaySteps)}</T>
-            <T v="labelSm" tone="muted">
-              {`of ${short(target)}`}
-            </T>
-          </Ring>
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Icon name="local-fire-department" size={28} color={streak.current ? c.primary : c.outline} />
-              <RollNumber value={streak.current} />
-            </View>
-            <T v="bodyMd">{streak.current === 1 ? 'day in a row' : 'days in a row'}</T>
-            <T v="bodySm" tone="muted">{`Best ${streak.best} ${streak.best === 1 ? 'day' : 'days'}`}</T>
-          </View>
-        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <T v="bodyMd" style={{ flex: 1 }}>
             {progress >= 1
@@ -308,7 +306,7 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
       ) : null}
 
       {!calOpen ? (
-        <Button label="Show the month calendar" icon="calendar-month" kind="tonal" onPress={() => setCalOpen(true)} />
+        <Button label="Show the month calendar" icon="calendar-month" kind="tonal" onPress={() => (animateNext(), setCalOpen(true))} />
       ) : (
       <>
       <SectionTitle

@@ -31,6 +31,7 @@ import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
 import { autoFixActivity, correctActivityElevation, MATCHABLE, matchActivityToRoads } from '../../lib/trackFixes';
+import { animateNext } from '../../components/motion';
 
 type Section = 'route' | 'stops' | 'elevation' | 'pace';
 
@@ -449,7 +450,7 @@ export default function ActivityDetail() {
             </>
           ) : null}
           <Pressable
-            onPress={() => setMoreStats(!moreStats)}
+            onPress={() => (animateNext(), setMoreStats(!moreStats))}
             accessibilityRole="button"
             accessibilityState={{ expanded: moreStats }}
             style={({ pressed }) => [st.moreStats, { borderTopColor: c.outlineVariant, opacity: pressed ? 0.6 : 1 }]}
@@ -711,7 +712,7 @@ export default function ActivityDetail() {
                   return (
                     <View style={[st.table, { borderColor: c.outlineVariant, backgroundColor: c.surfaceContainerLow }]}>
                       <Pressable
-                        onPress={() => setShowSplits((v) => !v)}
+                        onPress={() => (animateNext(), setShowSplits((v) => !v))}
                         accessibilityRole="button"
                         accessibilityState={{ expanded: showSplits }}
                         accessibilityLabel={showSplits ? 'Hide splits' : 'Show splits'}

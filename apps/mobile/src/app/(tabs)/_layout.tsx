@@ -22,7 +22,7 @@ export default function TabsLayout() {
   // which page you are on.
   const icon = (name: IconName, override?: string) =>
     function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
-      return <TabPill focused={focused} name={name} color={override ?? (color as string)} pill={colors.primaryContainer} />;
+      return <TabPill focused={focused} name={name} color={override ?? (focused ? colors.onPrimaryContainer : (color as string))} pill={colors.primaryContainer} />;
     };
 
   return (
@@ -35,7 +35,7 @@ export default function TabsLayout() {
       )}
       screenOptions={{
         headerShown: false,
-        // Build 104: the bar takes the theme's card colour, with the orange accent for the open tab.
+        // Design D: the bar takes the card colour; the open tab sits on a lime pill.
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.onSurfaceVariant,
         // Leave room for the phone's gesture bar so it never covers the labels.
@@ -94,8 +94,8 @@ function TabPill({ focused, name, color, pill }: { focused: boolean; name: IconN
     Animated.spring(v, { toValue: focused ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: 6 }).start();
   }, [focused, v]);
   return (
-    <View style={{ width: 52, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View style={{ position: 'absolute', width: 52, height: 30, borderRadius: 15, backgroundColor: pill, opacity: v, transform: [{ scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }] }} />
+    <View style={{ width: 56, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View style={{ position: 'absolute', width: 56, height: 32, borderRadius: 16, backgroundColor: pill, opacity: v, transform: [{ scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }] }} />
       <MaterialIcons name={name} size={24} color={color} />
     </View>
   );

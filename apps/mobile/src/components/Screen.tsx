@@ -1,11 +1,12 @@
 import { spacing } from '@tracking/ui-tokens';
 import { router, useSegments } from 'expo-router';
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
+import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../state/app';
 import { useMusicBarPlace } from './MusicBar';
 import { AmbientGlow } from './AmbientGlow';
+import { ScrollCtx } from './motion';
 import { IconButton, T } from './ui';
 
 /** A page with the design's top bar: back button, title and optional actions. */
@@ -35,10 +36,26 @@ export function Screen({
   const inTabs = (useSegments() as string[])[0] === '(tabs)';
   const musicPlace = useMusicBarPlace();
   const bottomInset = inTabs || musicPlace === 'page' ? 0 : insets.bottom;
+  // Design D: the page scroll drives the cards' fade-in and shrinks the title as you scroll.
+  const y = useRef(new Animated.Value(0)).current;
+  const content = useRef<ComponentRef<typeof View>>(null);
+  const ctx = useRef({ y, content }).current;
+  const titleScale = y.interpolate({ inputRange: [0, 80], outputRange: [1, 0.82], extrapolate: 'clamp' });
+  const titleShift = y.interpolate({ inputRange: [0, 80], outputRange: [0, -4], extrapolate: 'clamp' });
+  const shade = y.interpolate({ inputRange: [0, 40], outputRange: [0, 1], extrapolate: 'clamp' });
   const body = scroll ? (
-    <ScrollView contentContainerStyle={[s.content, contentStyle]} keyboardShouldPersistTaps="handled">
-      {children}
-    </ScrollView>
+    <ScrollCtx.Provider value={ctx}>
+      <Animated.ScrollView
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true })}
+        scrollEventThrottle={16}
+        decelerationRate="normal"
+        keyboardShouldPersistTaps="handled"
+      >
+        <View ref={content} collapsable={false} style={[s.content, contentStyle]}>
+          {children}
+        </View>
+      </Animated.ScrollView>
+    </ScrollCtx.Provider>
   ) : (
     <View style={[{ flex: 1 }, contentStyle]}>{children}</View>
   );
@@ -47,8 +64,9 @@ export function Screen({
       <AmbientGlow />
       {title !== undefined ? (
         <View style={[s.header, { paddingTop: insets.top + spacing.sm, borderBottomColor: 'transparent' }]}>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.surface, opacity: scroll ? shade : 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.outlineVariant }]} />
           {back ? <IconButton icon="arrow-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} /> : null}
-          <View style={{ flex: 1, minWidth: 0 }}>
+          <Animated.View style={{ flex: 1, minWidth: 0, transformOrigin: 'left center', transform: [{ translateY: titleShift }, { scale: titleScale }] }}>
             <T v="headlineLg" numberOfLines={1}>
               {title}
             </T>
@@ -57,7 +75,7 @@ export function Screen({
                 {subtitle}
               </T>
             ) : null}
-          </View>
+          </Animated.View>
           {right}
         </View>
       ) : (

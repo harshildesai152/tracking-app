@@ -1,12 +1,13 @@
 import { activeFilterCount, DEFAULT_FILTER, SORT_LABEL, type LengthBand, type ListFilter, type SortKey, type WhenBand } from '@tracking/core';
 import { radii, spacing } from '@tracking/ui-tokens';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFormat } from '../lib/format';
 import { RECORD_SPORTS, SPORT_INFO } from '../lib/sports';
 import { useApp } from '../state/app';
 import { Button, Chip, T } from './ui';
+import { useModalAnim } from './motion';
 
 const SORTS: SortKey[] = ['newest', 'oldest', 'longest', 'shortest', 'climb', 'name'];
 const WHENS: Array<{ key: WhenBand; label: string }> = [
@@ -50,6 +51,7 @@ export function FilterBar({
   ];
   const set = (p: Partial<ListFilter>) => onChange({ ...value, ...p });
 
+  const anim = useModalAnim(open);
   return (
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -58,9 +60,11 @@ export function FilterBar({
           {`${shown === total ? total : `${shown} of ${total}`}${value.sort !== DEFAULT_FILTER.sort ? ` • ${SORT_LABEL[value.sort]}` : ''}`}
         </T>
       </View>
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+      <Modal visible={anim.mounted} transparent animationType="none" onRequestClose={() => setOpen(false)}>
+        <Animated.View style={[{ flex: 1 }, anim.backdrop]}>
         <Pressable style={st.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Close filters" />
-        <View style={[st.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
+        </Animated.View>
+        <Animated.View style={[st.sheet, anim.sheet, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, paddingBottom: insets.bottom + spacing.md }]}>
           <ScrollView contentContainerStyle={{ gap: spacing.md }}>
             <T v="titleLg">Filter and sort</T>
             <Row title="Sort by">
@@ -97,7 +101,7 @@ export function FilterBar({
               <Button label={`Show ${shown}`} style={{ flex: 1 }} onPress={() => setOpen(false)} />
             </View>
           </ScrollView>
-        </View>
+        </Animated.View>
       </Modal>
     </>
   );
