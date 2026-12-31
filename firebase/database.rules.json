@@ -17,7 +17,7 @@
             ".validate": "newData.isNumber() && (data.exists() || newData.val() === now)"
           },
           "expiresAt": {
-            ".validate": "newData.isNumber() && newData.val() > newData.parent().child('createdAt').val() && newData.val() <= newData.parent().child('createdAt').val() + 86400000"
+            ".validate": "newData.isNumber() && newData.val() > newData.parent().child('createdAt').val() && newData.val() <= newData.parent().child('createdAt').val() + 315360000000"
           },
           "locked": {
             ".validate": "newData.isBoolean()"
@@ -194,7 +194,7 @@
           ".validate": "newData.isString() && newData.val().matches(/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/)"
         },
         "expiresAt": {
-          ".validate": "newData.isNumber() && newData.val() <= now + 86400000"
+          ".validate": "newData.isNumber() && newData.val() <= now + 315360000000"
         },
         "$other": {
           ".validate": false

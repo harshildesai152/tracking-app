@@ -13,7 +13,6 @@ import { MenuSheet } from '../../components/ActionMenu';
 import { InfoTip } from '../../components/InfoTip';
 import { HomePin } from '../../components/HomePin';
 import { SportHint, SportSheet } from '../../components/SportPicker';
-import { openMusic } from '../../lib/music/open';
 import { useChartColors } from '../../components/Charts';
 import { LineColorPicker } from '../../components/LineColorPicker';
 import { Letter } from '../../components/TrackMap';
@@ -29,6 +28,7 @@ import { useLiveOrHome } from '../../lib/useLiveOrHome';
 import { inMode, OUTDOOR_SPORTS, SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 import { clearGroupLines, useGroupMapLayers } from '../../state/useGroupMap';
+import { setSaveFriendLines } from '../../lib/groupTracks';
 import { useGroupRide } from '../../state/useGroupRide';
 import { useSession } from '../../state/useSession';
 
@@ -161,7 +161,6 @@ function MoreSheet({ open, onClose, friendLines = false }: { open: boolean; onCl
     { key: 'timeline', label: 'Timeline', hint: 'Your activities by day', icon: 'timeline', href: '/timeline' },
     { key: 'layers', label: 'Map layers', hint: 'Change how the map looks', icon: 'map', href: '/layers' },
     { key: 'settings', label: 'Recording settings', hint: 'GPS, auto pause and more', icon: 'tune', href: '/settings/recording' },
-    { key: 'music', label: 'Music', hint: 'Play songs while you move', icon: 'library-music', href: '/music' },
   ];
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
@@ -186,7 +185,7 @@ function MoreSheet({ open, onClose, friendLines = false }: { open: boolean; onCl
             return (
               <Pressable
                 key={l.key}
-                onPress={() => (l.key === 'music' ? (onClose(), openMusic(settings.musicMode)) : l.key === 'clear-group' ? (clearGroupLines(), onClose()) : go(l.href))}
+                onPress={() => (l.key === 'clear-group' ? (clearGroupLines(), onClose()) : go(l.href))}
                 accessibilityRole="button"
                 accessibilityLabel={l.label}
                 style={({ pressed }) => [st.linkRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.outlineVariant }, pressed && { opacity: 0.6 }]}
@@ -456,8 +455,9 @@ function Recording() {
   }, [settings.keepScreenOn]);
 
   // Other riders in a group ride, if any. Empty when not in a group.
-  // Friends' lines start from when your recording started (build 91), so old lines don't clutter the map.
-  const group = useGroupMapLayers(s.lastFix, rec?.startedAt ?? 0);
+  // Build 103: a friend's line is their whole current recording (each rider's line starts afresh
+  // when they start recording), so a route from while you were offline shows too.
+  const group = useGroupMapLayers(s.lastFix);
   const lines = useMemo(() => {
     const out: MapLine[] = [...group.lines];
     if (s.route) out.push({ id: 'route', points: s.route.coordinates, color: c.primary, width: 6, arrows: true });
@@ -535,12 +535,24 @@ function Recording() {
   const remainingTime =
     nav && stats && stats.averageSpeed > 0.5 ? (nav.remainingDistance / stats.averageSpeed) * 1000 : nav && s.route ? null : null;
 
+  // Build 103: in a group ride with friends' lines, Finish asks whether to keep only yours or theirs too.
   const finish = () =>
-    Alert.alert('Finish this activity?', 'It will be saved on this phone.', [
-      { text: 'Keep going', style: 'cancel' },
-      {
-        text: 'Finish',
-        onPress: async () => {
+    Alert.alert(
+      'Finish this activity?',
+      group.lines.length ? 'Save only your route, or yours with your friends\' routes? Their routes show in Timeline under Group rides.' : 'It will be saved on this phone.',
+      group.lines.length
+        ? [
+            { text: 'Keep going', style: 'cancel' },
+            { text: 'Only mine', onPress: () => void finishNow(false) },
+            { text: 'Mine + friends', onPress: () => void finishNow(true) },
+          ]
+        : [
+            { text: 'Keep going', style: 'cancel' },
+            { text: 'Finish', onPress: () => void finishNow(true) },
+          ],
+    );
+  const finishNow = async (withFriends: boolean) => {
+          setSaveFriendLines(withFriends);
           setBusy(true);
           try {
             const id = await session.finish();
@@ -554,9 +566,7 @@ function Recording() {
           } finally {
             setBusy(false);
           }
-        },
-      },
-    ]);
+  };
 
   const discard = () =>
     Alert.alert('Discard this activity?', 'The recorded track will be deleted and cannot be brought back.', [
@@ -818,7 +828,6 @@ function Recording() {
             settings.groupRides
               ? { key: 'group', label: 'Group ride', hint: 'Start or join a group and see your friends', icon: 'groups', onPress: () => router.navigate('/rides') }
               : null,
-            { key: 'music', label: 'Music', hint: 'Play your songs or control your music app', icon: 'library-music', onPress: () => openMusic(settings.musicMode) },
             { key: 'voice', label: s.voice ? 'Mute voice' : 'Turn voice on', icon: s.voice ? 'volume-off' : 'volume-up', onPress: () => session.setVoice(!s.voice) },
             { key: 'discard', label: 'Discard this activity', icon: 'delete-outline', danger: true, onPress: discard },
           ]}

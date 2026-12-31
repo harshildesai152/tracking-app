@@ -9,7 +9,6 @@ import { SettingsGroup } from '../../components/SettingsGroup';
 import { Button, ListRow, Notice, T, ToggleRow } from '../../components/ui';
 import { askAutoPermissions, autoPermissionOk, autoSupported, syncAutoWatch, type AutoWatchState } from '../../lib/autoRecord';
 import { routeSummary } from '../../lib/autoRecordText';
-import { getRepos } from '../../lib/db';
 import { SPORT_INFO } from '../../lib/sports';
 import { useApp } from '../../state/app';
 
@@ -59,15 +58,11 @@ export default function AutoRecordScreen() {
   const { settings, setSetting, colors: c } = useApp();
   const [state, setState] = useState<AutoWatchState | null>(null);
   const [allowed, setAllowed] = useState(true);
-  // Read fresh each time, since the log is written in the background.
-  const [log, setLog] = useState<Array<{ t: number; m: string }>>([]);
 
   const refresh = useCallback(() => {
+    // Build 103: the "What happened" log is no longer shown; it is still kept for support.
     void syncAutoWatch()
       .then(setState)
-      .then(() => getRepos())
-      .then((r) => r.settings.getAll())
-      .then((all) => setLog(all.autoLog ?? []))
       .catch(() => undefined);
     void autoPermissionOk().then(setAllowed);
   }, []);
@@ -166,25 +161,6 @@ export default function AutoRecordScreen() {
             <Button label="Open app settings" icon="battery-full" kind="outline" onPress={() => void Linking.openSettings()} />
           </View>
 
-          {log.length ? (
-            <SettingsGroup title="What happened" note="The latest first. If a trip wasn't recorded, a screenshot of this helps find out why.">
-              <View style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.sm }}>
-                {[...log]
-                  .reverse()
-                  .slice(0, 20)
-                  .map((e) => (
-                    <View key={`${e.t}-${e.m}`} style={{ flexDirection: 'row', gap: spacing.sm }}>
-                      <T v="bodySm" tone="muted" style={{ width: 92 }}>
-                        {new Date(e.t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
-                      </T>
-                      <T v="bodySm" style={{ flex: 1 }}>
-                        {e.m}
-                      </T>
-                    </View>
-                  ))}
-              </View>
-            </SettingsGroup>
-          ) : null}
         </>
       ) : (
         <T v="bodyMd" tone="muted">

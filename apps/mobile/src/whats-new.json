@@ -1,5 +1,18 @@
 [
   {
+    "title": "Cleaner app and easier group rides",
+    "items": [
+      "Removed SOS, Gear, Music, the auto recording log and the licences page",
+      "Spoken directions start muted; tap Turn voice on in the menu",
+      "Saving your home address is more reliable, and the map shows home when location is off",
+      "Group rides stay until the leader ends them or you leave; no more dropping out after some hours",
+      "Invite a friend by email from the group; they tap Accept. The group code is now small",
+      "A friend's route from while you were offline shows as soon as you are back online",
+      "Finish asks whether to save only your route or your friends' routes too",
+      "The Saved page has no Completed tab any more (Timeline shows them) and can start a new plan"
+    ]
+  },
+  {
     "title": "Group ride notifications",
     "items": [
       "\"I'm leaving now\" on the Group page tells everyone in the group, even when their app is closed",

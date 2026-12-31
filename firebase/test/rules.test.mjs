@@ -49,8 +49,11 @@ describe('making a group', () => {
     await create('alice');
     await assertFails(create('mallory'));
   });
-  it('refuses a group that lasts more than 24 hours', async () => {
-    await assertFails(create('alice', { expiresAt: Date.now() + 25 * HOUR }));
+  it('allows a lasting group (build 103) but not one past 10 years', async () => {
+    await assertFails(create('alice', { expiresAt: Date.now() + 3651 * 24 * HOUR }));
+  });
+  it('allows a group that lasts longer than a day', async () => {
+    await assertSucceeds(create('alice', { expiresAt: Date.now() + 30 * 24 * HOUR }));
   });
   it('refuses a badly formed code', async () => {
     await assertFails(db('alice').ref('groups/abc').update({

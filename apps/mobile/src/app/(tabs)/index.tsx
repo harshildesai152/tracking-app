@@ -111,7 +111,6 @@ export default function DiscoverScreen() {
       back={false}
       title="Discover"
       subtitle={settings.profileName ? `Hi ${settings.profileName}` : 'Trails and weather near you'}
-      right={<IconButton icon="sos" label="SOS and emergency card" color={c.error} onPress={() => router.push('/sos')} />}
     >
       {locError ? <Notice tone="warning">{locError}</Notice> : null}
       <WeatherCard at={here} />

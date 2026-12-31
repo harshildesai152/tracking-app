@@ -22,7 +22,8 @@ export const GROUP_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const GROUP_CODE_LENGTH = 8;
 export const GROUP_MAX_MEMBERS = 8;
 /** A group is deleted at the latest this long after it was made. */
-export const GROUP_TTL_MS = 24 * 60 * 60 * 1000;
+/** Build 103: groups last until the leader ends them or everyone leaves (10 years as a ceiling). */
+export const GROUP_TTL_MS = 3650 * 24 * 60 * 60 * 1000;
 /** How often a position is sent on each link. */
 export const GROUP_SEND_ONLINE_MS = 3000;
 export const GROUP_SEND_NEARBY_MS = 2000;

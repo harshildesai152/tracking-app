@@ -23,6 +23,8 @@ let nearbySender: GroupSender | null = null;
 let senderKey = '';
 /** Build 97: true once the paused position went out, so nothing more is sent while paused. */
 let pausedSent = false;
+/** Build 103: the recording whose start already cleared this rider's old shared line. */
+let trailClearedFor = 0;
 let nearbyWanted = false;
 let nearbyCode = '';
 let started = false;
@@ -85,6 +87,12 @@ function sync() {
   }
   const inZone = !!(hideZone && hideZone.radius > 0 && fix && haversine(fix, hideZone) < hideZone.radius);
   setHidden(inZone && !!onlineSender);
+  const startedAt = s.recording?.startedAt ?? 0;
+  if (a && a.role === 'rider' && startedAt && startedAt !== trailClearedFor) {
+    trailClearedFor = startedAt;
+    // Only for a recording that has just started, not one picked up again after the app reopened.
+    if (Date.now() - startedAt < 2 * 60_000) void online.clearMyTrail(a.code).catch(() => {});
+  }
   const paused = s.recording?.status === 'paused';
   if (!paused) pausedSent = false;
   if (s.recording && fix && fix.time !== undefined && !inZone && !(paused && pausedSent)) {

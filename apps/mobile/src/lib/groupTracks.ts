@@ -11,7 +11,16 @@ import { session } from './session';
 let current: { id: string; startedAt: number } | null = null;
 let started = false;
 
+/** Build 103: whether friends' lines are saved with the activity being finished (asked at Finish). */
+let saveFriendLines = true;
+export function setSaveFriendLines(on: boolean) {
+  saveFriendLines = on;
+}
+
 async function saveFor(id: string, startedAt: number) {
+  const wanted = saveFriendLines;
+  saveFriendLines = true;
+  if (!wanted) return;
   const g = groupRide.snapshot;
   const me = g.active?.uid;
   if (!g.active) return;

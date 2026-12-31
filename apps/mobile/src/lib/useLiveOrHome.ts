@@ -50,6 +50,8 @@ export function useLiveOrHome(
   const [mode, setMode] = useState<StartMode>(null);
   const latest = useRef({ opts, home });
   latest.current = { opts, home };
+  // Build 103: whether location was last seen off, so a home saved later is shown right away.
+  const locOff = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -103,6 +105,7 @@ export function useLiveOrHome(
       if (!alive) return;
       const before = wasOn;
       wasOn = on;
+      locOff.current = !on;
       if (on && before !== true) void fetchLive();
       else if (!on && before !== false) {
         gotLive = false;
@@ -129,6 +132,11 @@ export function useLiveOrHome(
   // A home address saved or removed while the screen is open.
   useEffect(() => {
     if (mode === 'home' && !home) setMode(null);
+    if (mode === null && home && locOff.current) {
+      setMode('home');
+      void map.current?.centerOn(home, opts.zoom);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, home]);
 
   return { mode, home };

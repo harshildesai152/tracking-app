@@ -3,7 +3,6 @@ import { Redirect, Tabs } from 'expo-router';
 import { BottomTabBar } from 'expo-router/tabs';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MusicBar } from '../../components/MusicBar';
 import { typeStyle } from '../../components/ui';
 import { useApp } from '../../state/app';
 import { useSession } from '../../state/useSession';
@@ -34,7 +33,6 @@ export default function TabsLayout() {
       // The music bar sits just above the tabs while music is on; without music the tabs are as before.
       tabBar={(props) => (
         <View>
-          <MusicBar inTabs />
           <BottomTabBar {...props} />
         </View>
       )}

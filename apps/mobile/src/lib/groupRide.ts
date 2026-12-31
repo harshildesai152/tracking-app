@@ -228,6 +228,13 @@ class GroupRide {
   private async lostMembership() {
     const a = this.state.active;
     if (!a || this.exiting) return;
+    // Build 103: a member list read while offline or half loaded can miss this phone. Only leave
+    // when the server itself says this rider is no longer in the group.
+    try {
+      if (await online.isMember(a.code, a.uid)) return;
+    } catch {
+      return;
+    }
     let gone: GroupGone = 'removed';
     try {
       const meta = await online.fetchMeta(a.code);

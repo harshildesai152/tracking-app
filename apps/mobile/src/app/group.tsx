@@ -23,7 +23,7 @@ import { useGroupRide } from '../state/useGroupRide';
 const GONE_TEXT = {
   ended: 'The leader ended the group ride, and its positions were deleted.',
   removed: 'The leader removed you from the group.',
-  expired: 'The group ride ended after 24 hours, and its positions were deleted.',
+  expired: 'This group ride has ended, and its positions were deleted.',
 } as const;
 
 /** True when the page is the Group tab in the bottom bar, so it has no back button. */
@@ -62,7 +62,7 @@ function Consent() {
     { icon: 'share-location', text: 'While you record, your position and trail go to the people in your group every few seconds.' },
     { icon: 'cloud', text: 'Over mobile internet they pass through Google Firebase, so riders far apart still see each other.' },
     { icon: 'bluetooth', text: 'Without internet, phones close to each other can pass positions directly.' },
-    { icon: 'delete-outline', text: 'Sharing stops when you stop recording or leave. Groups and their positions are deleted when the ride ends, or after 24 hours.' },
+    { icon: 'delete-outline', text: 'Sharing stops when you stop recording or leave. A group lasts until the leader ends it or everyone leaves; then its positions are deleted.' },
     { icon: 'no-accounts', text: 'No account, email or phone number is needed.' },
   ];
   return (
@@ -106,6 +106,8 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
   const [watchOnly, setWatchOnly] = useState(false);
   const [busy, setBusy] = useState<'start' | 'join' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Build 103: the code form only opens when asked for, since most invites now come straight in the app.
+  const [showCode, setShowCode] = useState(!!initialCode);
   const valid = normalizeGroupCode(code) !== null;
 
   const saveName = () => {
@@ -161,7 +163,7 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
       title="Group ride"
       right={
         <InfoTip title="How group rides work">
-          {`One person starts a group and shares its code. Up to ${GROUP_MAX_MEMBERS} people join with the code. Everyone who records sees the others on the map. Groups end by themselves after 24 hours.`}
+          {`One person starts a group and shares its code. Up to ${GROUP_MAX_MEMBERS} people join with the code. Everyone who records sees the others on the map. A group stays until the leader ends it.`}
         </InfoTip>
       }
     >
@@ -171,8 +173,20 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
         <Card key={i.from} style={{ gap: spacing.md }}>
           <T v="titleMd">{`${i.name} invited you to a group ride`}</T>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button label="Join" icon="login" style={{ flex: 1 }} loading={busy === 'join'} disabled={busy !== null} onPress={() => void joinInvite(i)} />
+            <Button label="Accept" icon="check" style={{ flex: 1 }} loading={busy === 'join'} disabled={busy !== null} onPress={() => void joinInvite(i)} />
             <Button label="Dismiss" kind="outline" style={{ flex: 1 }} disabled={busy !== null} onPress={() => void timelineShare.dismissGroupInvite(i)} />
+          </View>
+        </Card>
+      ))}
+      {share.invites.map((i) => (
+        <Card key={i.from} style={{ gap: spacing.md }}>
+          <T v="titleMd">{`${i.name} wants to ride with you`}</T>
+          <T v="bodySm" tone="muted">
+            Accept to become friends. Their group ride invite then shows here.
+          </T>
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button label="Accept" icon="check" style={{ flex: 1 }} loading={share.busy} disabled={share.busy} onPress={() => void timelineShare.accept(i)} />
+            <Button label="Decline" kind="outline" style={{ flex: 1 }} disabled={share.busy} onPress={() => void timelineShare.decline(i)} />
           </View>
         </Card>
       ))}
@@ -182,8 +196,11 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
         <T tone="muted">You get a code to send to the others.</T>
         <Button label="Start a group" icon="group-add" onPress={() => void start()} loading={busy === 'start'} disabled={busy !== null} />
       </Card>
+      {!showCode ? (
+        <Button label="I have a group code" icon="keyboard" kind="ghost" onPress={() => setShowCode(true)} />
+      ) : (
       <Card style={{ gap: spacing.md }}>
-        <T v="titleLg">Join a group</T>
+        <T v="titleLg">Join with a code</T>
         <Field
           label="Group code"
           value={code}
@@ -196,6 +213,7 @@ function StartOrJoin({ initialCode }: { initialCode: string }) {
         <ToggleRow icon="visibility" title="Only watch" subtitle="See the group without sharing your position" value={watchOnly} onChange={setWatchOnly} />
         <Button label="Join" icon="login" kind="tonal" onPress={() => void join()} loading={busy === 'join'} disabled={!valid || busy !== null} />
       </Card>
+      )}
     </Screen>
   );
 }
@@ -213,7 +231,7 @@ function InGroup() {
   const recording = !!session.recording;
   const [busy, setBusy] = useState(false);
   // Build 98: inviting friends has its own tab, so a long friends list doesn't make the page long.
-  const [tab, setTab] = useState<'ride' | 'invite'>('ride');
+  const [tab, setTab] = useState<'ride' | 'invite'>(g.members.length > 1 ? 'ride' : 'invite');
   // Build 102: notifications to friends, through Firebase, even when their app is closed.
   const [pushing, setPushing] = useState<string | null>(null);
   const push = async (type: 'remind' | 'leaving', to?: string, name?: string) => {
@@ -265,20 +283,12 @@ function InGroup() {
     >
       {g.error ? <Notice tone="error">{g.error}</Notice> : null}
       {!g.connected ? <Notice tone="warning" icon="cloud-off">No internet right now. The group updates again when you have signal.</Notice> : null}
-      <Card style={{ gap: spacing.sm, alignItems: 'center' }}>
-        <T v="labelLg" tone="muted">
-          Group code
-        </T>
-        <View accessible accessibilityLabel={`Group code ${a.code.split('').join(' ')}`}>
-          <T v="displayLg" style={{ letterSpacing: 3 }} selectable>
-            {code}
-          </T>
-        </View>
-        <View style={{ flexDirection: 'row', gap: spacing.sm, alignSelf: 'stretch' }}>
-          <Button label="Copy" icon="content-copy" kind="tonal" style={{ flex: 1 }} onPress={() => void Clipboard.setStringAsync(code)} />
-          <Button label="Share" icon="share" style={{ flex: 1 }} onPress={share} />
-        </View>
-      </Card>
+      {/* Build 103: the code is small; inviting friends in the app comes first. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }} accessible accessibilityLabel={`Group code ${a.code.split('').join(' ')}`}>
+        <T v="bodySm" tone="muted" style={{ flex: 1 }} selectable>{`Code ${code}`}</T>
+        <IconButton icon="content-copy" label="Copy the group code" size={36} onPress={() => void Clipboard.setStringAsync(code)} />
+        <IconButton icon="share" label="Share the group code" size={36} onPress={share} />
+      </View>
       <Segmented
         options={[
           { key: 'ride', label: 'Ride', icon: 'groups' },
@@ -406,11 +416,38 @@ const st = StyleSheet.create({
   dot: { width: 16, height: 16, borderRadius: radii.full, borderWidth: 2, borderColor: '#FFFFFF' },
 });
 
+/** Build 103: emails invited from here that still wait for the friend to accept. */
+const pendingByEmail = new Set<string>();
+
 /** Build 91: send the group code straight to a friend's app (friends from Settings > Friends). */
 function InviteFriends({ code, expiresAt, name, members = [] }: { code: string; expiresAt?: number; name?: string; members?: string[] }) {
   const s = useSyncExternalStore(timelineShare.subscribe, () => timelineShare.snapshot);
   const [sent, setSent] = useState<Record<string, boolean>>({});
   const [sending, setSending] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  useEffect(() => timelineShare.sync(), []);
+  // Build 103: someone invited by email gets the group invite by themselves once they accept.
+  useEffect(() => {
+    for (const f of s.friends) {
+      const key = f.email.trim().toLowerCase();
+      if (!pendingByEmail.has(key) || inGroup.has(f.uid)) continue;
+      pendingByEmail.delete(key);
+      void timelineShare.inviteToGroup(f, code, expiresAt ?? Date.now() + 24 * 3_600_000, name || 'A friend').then((ok) => ok && setSent((m) => ({ ...m, [f.uid]: true })));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.friends]);
+  const inviteEmail = async () => {
+    const e = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return;
+    const f = s.friends.find((x) => x.email.trim().toLowerCase() === e);
+    if (f) {
+      await invite(f.uid);
+    } else {
+      pendingByEmail.add(e);
+      await timelineShare.invite(e);
+    }
+    setEmail('');
+  };
   // Build 98: a friend already in this group gets no Invite button; once they leave, Invite shows again.
   const inGroup = new Set(members);
   const memberKey = members.join(',');
@@ -435,12 +472,19 @@ function InviteFriends({ code, expiresAt, name, members = [] }: { code: string; 
   return (
     <Card style={{ gap: spacing.sm }}>
       <T v="titleMd">Invite friends</T>
-      {!s.ready || !s.friends.length ? (
-        <>
-          <T tone="muted">Invite friends straight to their app, no code to copy. Add them first in Settings, Friends.</T>
-          <Button label="Open Friends" icon="people" kind="tonal" onPress={() => router.push('/friends')} />
-        </>
+      {s.notice ? <Notice icon="check-circle">{s.notice}</Notice> : null}
+      {s.error ? <Notice tone="error">{s.error}</Notice> : null}
+      {!s.ready ? (
+        <T tone="muted">Sign in with your confirmed email account (You, Account) to invite friends in the app.</T>
       ) : (
+        <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' }}>
+          <View style={{ flex: 1 }}>
+            <Field label="Friend's email" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+          </View>
+          <Button label="Invite" icon="send" loading={s.busy} disabled={s.busy || !email.trim()} onPress={() => void inviteEmail()} />
+        </View>
+      )}
+      {!s.ready || !s.friends.length ? null : (
         s.friends.map((f) => (
           <View key={f.uid} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <T style={{ flex: 1 }} numberOfLines={1}>

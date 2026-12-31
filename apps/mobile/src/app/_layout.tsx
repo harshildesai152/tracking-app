@@ -12,14 +12,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Registers the background location task at startup.
 import '../lib/location';
 import { syncAutoWatch } from '../lib/autoRecord';
-import { MusicAskSheet } from '../components/MusicAskSheet';
 import { UpdatePrompt } from '../components/UpdatePrompt';
 import { AccountGate } from '../components/AccountFlow';
 import { account, gateNeeded } from '../lib/account';
 import { timelineShare } from '../lib/timelineShare';
 import { useAccount } from '../state/useAccount';
 import { appUpdate } from '../lib/appUpdate';
-import { MusicBar } from '../components/MusicBar';
 import { musicPlayer } from '../lib/music/player';
 import { refreshReminders } from '../lib/reminders';
 import { syncPhoneSteps } from '../lib/steps';
@@ -120,9 +118,7 @@ function Inner() {
           <Stack.Screen name="share-activity" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="place/new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
-        <MusicBar inTabs={false} />
       </View>
-      <MusicAskSheet />
       <AccountGate />
       <UpdatePrompt />
     </PlannerProvider>

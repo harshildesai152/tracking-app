@@ -136,8 +136,11 @@ class Session {
   }
 
   configure(settings: AppSettings) {
+    const before = this.settings?.voiceEnabled;
     this.settings = settings;
-    this.set({ voice: settings.voiceEnabled });
+    // Build 103: only a change of the setting itself turns voice on or off, so the mute for a
+    // navigation (below) stays as it is when other settings change.
+    if (before !== settings.voiceEnabled) this.set({ voice: settings.voiceEnabled });
   }
 
   setVoice(on: boolean) {
@@ -238,6 +241,11 @@ class Session {
   }
 
   setRoute(route: ActiveRoute | null) {
+    // Build 103: spoken directions start muted; "Turn voice on" in the menu unmutes them.
+    if (route && !this.tracker) {
+      Speech.stop();
+      this.state.voice = false;
+    }
     this.tracker = route ? new RouteTracker(route) : null;
     this.announcer = route
       ? new Announcer({

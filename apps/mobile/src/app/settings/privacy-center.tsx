@@ -70,7 +70,7 @@ export default function VisibilityPrivacyScreen() {
       </SettingsGroup>
       <SettingsGroup
         title="Group rides"
-        note="Only while you are in a group, your position goes to the people in it, through Google Firebase online or straight to phones close by. The group and its positions are removed when the ride ends, or after 24 hours."
+        note="Only while you are in a group, your position goes to the people in it, through Google Firebase online or straight to phones close by. The group and its positions are removed when the leader ends it or everyone leaves. Your own line in a group starts afresh each time you record."
       >
         <ToggleRow icon="groups" title="Group rides" subtitle={settings.groupRides ? 'The group button shows on the map' : 'Hidden, nothing is shared'} value={settings.groupRides} onChange={toggleGroups} />
         {settings.groupRides ? (

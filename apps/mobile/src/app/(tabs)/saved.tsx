@@ -21,7 +21,8 @@ export default function SavedScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<Tab>('planned');
   useEffect(() => {
-    if (params.tab === 'planned' || params.tab === 'done' || params.tab === 'collections' || params.tab === 'places') setTab(params.tab);
+    // Build 103: no Completed tab here any more; Timeline shows finished activities.
+    if (params.tab === 'planned' || params.tab === 'collections' || params.tab === 'places') setTab(params.tab);
   }, [params.tab]);
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -85,8 +86,10 @@ export default function SavedScreen() {
           title="Saved"
           label="More for saved items"
           actions={[
+            // Build 103: a plan starts from here too; a place can carry a note.
+            { key: 'plan', label: 'Plan a new route', icon: 'add-road', hint: 'It saves here under Planned', onPress: () => router.push('/(tabs)/plan') },
+            { key: 'note', label: 'Save a place with a note', icon: 'edit-note', onPress: () => router.push('/place/new') },
             { key: 'collection', label: 'New collection', icon: 'create-new-folder', onPress: () => (setTab('collections'), setCreating(true)) },
-            { key: 'place', label: 'Save a place', icon: 'add-location-alt', onPress: () => router.push('/place/new') },
             { key: 'gpx', label: 'Import or export GPX', icon: 'file-upload', onPress: () => router.push('/gpx') },
             { key: 'history', label: 'Route history', icon: 'layers', hint: 'All recorded routes on one map', onPress: () => router.push('/history') },
             { key: 'timeline', label: 'Timeline', icon: 'timeline', hint: 'Your activities by day', onPress: () => router.push('/timeline') },
@@ -98,7 +101,6 @@ export default function SavedScreen() {
       <Segmented<Tab>
         options={[
           { key: 'planned', label: 'Planned' },
-          { key: 'done', label: 'Completed' },
           { key: 'collections', label: 'Collections' },
           { key: 'places', label: 'Places' },
         ]}

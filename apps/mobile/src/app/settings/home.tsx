@@ -85,15 +85,34 @@ export default function HomeAddressScreen() {
     }
   };
 
+  // Build 103: saving can't fail quietly any more, and closing the question still leaves the page.
+  const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!at) return;
-    await setSetting('homeAddress', { ...at, label: label.trim() || 'Home' });
+    if (!at) {
+      Alert.alert('Pick your home first', 'Search for the address, tap the map, or use your location.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await setSetting('homeAddress', { lat: at.lat, lon: at.lon, label: label.trim() || 'Home' });
+    } catch (e) {
+      setSaving(false);
+      Alert.alert('Home not saved', (e as Error)?.message || 'Try again.');
+      return;
+    }
+    setSaving(false);
+    const leave = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
     if (!settings.privacyZone) {
-      Alert.alert('Hide your home on shared tracks?', 'A privacy zone leaves out the part of any track near your home from files and summaries you share.', [
-        { text: 'Not now', style: 'cancel', onPress: () => router.back() },
-        { text: 'Add 500 m zone', onPress: () => setSetting('privacyZone', { ...at, radius: 500 }).then(() => router.back()) },
-      ]);
-    } else router.back();
+      Alert.alert(
+        'Home saved. Hide it on shared tracks?',
+        'A privacy zone leaves out the part of any track near your home from files and summaries you share.',
+        [
+          { text: 'Not now', style: 'cancel', onPress: leave },
+          { text: 'Add 500 m zone', onPress: () => void setSetting('privacyZone', { lat: at.lat, lon: at.lon, radius: 500 }).finally(leave) },
+        ],
+        { cancelable: true, onDismiss: leave },
+      );
+    } else leave();
   };
 
   return (
@@ -102,7 +121,7 @@ export default function HomeAddressScreen() {
       footer={
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {saved ? <Button label="Remove" kind="outline" style={{ flex: 1 }} onPress={() => setSetting('homeAddress', null).then(() => router.back())} /> : null}
-          <Button label="Save" style={{ flex: 1 }} disabled={!at} onPress={save} />
+          <Button label="Save" style={{ flex: 1 }} loading={saving} disabled={saving} onPress={() => void save()} />
         </View>
       }
     >

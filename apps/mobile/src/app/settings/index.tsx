@@ -54,7 +54,6 @@ export default function SettingsScreen() {
       <SettingsGroup title="Sound and privacy">
         <LinkRow icon="notifications" title="Notifications and alerts" subtitle="Spoken directions, vibration, off-route" href="/settings/notifications" />
         <LinkRow icon="record-voice-over" title="Voice navigation" subtitle="Voice, volume and how often it speaks" href="/settings/voice" />
-        <LinkRow icon="library-music" title="Music player" subtitle={`${settings.musicMiniPlayer ? 'Music bar on' : 'Music bar off'} • ${settings.musicMode === 'ask' ? 'asks each time' : settings.musicMode === 'internal' ? 'songs in this app' : 'other music app'}`} href="/settings/music" />
         <LinkRow icon="lock" title="Visibility and privacy" subtitle={settings.allowOnlineServices ? 'Online services on' : 'Online services off'} href="/settings/privacy-center" />
         <LinkRow icon="privacy-tip" title="Privacy zone" subtitle={settings.privacyZone ? `${settings.privacyZone.radius} m around a set point` : 'Hide the start and end near your home'} href="/settings/privacy" />
       </SettingsGroup>
@@ -72,18 +71,15 @@ export default function SettingsScreen() {
 
       <SettingsGroup title="Tools">
         <LinkRow icon="layers" title="Route history" subtitle="Show, join and follow recorded routes" href="/history" />
-        <LinkRow icon="build" title="Gear" subtitle="Bikes and shoes, distance and service reminders" href="/gear" />
         <LinkRow icon="cloud-download" title="Offline maps" subtitle="Download map areas for use without signal" href="/offline" />
         <LinkRow icon="file-upload" title="GPX import and export" subtitle="Bring routes and activities in or out" href="/gpx" />
         <LinkRow icon="people" title="Friends" subtitle="Invite by email and send timelines phone to phone" href="/friends" />
-        <LinkRow icon="sos" title="SOS and emergency card" subtitle="Your position, emergency number and contact" href="/sos" />
         <LinkRow icon="share" title="Share my location" subtitle="Send your current position once" href="/share-location" />
       </SettingsGroup>
 
       <SettingsGroup title="About">
         <LinkRow icon="system-update" title="App updates" subtitle={settings.updateCheck ? 'Looks for new versions on its own' : 'Automatic check is off'} href="/settings/updates" />
         <LinkRow icon="new-releases" title="What's new" subtitle="Changes in recent versions" href="/settings/whats-new" />
-        <LinkRow icon="gavel" title="Licences and data sources" subtitle="Maps, routing, weather and places" href="/settings/legal" />
       </SettingsGroup>
       <T v="bodySm" tone="muted" style={{ textAlign: 'center' }}>{`Tracking App ${Constants.expoConfig?.version ?? ''} (build ${String((Constants.expoConfig?.extra as { buildNumber?: number } | undefined)?.buildNumber ?? 1)})`}</T>
     </Screen>

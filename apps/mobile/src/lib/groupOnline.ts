@@ -440,6 +440,21 @@ export async function sendTrail(code: string, points: readonly GroupPosition[]):
 
 const trailSent = new Map<string, number>();
 
+/** Build 103: asks the server itself whether this rider is still in the group. Throws when offline. */
+export async function isMember(code: string, uid: string): Promise<boolean> {
+  const { db } = firebaseServices();
+  return (await get(ref(db, groupPath(code, `members/${uid}`)))).exists();
+}
+
+/** Build 103: a new recording starts this rider's shared line afresh, so a lasting group stays small. */
+export async function clearMyTrail(code: string): Promise<void> {
+  const { auth, db } = firebaseServices();
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  trailSent.delete(`${code}/${uid}`);
+  await update(ref(db, groupPath(code)), { [`trail/${uid}`]: null });
+}
+
 /** Marks this rider online, and offline by the server if the connection drops. */
 export async function markPresence(code: string): Promise<void> {
   const { auth, db } = firebaseServices();
@@ -473,7 +488,31 @@ export function listenGroup(code: string, l: GroupListener): () => void {
   const subs: Unsubscribe[] = [];
   const fail = (e: Error) => l.error?.(toError(e));
 
-  subs.push(onValue(ref(db, '.info/connected'), (s) => l.connected?.(s.val() === true)));
+  // Build 103: after a time offline, read each rider's whole line again, so a friend's route from
+  // while this phone had no internet shows as soon as it is back (points already here are skipped).
+  let wasConnected: boolean | null = null;
+  let riderIds: string[] = [];
+  const catchUp = () => {
+    for (const uid of riderIds) {
+      void get(ref(db, groupPath(code, `trail/${uid}`)))
+        .then((snap) => {
+          snap.forEach((pt) => {
+            const v = pt.val() as Record<string, unknown> | null;
+            const p = v ? fromWire(uid, { ...v, s: Number(pt.key) }) : null;
+            if (p) l.trail?.(p);
+          });
+        })
+        .catch(() => {});
+    }
+  };
+  subs.push(
+    onValue(ref(db, '.info/connected'), (s) => {
+      const on = s.val() === true;
+      if (on && wasConnected === false) catchUp();
+      wasConnected = on;
+      l.connected?.(on);
+    }),
+  );
   subs.push(onValue(ref(db, groupPath(code, 'meta')), (s) => l.meta?.(readMeta(s.val())), fail));
   // Trails: one listener per member, so each trail downloads once.
   const riderSubs = new Map<string, Unsubscribe>();
@@ -505,7 +544,8 @@ export function listenGroup(code: string, l: GroupListener): () => void {
           .map(([uid, m]) => readMember(uid, m))
           .filter((m): m is GroupMember => m !== null)
           .sort((a, b) => a.slot - b.slot);
-        syncTrails(list.filter((m) => m.role === 'rider').map((m) => m.uid));
+        riderIds = list.filter((m) => m.role === 'rider').map((m) => m.uid);
+        syncTrails(riderIds);
         l.members?.(list);
       },
       fail,
