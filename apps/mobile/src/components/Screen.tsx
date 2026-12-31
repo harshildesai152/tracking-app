@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../state/app';
 import { useMusicBarPlace } from './MusicBar';
+import { AmbientGlow } from './AmbientGlow';
 import { IconButton, T } from './ui';
 
 /** A page with the design's top bar: back button, title and optional actions. */
@@ -43,11 +44,12 @@ export function Screen({
   );
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
+      <AmbientGlow />
       {title !== undefined ? (
-        <View style={[s.header, { paddingTop: insets.top + spacing.sm, backgroundColor: c.surface, borderBottomColor: c.outlineVariant }]}>
+        <View style={[s.header, { paddingTop: insets.top + spacing.sm, borderBottomColor: 'transparent' }]}>
           {back ? <IconButton icon="arrow-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} /> : null}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <T v="headlineMd" numberOfLines={1}>
+            <T v="headlineLg" numberOfLines={1}>
               {title}
             </T>
             {subtitle ? (

@@ -28,7 +28,7 @@ import { Screen } from '../components/Screen';
 import { CalendarKey, MonthCalendar } from '../components/MonthCalendar';
 import { Sheet, SheetRow } from '../components/Sheet';
 import { InfoTip } from '../components/InfoTip';
-import { Button, Card, Chip, Icon, IconButton, Notice, SectionTitle, T, ToggleRow } from '../components/ui';
+import { Button, Card, Chip, Icon, IconButton, Notice, RollNumber, SectionTitle, T, ToggleRow } from '../components/ui';
 import { useFormat } from '../lib/format';
 import { ensureNotificationPermission } from '../lib/recordingNotification';
 import { addReminderToCalendar, applyDailyReminder, calendarSupported, daysLabel, goalLabel, openExactAlarmSettings, reminderHealth, remindersSupported, type ReminderHealth } from '../lib/reminders';
@@ -136,6 +136,8 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
   };
   const clock = new Date(2000, 0, 1, reminder.hour, reminder.minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Build 104: the month calendar opens on request, so the page is short.
+  const [calOpen, setCalOpen] = useState(false);
   const [calMonth, setCalMonth] = useState(today);
 
   // A tap on a calendar day flips its reminder: skips a usual day, or adds a single extra one.
@@ -195,7 +197,7 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
 
   return (
     <Screen
-      title="Daily plan and streaks"
+      title={back ? 'Daily plan and streaks' : 'Progress'}
       subtitle={allDayCounting ? 'Steps from your phone all day' : 'Steps from walks, hikes and runs you record'}
       back={back}
       right={
@@ -222,8 +224,8 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
           </Ring>
           <View style={{ flex: 1, gap: spacing.xs }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Icon name="local-fire-department" size={28} color={streak.current ? '#E8590C' : c.outline} />
-              <T v="headlineLg">{String(streak.current)}</T>
+              <Icon name="local-fire-department" size={28} color={streak.current ? c.primary : c.outline} />
+              <RollNumber value={streak.current} />
             </View>
             <T v="bodyMd">{streak.current === 1 ? 'day in a row' : 'days in a row'}</T>
             <T v="bodySm" tone="muted">{`Best ${streak.best} ${streak.best === 1 ? 'day' : 'days'}`}</T>
@@ -305,6 +307,10 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
         </Card>
       ) : null}
 
+      {!calOpen ? (
+        <Button label="Show the month calendar" icon="calendar-month" kind="tonal" onPress={() => setCalOpen(true)} />
+      ) : (
+      <>
       <SectionTitle
         right={
           <InfoTip title="Calendar">
@@ -341,6 +347,8 @@ export function GoalsView({ top, back = true }: { top?: ReactNode; back?: boolea
           ]}
         />
       </Card>
+      </>
+      )}
 
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Step goal and reminder">
         <SheetRow title="Daily step goal">

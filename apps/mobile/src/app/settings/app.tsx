@@ -2,7 +2,6 @@ import { OfflineManager } from '@maplibre/maplibre-react-native';
 import type { AppSettings } from '@tracking/db';
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Platform } from 'react-native';
 import { Screen } from '../../components/Screen';
@@ -61,12 +60,13 @@ export default function AppSettingsScreen() {
   const release = (Platform.constants as { Release?: string }).Release;
 
   return (
-    <Screen title="App settings">
-      <T v="titleMd">Distance and elevation</T>
+    <Screen title="Units and app">
+      {/* Build 104: short labels so the switches read cleanly. */}
+      <T v="titleMd">Distance</T>
       <Segmented<AppSettings['units']>
         options={[
-          { key: 'metric', label: 'Metric (km, m)' },
-          { key: 'imperial', label: 'Imperial (mi, ft)' },
+          { key: 'metric', label: 'Kilometres' },
+          { key: 'imperial', label: 'Miles' },
         ]}
         value={settings.units}
         onChange={(v) => setSetting('units', v)}
@@ -74,16 +74,13 @@ export default function AppSettingsScreen() {
       <T v="titleMd">Temperature</T>
       <Segmented<AppSettings['temperatureUnit']>
         options={[
-          { key: 'celsius', label: 'Celsius' },
-          { key: 'fahrenheit', label: 'Fahrenheit' },
+          { key: 'celsius', label: '°C' },
+          { key: 'fahrenheit', label: '°F' },
         ]}
         value={settings.temperatureUnit}
         onChange={(v) => setSetting('temperatureUnit', v)}
       />
       <SettingsGroup>
-        <ListRow icon="navigation" title="Navigation" subtitle="Spoken directions, vibration, rerouting" onPress={() => router.push('/settings/notifications')} />
-        <ListRow icon="gps-fixed" title="Recording and GPS" onPress={() => router.push('/settings/recording')} />
-        <ListRow icon="cloud-download" title="Offline maps" onPress={() => router.push('/offline')} />
         <ListRow icon="cleaning-services" title="Clear cache" subtitle="Remove map tiles kept from browsing" onPress={clearCache} />
         <ListRow icon="build-circle" title="Troubleshooting" subtitle={perm ? `Location: ${PERM_LABEL[perm.fg] ?? perm.fg}, screen off: ${PERM_LABEL[perm.bg] ?? perm.bg}` : 'Location and battery checks'} onPress={troubleshoot} />
       </SettingsGroup>

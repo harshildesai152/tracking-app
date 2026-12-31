@@ -1,7 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { Redirect, Tabs } from 'expo-router';
 import { BottomTabBar } from 'expo-router/tabs';
-import { Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeStyle } from '../../components/ui';
 import { useApp } from '../../state/app';
@@ -21,11 +22,7 @@ export default function TabsLayout() {
   // which page you are on.
   const icon = (name: IconName, override?: string) =>
     function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
-      return (
-        <View style={{ width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
-          <MaterialIcons name={name} size={24} color={override ?? (color as string)} />
-        </View>
-      );
+      return <TabPill focused={focused} name={name} color={override ?? (color as string)} pill={colors.primaryContainer} />;
     };
 
   return (
@@ -38,13 +35,13 @@ export default function TabsLayout() {
       )}
       screenOptions={{
         headerShown: false,
-        // Build 91: a white bar with the purple accent in the light theme; dark keeps the charcoal bar with lime.
-        tabBarActiveTintColor: dark ? '#C8F25A' : colors.primary,
-        tabBarInactiveTintColor: dark ? '#9A9AA6' : colors.onSurfaceVariant,
+        // Build 104: the bar takes the theme's card colour, with the orange accent for the open tab.
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.onSurfaceVariant,
         // Leave room for the phone's gesture bar so it never covers the labels.
         tabBarStyle: {
-          backgroundColor: dark ? '#1A1A1E' : colors.surfaceContainerLowest,
-          borderTopColor: dark ? 'transparent' : colors.outlineVariant,
+          backgroundColor: colors.surfaceContainerLowest,
+          borderTopColor: dark ? 'rgba(255,255,255,0.06)' : colors.outlineVariant,
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
           height: 68 + insets.bottom,
@@ -87,5 +84,19 @@ export default function TabsLayout() {
       <Tabs.Screen name="progress" options={{ title: 'Progress', href: null }} />
       <Tabs.Screen name="profile" options={{ title: 'You', tabBarIcon: icon('person') }} />
     </Tabs>
+  );
+}
+
+/** Build 104: the open tab's pill grows in with a small spring. */
+function TabPill({ focused, name, color, pill }: { focused: boolean; name: IconName; color: string; pill: string }) {
+  const v = useRef(new Animated.Value(focused ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.spring(v, { toValue: focused ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: 6 }).start();
+  }, [focused, v]);
+  return (
+    <View style={{ width: 52, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View style={{ position: 'absolute', width: 52, height: 30, borderRadius: 15, backgroundColor: pill, opacity: v, transform: [{ scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }] }} />
+      <MaterialIcons name={name} size={24} color={color} />
+    </View>
   );
 }

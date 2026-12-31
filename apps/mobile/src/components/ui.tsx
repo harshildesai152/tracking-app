@@ -1,8 +1,10 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { fontFamilies, radii, spacing, typography, type ColorScheme, type TypeVariant } from '@tracking/ui-tokens';
-import type { ComponentProps, ReactNode } from 'react';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   StyleSheet,
   Switch,
@@ -14,7 +16,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { useColors } from '../state/app';
+import { useApp, useColors } from '../state/app';
 
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -249,10 +251,28 @@ export function Pill({ icon, label, tone = 'tertiary', inverse }: { icon?: IconN
   );
 }
 
+/** Build 104: glass cards. Dark: a faint light layer with a thin edge over the glow. Light: white with a hairline. */
+export function useGlass(): ViewStyle {
+  const { colors: c, dark } = useApp();
+  return dark
+    ? { backgroundColor: 'rgba(255,255,255,0.045)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }
+    : { backgroundColor: c.surfaceContainerLowest, borderWidth: StyleSheet.hairlineWidth, borderColor: c.outlineVariant };
+}
+
+/** Build 104: content that rises in softly when it first shows. */
+export function useEnter(delay = 0) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration: 280, delay, useNativeDriver: true }).start();
+  }, [v, delay]);
+  return { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] };
+}
+
 export function Card({ children, style, onPress, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accessibilityLabel?: string }) {
-  const c = useColors();
-  const base = [styles.card, { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant }, style];
-  if (!onPress) return <View style={base}>{children}</View>;
+  const glass = useGlass();
+  const enter = useEnter();
+  const base = [styles.card, glass, style];
+  if (!onPress) return <Animated.View style={[base, enter]}>{children}</Animated.View>;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [base, pressed && { opacity: 0.9 }]}>
       {children}
@@ -262,9 +282,10 @@ export function Card({ children, style, onPress, accessibilityLabel }: { childre
 
 /** Three telemetry figures side by side, as in the planner sheet. */
 export function StatRow({ items, style }: { items: Array<{ label: string; value: string }>; style?: StyleProp<ViewStyle> }) {
+  const glass = useGlass();
   const c = useColors();
   return (
-    <View style={[styles.statRow, { backgroundColor: c.surfaceContainerLow, borderColor: c.outlineVariant }, style]}>
+    <View style={[styles.statRow, glass, style]}>
       {items.map((it, i) => (
         <View key={it.label} style={[styles.statCell, i > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: c.outlineVariant, paddingLeft: spacing.md }]}>
           <T v="labelMd" tone="muted">
@@ -354,27 +375,77 @@ export function ToggleRow({ title, subtitle, value, onChange, icon }: { title: s
   );
 }
 
+/** Build 104: the chosen option sits on an orange pill that glides between options, with a light tick. */
 export function Segmented<K extends string>({ options, value, onChange }: { options: Array<{ key: K; label: string; icon?: IconName }>; value: K; onChange: (k: K) => void }) {
   const c = useColors();
+  const glass = useGlass();
+  const [w, setW] = useState(0);
+  const index = Math.max(0, options.findIndex((o) => o.key === value));
+  const x = useRef(new Animated.Value(index)).current;
+  useEffect(() => {
+    Animated.spring(x, { toValue: index, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+  }, [index, x]);
+  const cell = options.length ? (w - 6) / options.length : 0;
   return (
-    <View style={[styles.segmented, { backgroundColor: c.surfaceContainer }]}>
+    <View style={[styles.segmented, glass]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {cell > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          style={{ position: 'absolute', top: 3, bottom: 3, left: 3, width: cell, borderRadius: radii.full, backgroundColor: c.primary, transform: [{ translateX: Animated.multiply(x, cell) }] }}
+        />
+      ) : null}
       {options.map((o) => {
         const on = o.key === value;
         return (
           <Pressable
             key={o.key}
-            onPress={() => onChange(o.key)}
+            onPress={() => {
+              if (!on) void Haptics.selectionAsync().catch(() => {});
+              onChange(o.key);
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            style={[styles.segment, on && { backgroundColor: c.surfaceContainerLowest, borderColor: c.outlineVariant, borderWidth: StyleSheet.hairlineWidth }]}
+            style={styles.segment}
           >
-            {o.icon ? <Icon name={o.icon} size={16} color={on ? c.primary : c.onSurfaceVariant} /> : null}
-            <Text style={[typeStyle('labelMd'), { color: on ? c.onSurface : c.onSurfaceVariant }]}>{o.label}</Text>
+            {o.icon ? <Icon name={o.icon} size={16} color={on ? c.onPrimary : c.onSurfaceVariant} /> : null}
+            <Text style={[typeStyle('labelMd'), { color: on ? c.onPrimary : c.onSurfaceVariant }]} numberOfLines={1}>
+              {o.label}
+            </Text>
           </Pressable>
         );
       })}
     </View>
   );
+}
+
+/** Build 104: a number that rolls up to its new value instead of jumping. */
+export function RollNumber({ value, format = (n) => String(Math.round(n)), v = 'displayLg', style }: { value: number; format?: (n: number) => string; v?: TypeVariant; style?: StyleProp<TextStyle> }) {
+  const c = useColors();
+  const anim = useRef(new Animated.Value(0)).current;
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const id = anim.addListener(({ value: n }) => setShown(n));
+    Animated.timing(anim, { toValue: value, duration: 700, useNativeDriver: false }).start();
+    return () => anim.removeListener(id);
+  }, [value, anim]);
+  return <Text style={[typeStyle(v), { color: c.onSurface, fontVariant: ['tabular-nums'] }, style]}>{format(shown)}</Text>;
+}
+
+/** Build 104: a soft pulsing block that stands in for content while it loads. */
+export function Skeleton({ height = 16, width = '100%', radius = radii.base }: { height?: number; width?: number | `${number}%`; radius?: number }) {
+  const c = useColors();
+  const v = useRef(new Animated.Value(0.4)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(v, { toValue: 0.9, duration: 700, useNativeDriver: true }),
+        Animated.timing(v, { toValue: 0.4, duration: 700, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [v]);
+  return <Animated.View style={{ height, width, borderRadius: radius, backgroundColor: c.surfaceContainerHigh, opacity: v }} />;
 }
 
 export function Field({ label, style, ...props }: TextInputProps & { label: string }) {
@@ -447,14 +518,14 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pill: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radii.full },
-  card: { borderRadius: radii.lg, borderWidth: 0, padding: spacing.lg, gap: spacing.sm },
-  statRow: { flexDirection: 'row', borderRadius: radii.lg, borderWidth: 0, padding: spacing.md, gap: spacing.sm },
+  card: { borderRadius: radii.lg, padding: spacing.lg, gap: spacing.sm },
+  statRow: { flexDirection: 'row', borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },
   statCell: { flex: 1, minWidth: 0 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, minHeight: 52 },
   rowIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  segmented: { flexDirection: 'row', borderRadius: radii.full, padding: 3, gap: 2 },
-  segment: { flex: 1, flexDirection: 'row', gap: spacing.xs, alignItems: 'center', justifyContent: 'center', height: 34, borderRadius: radii.full },
+  segmented: { flexDirection: 'row', borderRadius: radii.full, padding: 3 },
+  segment: { flex: 1, flexDirection: 'row', gap: spacing.xs, alignItems: 'center', justifyContent: 'center', height: 36, borderRadius: radii.full },
   input: { borderWidth: 1, borderRadius: radii.base, paddingHorizontal: spacing.md, paddingVertical: spacing.md, minHeight: 48 },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.section, paddingHorizontal: spacing.xl },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },

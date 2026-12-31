@@ -9,7 +9,7 @@ import { ActivityRow } from '../../components/RouteRow';
 import { Screen } from '../../components/Screen';
 import { MenuSheet } from '../../components/ActionMenu';
 import { InfoTip } from '../../components/InfoTip';
-import { Button, Card, Chip, Empty, Icon, IconButton, type IconName, ListRow, Notice, SectionTitle, T } from '../../components/ui';
+import { Button, Card, Chip, Empty, Icon, IconButton, type IconName, ListRow, Notice, SectionTitle, Skeleton, T } from '../../components/ui';
 import { WeatherCard } from '../../components/WeatherCard';
 import { useFormat } from '../../lib/format';
 import { routeFromLine } from '../../lib/importLine';
@@ -104,6 +104,7 @@ export default function DiscoverScreen() {
     }
   };
 
+  const [allTrails, setAllTrails] = useState(false);
   const shown = (trails ?? []).filter((t) => filter === 'all' || t.sport === filter);
 
   return (
@@ -149,9 +150,18 @@ export default function DiscoverScreen() {
               <Button label="Try again" icon="refresh" kind="tonal" onPress={findTrails} loading={loadingTrails} />
             </>
           ) : null}
-          {loadingTrails ? <T tone="muted">Looking for marked trails within 15 km…</T> : null}
+          {loadingTrails ? (
+            <Card style={{ gap: spacing.md }}>
+              <Skeleton height={18} width="70%" />
+              <Skeleton height={18} width="55%" />
+              <Skeleton height={18} width="62%" />
+            </Card>
+          ) : null}
           {trails && !loadingTrails && shown.length === 0 ? <T tone="muted">No named trails of this kind within 15 km in OpenStreetMap.</T> : null}
-          {shown.slice(0, 20).map((t) => (
+          {/* Build 104: trails sit together in one card, five at first. */}
+          {shown.length && !loadingTrails ? (
+          <Card style={{ gap: 0, paddingVertical: spacing.xs }}>
+          {shown.slice(0, allTrails ? 20 : 5).map((t) => (
             <ListRow
               key={t.id}
               icon={t.sport === 'hiking' ? 'hiking' : 'directions-bike'}
@@ -161,6 +171,9 @@ export default function DiscoverScreen() {
               right={opening === t.id ? <T tone="muted">Opening…</T> : <Icon name="chevron-right" color={c.onSurfaceVariant} />}
             />
           ))}
+          {shown.length > 5 && !allTrails ? <Button label={`Show all ${Math.min(shown.length, 20)}`} kind="ghost" compact onPress={() => setAllTrails(true)} /> : null}
+          </Card>
+          ) : null}
           {trails?.length ? (
             <T v="labelSm" tone="muted">
               {OSM_ATTRIBUTION}

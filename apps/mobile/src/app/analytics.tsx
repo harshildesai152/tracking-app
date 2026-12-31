@@ -73,6 +73,8 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
     if (sport !== 'all' && !inMode(sport, mode)) setSport('all');
   }, [mode, sport]);
   const [filterOpen, setFilterOpen] = useState(false);
+  // Build 104: fitness and habit charts wait behind one button, so the page stays short.
+  const [more, setMore] = useState(false);
   const [heroWidth, setHeroWidth] = useState(0);
   const offset = -new Date().getTimezoneOffset();
   const today = dayKey(Date.now(), offset);
@@ -351,7 +353,7 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
         )}
       </Card>
 
-      {mode === 'travel' ? null : (
+      {mode === 'travel' || !more ? null : (
       <>
       <Section icon="monitor-heart" color={palette[2]!} title="Fitness" />
       <Card style={{ gap: spacing.sm }}>
@@ -439,6 +441,10 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
         </ChartCard>
       ) : null}
 
+      {!more ? (
+        <Button label="Show more insights" icon="insights" kind="tonal" onPress={() => setMore(true)} />
+      ) : (
+      <>
       <Section icon="insights" color={palette[3]!} title="Your habits" />
       <View style={st.grid}>
         <Mini icon="event-available" color={palette[0]!} label="Active days" value={`${activeDays} of ${nDays}`} />
@@ -480,6 +486,9 @@ export function AnalyticsView({ top, back = true }: { top?: ReactNode; back?: bo
           format={(d, v) => `${new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}: ${v ? f.distance(v) : 'no activity'}`}
         />
       </ChartCard>
+
+      </>
+      )}
 
       <Section icon="emoji-events" color={palette[3]!} title="Bests in this period" subtitle={bests.length ? 'Tap one to open the activity' : undefined} />
       {bests.length ? (

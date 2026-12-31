@@ -234,6 +234,7 @@ function InGroup() {
   const [tab, setTab] = useState<'ride' | 'invite'>(g.members.length > 1 ? 'ride' : 'invite');
   // Build 102: notifications to friends, through Firebase, even when their app is closed.
   const [pushing, setPushing] = useState<string | null>(null);
+  const [rideSettings, setRideSettings] = useState(false);
   const push = async (type: 'remind' | 'leaving', to?: string, name?: string) => {
     setPushing(to ?? 'all');
     const res = await sendGroupPush(a.code, type, to);
@@ -317,27 +318,8 @@ function InGroup() {
         <Notice icon="battery-alert">Battery under 15%, so your position goes to the group every 10 seconds to save power.</Notice>
       ) : null}
       <GroupAlertNotice />
-      <NearbyCard />
-      <Card style={{ paddingVertical: 0 }}>
-        <ToggleRow
-          icon="notifications"
-          title="Alerts about riders"
-          subtitle="When a rider stops, leaves your route or is not heard for 2 minutes"
-          value={settings.groupAlerts}
-          onChange={(v) => void setSetting('groupAlerts', v)}
-        />
-        {settings.privacyZone && a.role === 'rider' ? (
-          <ToggleRow
-            icon="privacy-tip"
-            title="Hide me in my privacy zone"
-            subtitle={`Nothing is shared within ${settings.privacyZone.radius} m of your set point`}
-            value={settings.groupHideInZone}
-            onChange={(v) => void setSetting('groupHideInZone', v)}
-          />
-        ) : null}
-      </Card>
       <View style={{ gap: spacing.sm }}>
-        <T v="titleLg">Members</T>
+        <T v="titleMd" tone="muted">{`Riders (${g.members.length})`}</T>
         <Card style={{ gap: 0, paddingVertical: spacing.xs }}>
           {g.members.map((m, i) => {
             const me = m.uid === a.uid;
@@ -377,6 +359,30 @@ function InGroup() {
           })}
         </Card>
       </View>
+      {/* Build 104: the less-used switches wait under Ride settings, so the page shows the riders first. */}
+      {!rideSettings ? (
+        <Button label="Ride settings" icon="tune" kind="ghost" onPress={() => setRideSettings(true)} />
+      ) : (
+        <>
+      <NearbyCard />
+      <Card style={{ paddingVertical: 0 }}>
+        <ToggleRow
+          icon="notifications"
+          title="Alerts about riders"
+          subtitle="When a rider stops, leaves your route or is not heard for 2 minutes"
+          value={settings.groupAlerts}
+          onChange={(v) => void setSetting('groupAlerts', v)}
+        />
+        {settings.privacyZone && a.role === 'rider' ? (
+          <ToggleRow
+            icon="privacy-tip"
+            title="Hide me in my privacy zone"
+            subtitle={`Nothing is shared within ${settings.privacyZone.radius} m of your set point`}
+            value={settings.groupHideInZone}
+            onChange={(v) => void setSetting('groupHideInZone', v)}
+          />
+        ) : null}
+      </Card>
       {a.owner && g.meta ? (
         <Card style={{ paddingVertical: 0 }}>
           <ToggleRow
@@ -388,6 +394,8 @@ function InGroup() {
           />
         </Card>
       ) : null}
+        </>
+      )}
       </View>
     </Screen>
   );

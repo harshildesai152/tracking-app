@@ -138,7 +138,7 @@ export default function RootLayout() {
     SourceCodePro_600SemiBold,
   });
   const loading = (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F2F2F7' }}>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0B0F14' }}>
       <ActivityIndicator color="#4F7B00" />
     </View>
   );

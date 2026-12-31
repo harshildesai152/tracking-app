@@ -33,7 +33,7 @@ async function saveFor(id: string, startedAt: number) {
   // Build 101: the saved lines get the same clash-free colours as on the map.
   const palette = groupColors(
     g.members.filter((x) => x.uid !== me).map((x) => x.slot),
-    a.lineColor ?? '#FF7A1A',
+    a.lineColor ?? '#4FD1C5',
   );
   const tracks = Object.entries(g.riders)
     .filter(([uid]) => uid !== me)
