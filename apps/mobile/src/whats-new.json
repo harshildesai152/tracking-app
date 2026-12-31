@@ -1,5 +1,15 @@
 [
   {
+    "title": "New green look and a Today page",
+    "items": [
+      "The app opens on Today: this week's distance, steps, calories, each day's distance and your month at a glance",
+      "Start recording from the big button at the bottom of Today",
+      "A new dark green look, with one bright green for the main buttons",
+      "Smoother sheets and menus, and cards that slide in as you scroll",
+      "Plan now opens from Today and from the Saved menu"
+    ]
+  },
+  {
     "title": "Cleaner app and easier group rides",
     "items": [
       "Removed SOS, Gear, Music, the auto recording log and the licences page",

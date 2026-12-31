@@ -182,7 +182,12 @@ export default function TodayScreen() {
           <View style={st.tileRow}>
             <View style={{ flex: 1 }}>
               <T v="headlineLg">{String(Math.round(data.kcal))}</T>
-              <T v="bodySm" tone="muted">{`Aim ${CALORIE_AIM}`}</T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <T v="bodySm" tone="muted">{`Aim ${CALORIE_AIM}`}</T>
+                <InfoTip title="Calories" size={14}>
+                  Calories burned in today's recorded activities, worked out from distance, time, climbing and your weight in Settings. 500 is a simple daily aim.
+                </InfoTip>
+              </View>
             </View>
             <MiniRing fraction={data.kcal / CALORIE_AIM} />
           </View>
