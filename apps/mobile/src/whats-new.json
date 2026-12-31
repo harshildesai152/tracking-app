@@ -1,5 +1,13 @@
 [
   {
+    "title": "Cleaner group invites",
+    "items": [
+      "Invite by email from one field with a small send button",
+      "Friends show as rows with a letter avatar and a small Invite button",
+      "Invited and In the group show clearly next to each friend"
+    ]
+  },
+  {
     "title": "Today page fixed and easier updates",
     "items": [
       "Steps and Calories cards now sit side by side at the same size",
