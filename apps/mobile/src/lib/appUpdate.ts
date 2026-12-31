@@ -4,7 +4,17 @@
  * Android's own installer opens. Nothing about the phone or the user is sent: it is one plain file
  * download from GitHub.
  */
-import { decideUpdate, parseVersionInfo, shouldCheck, UPDATE_LATER_MS, versionUrl, type UpdateDecision, type VersionInfo } from '@tracking/core';
+import {
+  decideUpdate,
+  parseVersionInfo,
+  releaseApiUrl,
+  shouldCheck,
+  UPDATE_LATER_MS,
+  type UpdateDecision,
+  type VersionInfo,
+  versionFromRelease,
+  versionUrl,
+} from '@tracking/core';
 import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
@@ -30,12 +40,102 @@ export interface UpdateState {
   error: string | null;
   /** The last manual check found nothing newer. */
   upToDate: boolean;
+  /** Why the last check failed, so the page can offer the right way out. */
+  errorKind: CheckFailure | null;
+  /** When the last check reached GitHub, in ms, or null if not known yet. */
+  checkedAt: number | null;
+}
+
+export type CheckFailure = 'timeout' | 'offline' | 'server' | 'unreadable';
+
+const FAILURE_TEXT: Record<CheckFailure, string> = {
+  timeout: 'GitHub took too long to answer. Try again, or switch between Wi-Fi and mobile data.',
+  offline:
+    "This phone couldn't reach GitHub. The internet may be off, or this network may block GitHub's download server. Try mobile data, or open the download page.",
+  server:
+    "GitHub didn't send the update file just now. Try again in a few minutes, or open the download page.",
+  unreadable:
+    "The update file couldn't be read. Try again in a few minutes, or open the download page.",
+};
+
+class CheckError extends Error {
+  constructor(
+    readonly kind: CheckFailure,
+    readonly status = 0,
+  ) {
+    super(kind);
+  }
+}
+
+/** One GET with a time limit. Network trouble and time-outs come back as a CheckError. */
+async function getJson(
+  url: string,
+  ms: number,
+  headers: Record<string, string>,
+): Promise<{ status: number; body: unknown }> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: ctrl.signal, headers });
+  } catch {
+    throw new CheckError(ctrl.signal.aborted ? 'timeout' : 'offline');
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) return { status: res.status, body: null };
+  try {
+    return { status: res.status, body: JSON.parse(await res.text()) };
+  } catch {
+    throw new CheckError('unreadable', res.status);
+  }
+}
+
+/**
+ * The newest build's info. First version.json from the newest release; if that host can't be
+ * reached or answers oddly, GitHub's own API for the newest release. null means no release yet.
+ */
+async function fetchLatest(): Promise<VersionInfo | null> {
+  let first: CheckError | null = null;
+  try {
+    const r = await getJson(versionUrl(UPDATE_REPO), 20_000, { 'Cache-Control': 'no-cache' });
+    if (r.status === 404) return null;
+    if (r.status === 200) {
+      const info = parseVersionInfo(r.body, UPDATE_REPO);
+      if (info) return info;
+      first = new CheckError('unreadable');
+    } else first = new CheckError('server', r.status);
+  } catch (e) {
+    first = e instanceof CheckError ? e : new CheckError('offline');
+  }
+  try {
+    const r = await getJson(releaseApiUrl(UPDATE_REPO), 15_000, {
+      Accept: 'application/vnd.github+json',
+    });
+    if (r.status === 404) return null;
+    const info =
+      r.status === 200 ? versionFromRelease(r.body, UPDATE_REPO, currentApp.signing) : null;
+    if (info) return info;
+  } catch {
+    // Keep the first failure: it says the most about what went wrong.
+  }
+  throw first;
 }
 
 const LAST_CHECK = 'appUpdate.lastCheck';
 const LATER = 'appUpdate.later';
 
-let state: UpdateState = { info: null, decision: { kind: 'none', required: false }, open: false, status: 'idle', progress: 0, error: null, upToDate: false };
+let state: UpdateState = {
+  info: null,
+  decision: { kind: 'none', required: false },
+  open: false,
+  status: 'idle',
+  progress: 0,
+  error: null,
+  upToDate: false,
+  errorKind: null,
+  checkedAt: null,
+};
 const listeners = new Set<() => void>();
 function set(patch: Partial<UpdateState>) {
   state = { ...state, ...patch };
@@ -53,46 +153,58 @@ export const appUpdate = {
 
   /** Looks for an update. `manual` checks now and shows the result even when it was put off with Later. */
   async check(manual = false): Promise<void> {
-    if (Platform.OS !== 'android' || state.status === 'checking' || state.status === 'downloading') return;
+    if (Platform.OS !== 'android' || state.status === 'checking' || state.status === 'downloading')
+      return;
     const now = Date.now();
     if (!manual) {
       const last = Number((await Storage.getItem(LAST_CHECK).catch(() => null)) ?? NaN);
       if (!shouldCheck(Number.isFinite(last) ? last : null, now)) return;
     }
-    set({ status: 'checking', error: null, upToDate: false });
+    set({ status: 'checking', error: null, errorKind: null, upToDate: false });
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 15_000);
-      const res = await fetch(versionUrl(UPDATE_REPO), { signal: ctrl.signal, headers: { 'Cache-Control': 'no-cache' } }).finally(() => clearTimeout(timer));
+      const info = await fetchLatest();
       await Storage.setItem(LAST_CHECK, String(now)).catch(() => {});
-      if (!res.ok) {
-        // No releases yet (404) is not an error worth showing on an automatic check.
-        set({ status: 'idle', upToDate: manual && res.status === 404, error: manual && res.status !== 404 ? 'Could not reach the update server.' : null });
-        return;
-      }
-      const info = parseVersionInfo(await res.json(), UPDATE_REPO);
       const decision = decideUpdate(info, currentApp);
       if (decision.kind === 'none' || !info) {
-        set({ status: 'idle', info, decision, upToDate: manual });
+        set({ status: 'idle', info, decision, upToDate: manual, checkedAt: now });
         return;
       }
       if (!manual && !decision.required) {
-        const later = JSON.parse((await Storage.getItem(LATER).catch(() => null)) ?? 'null') as { build: number; at: number } | null;
+        const later = JSON.parse((await Storage.getItem(LATER).catch(() => null)) ?? 'null') as {
+          build: number;
+          at: number;
+        } | null;
         if (later && later.build === info.build && now - later.at < UPDATE_LATER_MS) {
-          set({ status: 'idle', info, decision });
+          set({ status: 'idle', info, decision, checkedAt: now });
           return;
         }
       }
-      set({ status: 'idle', info, decision, open: true });
-    } catch {
-      set({ status: 'idle', error: manual ? 'Could not check for updates. Check your internet connection.' : null });
+      set({ status: 'idle', info, decision, open: true, checkedAt: now });
+    } catch (e) {
+      const kind: CheckFailure = e instanceof CheckError ? e.kind : 'offline';
+      set({
+        status: 'idle',
+        error: manual ? FAILURE_TEXT[kind] : null,
+        errorKind: manual ? kind : null,
+      });
     }
+  },
+
+  /** Reads when the last check reached GitHub, for the App updates page. */
+  async loadCheckedAt(): Promise<void> {
+    if (state.checkedAt) return;
+    const last = Number((await Storage.getItem(LAST_CHECK).catch(() => null)) ?? NaN);
+    if (Number.isFinite(last) && last > 0) set({ checkedAt: last });
   },
 
   /** Closes the prompt. A required update cannot be put off. */
   later() {
     if (state.decision.required || state.status === 'downloading') return;
-    if (state.info) void Storage.setItem(LATER, JSON.stringify({ build: state.info.build, at: Date.now() })).catch(() => {});
+    if (state.info)
+      void Storage.setItem(
+        LATER,
+        JSON.stringify({ build: state.info.build, at: Date.now() }),
+      ).catch(() => {});
     set({ open: false, error: null });
   },
 
@@ -107,11 +219,15 @@ export const appUpdate = {
       await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
       const file = `${dir}tracking-app-${info.build}.apk`;
       const dl = FileSystem.createDownloadResumable(info.apk, file, {}, (p) => {
-        if (p.totalBytesExpectedToWrite > 0) set({ progress: p.totalBytesWritten / p.totalBytesExpectedToWrite });
+        if (p.totalBytesExpectedToWrite > 0)
+          set({ progress: p.totalBytesWritten / p.totalBytesExpectedToWrite });
       });
       const done = await dl.downloadAsync();
-      const size = done ? ((await FileSystem.getInfoAsync(done.uri)) as { size?: number }).size ?? 0 : 0;
-      if (!done || done.status !== 200 || size < 1_000_000) throw new Error('The download did not finish.');
+      const size = done
+        ? (((await FileSystem.getInfoAsync(done.uri)) as { size?: number }).size ?? 0)
+        : 0;
+      if (!done || done.status !== 200 || size < 1_000_000)
+        throw new Error('The download did not finish.');
       set({ status: 'installing', progress: 1 });
       const uri = await FileSystem.getContentUriAsync(done.uri);
       await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
@@ -121,7 +237,10 @@ export const appUpdate = {
       });
       set({ status: 'idle' });
     } catch (e) {
-      set({ status: 'error', error: (e as Error).message || 'The update could not be downloaded.' });
+      set({
+        status: 'error',
+        error: (e as Error).message || 'The update could not be downloaded.',
+      });
     }
   },
 
