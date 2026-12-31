@@ -1,5 +1,15 @@
 [
   {
+    "title": "Today page fixed and easier updates",
+    "items": [
+      "Steps and Calories cards now sit side by side at the same size",
+      "This week's aim line sits under the gauge, and the Start button no longer covers the daily distance",
+      "Car, two-wheeler and bus or train trips no longer count toward this week's distance",
+      "App updates checks GitHub a second way if the first doesn't come through, and says why a check failed",
+      "A Download page button opens the update in the browser if the in-app download can't finish"
+    ]
+  },
+  {
     "title": "New green look and a Today page",
     "items": [
       "The app opens on Today: this week's distance, steps, calories, each day's distance and your month at a glance",
