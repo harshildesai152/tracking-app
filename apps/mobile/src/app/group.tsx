@@ -3,18 +3,18 @@ import { radii, spacing } from '@tracking/ui-tokens';
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import { Alert, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 import { InfoTip } from '../components/InfoTip';
 import { GroupAlertNotice } from '../components/GroupAlertNotice';
 import { NearbyCard } from '../components/NearbyCard';
 import { useGroupLowBattery } from '../state/useGroupBattery';
 import { useGroupHidden } from '../state/useGroupHidden';
 import { Screen } from '../components/Screen';
-import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, Segmented, T, ToggleRow, HeroCard, useHeroInk } from '../components/ui';
+import { Button, Card, Empty, Field, Icon, IconButton, Notice, Pill, Segmented, T, ToggleRow, HeroCard, typeStyle, useHeroInk } from '../components/ui';
 import { groupErrorText, groupRide } from '../lib/groupRide';
 import { timelineShare, type GroupInvite } from '../lib/timelineShare';
 import { GROUP_PUSH_TEXT, sendGroupPush } from '../lib/groupPush';
-import { useApp } from '../state/app';
+import { useApp, useColors } from '../state/app';
 import { useGroupRiders } from '../state/useGroupMap';
 import { useFormat } from '../lib/format';
 import { useSession } from '../state/useSession';
@@ -423,6 +423,12 @@ function memberLine(
 }
 
 const st = StyleSheet.create({
+  emailBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: 1, borderRadius: radii.full, paddingLeft: spacing.lg, paddingRight: 5, height: 52 },
+  emailInput: { flex: 1, minWidth: 0, paddingVertical: 0 },
+  sendBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  friendRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm + 2 },
+  avatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: spacing.md, borderRadius: radii.full },
   bubble: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   member: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
   dot: { width: 16, height: 16, borderRadius: radii.full, borderWidth: 2, borderColor: '#FFFFFF' },
@@ -432,7 +438,18 @@ const st = StyleSheet.create({
 const pendingByEmail = new Set<string>();
 
 /** Build 91: send the group code straight to a friend's app (friends from Settings > Friends). */
-function InviteFriends({ code, expiresAt, name, members = [] }: { code: string; expiresAt?: number; name?: string; members?: string[] }) {
+function InviteFriends({
+  code,
+  expiresAt,
+  name,
+  members = [],
+}: {
+  code: string;
+  expiresAt?: number;
+  name?: string;
+  members?: string[];
+}) {
+  const c = useColors();
   const s = useSyncExternalStore(timelineShare.subscribe, () => timelineShare.snapshot);
   const [sent, setSent] = useState<Record<string, boolean>>({});
   const [sending, setSending] = useState<string | null>(null);
@@ -444,7 +461,9 @@ function InviteFriends({ code, expiresAt, name, members = [] }: { code: string; 
       const key = f.email.trim().toLowerCase();
       if (!pendingByEmail.has(key) || inGroup.has(f.uid)) continue;
       pendingByEmail.delete(key);
-      void timelineShare.inviteToGroup(f, code, expiresAt ?? Date.now() + 24 * 3_600_000, name || 'A friend').then((ok) => ok && setSent((m) => ({ ...m, [f.uid]: true })));
+      void timelineShare
+        .inviteToGroup(f, code, expiresAt ?? Date.now() + 24 * 3_600_000, name || 'A friend')
+        .then((ok) => ok && setSent((m) => ({ ...m, [f.uid]: true })));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.friends]);
@@ -477,46 +496,140 @@ function InviteFriends({ code, expiresAt, name, members = [] }: { code: string; 
     const f = s.friends.find((x) => x.uid === uid);
     if (!f) return;
     setSending(uid);
-    const ok = await timelineShare.inviteToGroup(f, code, expiresAt ?? Date.now() + 24 * 3_600_000, name || 'A friend');
+    const ok = await timelineShare.inviteToGroup(
+      f,
+      code,
+      expiresAt ?? Date.now() + 24 * 3_600_000,
+      name || 'A friend',
+    );
     setSending(null);
     if (ok) setSent((m) => ({ ...m, [uid]: true }));
   };
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   return (
-    <Card style={{ gap: spacing.sm }}>
-      <T v="titleMd">Invite friends</T>
+    <Card style={{ gap: spacing.md }}>
+      <View style={{ gap: 2 }}>
+        <T v="titleMd">Invite friends</T>
+        <T v="bodySm" tone="muted">
+          They get a Join card in the app.
+        </T>
+      </View>
       {s.notice ? <Notice icon="check-circle">{s.notice}</Notice> : null}
       {s.error ? <Notice tone="error">{s.error}</Notice> : null}
       {!s.ready ? (
-        <T tone="muted">Sign in with your confirmed email account (You, Account) to invite friends in the app.</T>
+        <T tone="muted">
+          Sign in with your confirmed email account (You, Account) to invite friends in the app.
+        </T>
       ) : (
-        <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' }}>
-          <View style={{ flex: 1 }}>
-            <Field label="Friend's email" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
-          </View>
-          <Button label="Invite" icon="send" loading={s.busy} disabled={s.busy || !email.trim()} onPress={() => void inviteEmail()} />
+        <View
+          style={[
+            st.emailBox,
+            {
+              backgroundColor: c.surfaceContainerLowest,
+              borderColor: emailOk ? c.primary : c.outlineVariant,
+            },
+          ]}
+        >
+          <Icon name="alternate-email" size={18} color={c.onSurfaceVariant} />
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            placeholder="Invite by email"
+            placeholderTextColor={c.outline}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="send"
+            onSubmitEditing={() => emailOk && void inviteEmail()}
+            accessibilityLabel="Friend's email"
+            style={[typeStyle('bodyLg'), st.emailInput, { color: c.onSurface }]}
+          />
+          <Pressable
+            onPress={() => void inviteEmail()}
+            disabled={s.busy || !emailOk}
+            accessibilityRole="button"
+            accessibilityLabel="Send invite"
+            style={[st.sendBtn, { backgroundColor: emailOk ? c.primary : c.surfaceContainerHigh }]}
+          >
+            {s.busy ? (
+              <ActivityIndicator size="small" color={c.onPrimary} />
+            ) : (
+              <Icon
+                name="arrow-upward"
+                size={20}
+                color={emailOk ? c.onPrimary : c.onSurfaceVariant}
+              />
+            )}
+          </Pressable>
         </View>
       )}
       {!s.ready || !s.friends.length ? null : (
-        s.friends.map((f) => (
-          <View key={f.uid} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <T style={{ flex: 1 }} numberOfLines={1}>
-              {f.name}
-            </T>
-            {inGroup.has(f.uid) ? (
-              <Pill label="In the group" icon="check" tone="primary" />
-            ) : (
-              <Button
-                compact
-                label={sent[f.uid] ? 'Invited' : 'Invite'}
-              icon={sent[f.uid] ? 'check' : 'send'}
-              kind={sent[f.uid] ? 'tonal' : 'primary'}
-              loading={sending === f.uid}
-              disabled={sending !== null || !!sent[f.uid]}
-              onPress={() => void invite(f.uid)}
-              />
-            )}
-          </View>
-        ))
+        <View style={{ gap: spacing.xs }}>
+          <T v="labelMd" tone="muted">{`Your friends · ${s.friends.length}`}</T>
+          {s.friends.map((f, idx) => {
+            const joined = inGroup.has(f.uid);
+            const done = !!sent[f.uid];
+            const sub = f.email && f.email.split('@')[0] !== f.name ? f.email : null;
+            return (
+              <View
+                key={f.uid}
+                style={[
+                  st.friendRow,
+                  idx > 0 && {
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: c.outlineVariant,
+                  },
+                ]}
+              >
+                <View style={[st.avatar, { backgroundColor: riderColor(idx + 1) }]}>
+                  <T v="labelLg" style={{ color: '#FFFFFF' }}>
+                    {(f.name.trim()[0] ?? '?').toUpperCase()}
+                  </T>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T v="bodyLg" numberOfLines={1}>
+                    {f.name}
+                  </T>
+                  {sub ? (
+                    <T v="bodySm" tone="muted" numberOfLines={1}>
+                      {sub}
+                    </T>
+                  ) : null}
+                </View>
+                {joined ? (
+                  <Pill label="In the group" icon="check" tone="primary" />
+                ) : (
+                  <Pressable
+                    onPress={() => void invite(f.uid)}
+                    disabled={sending !== null || done}
+                    accessibilityRole="button"
+                    accessibilityLabel={done ? `${f.name} invited` : `Invite ${f.name}`}
+                    style={({ pressed }) => [
+                      st.chip,
+                      done
+                        ? { backgroundColor: c.surfaceContainerHigh }
+                        : { borderColor: c.primary, borderWidth: 1 },
+                      { opacity: pressed ? 0.7 : sending !== null && sending !== f.uid ? 0.5 : 1 },
+                    ]}
+                  >
+                    {sending === f.uid ? (
+                      <ActivityIndicator size="small" color={c.primary} />
+                    ) : (
+                      <Icon
+                        name={done ? 'check' : 'person-add-alt-1'}
+                        size={16}
+                        color={done ? c.onSurfaceVariant : c.primary}
+                      />
+                    )}
+                    <T v="labelMd" style={{ color: done ? c.onSurfaceVariant : c.primary }}>
+                      {done ? 'Invited' : 'Invite'}
+                    </T>
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
+        </View>
       )}
     </Card>
   );
