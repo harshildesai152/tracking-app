@@ -19,6 +19,7 @@ export function Screen({
   scroll = true,
   contentStyle,
   footer,
+  fab,
 }: {
   title?: string;
   subtitle?: string;
@@ -28,6 +29,8 @@ export function Screen({
   scroll?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
   footer?: ReactNode;
+  /** A main button that floats at the bottom, where the thumb rests. */
+  fab?: ReactNode;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -82,6 +85,11 @@ export function Screen({
         <View style={{ height: insets.top }} />
       )}
       {body}
+      {fab ? (
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: spacing.lg + bottomInset }}>
+          {fab}
+        </View>
+      ) : null}
       {footer ? (
         <View style={[s.footer, { paddingBottom: bottomInset + spacing.md, backgroundColor: c.surfaceContainerLowest, borderTopColor: c.outlineVariant }]}>{footer}</View>
       ) : null}

@@ -8,16 +8,16 @@ import { useApp } from '../state/app';
  */
 export function AmbientGlow() {
   const { colors: c, dark } = useApp();
-  // Design D: only a faint lime and lavender light, so the page stays a calm charcoal or grey.
-  const a = dark ? 0.07 : 0.1;
-  const b = dark ? 0.1 : 0.08;
+  // Green look: a soft green light from the top of every page.
+  const a = dark ? 0.32 : 0.22;
+  const b = dark ? 0.12 : 0.1;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%">
         <Defs>
-          <RadialGradient id="warm" cx="10%" cy="0%" rx="75%" ry="40%">
-            <Stop offset="0" stopColor={dark ? c.primary : c.primaryContainer} stopOpacity={a} />
-            <Stop offset="1" stopColor={dark ? c.primary : c.primaryContainer} stopOpacity={0} />
+          <RadialGradient id="warm" cx="50%" cy="0%" rx="90%" ry="45%">
+            <Stop offset="0" stopColor="#22C55E" stopOpacity={a} />
+            <Stop offset="1" stopColor="#22C55E" stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id="cool" cx="100%" cy="100%" rx="70%" ry="40%">
             <Stop offset="0" stopColor={c.secondary} stopOpacity={b} />

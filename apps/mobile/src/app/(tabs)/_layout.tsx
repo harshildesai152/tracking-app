@@ -56,11 +56,10 @@ export default function TabsLayout() {
         ),
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{ title: 'Discover', tabBarIcon: icon('explore') }}
-      />
-      <Tabs.Screen name="plan" options={{ title: 'Plan', tabBarIcon: icon('route') }} />
+      <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon('dashboard') }} />
+      <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarIcon: icon('explore') }} />
+      {/* Plan opens from Today and Saved, so the bar keeps six tabs. */}
+      <Tabs.Screen name="plan" options={{ title: 'Plan', href: null }} />
       <Tabs.Screen
         name="navigate"
         options={{

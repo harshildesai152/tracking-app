@@ -17,6 +17,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useApp, useColors } from '../state/app';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useReveal } from './motion';
 
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
@@ -252,11 +253,11 @@ export function Pill({ icon, label, tone = 'tertiary', inverse }: { icon?: IconN
   );
 }
 
-/** Design D: solid cards with a soft shadow, so they lift off the page. */
+/** Solid cards with a faint green edge and a soft shadow, so they lift off the page. */
 export function useGlass(): ViewStyle {
   const { colors: c, dark } = useApp();
   return dark
-    ? { backgroundColor: c.surfaceContainerLowest, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3 }
+    ? { backgroundColor: c.surfaceContainerLowest, borderWidth: 1, borderColor: 'rgba(74,222,128,0.08)', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3 }
     : { backgroundColor: c.surfaceContainerLowest, shadowColor: '#1B1B2F', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 2 };
 }
 
@@ -302,11 +303,12 @@ export function PressScale({ children, onPress, style, accessibilityLabel }: { c
 /** The top card's colours: white with ink text on the dark theme, ink with white text on the light one. */
 export function useHeroInk() {
   const { dark } = useApp();
-  return dark ? { bg: '#FFFFFF', ink: '#121214', soft: '#9A9AA3', track: '#ECECF1' } : { bg: '#16161A', ink: '#FFFFFF', soft: '#8E8E96', track: '#2C2C33' };
+  // Green look: a deep green card with a soft glow on both themes, white text on it.
+  return dark ? { bg: '#123222', ink: '#FFFFFF', soft: '#9FC2AC', track: '#1E4430' } : { bg: '#0B2416', ink: '#FFFFFF', soft: '#9FC2AC', track: '#1E4430' };
 }
 
 /**
- * Design D: the big top card of a main page. White on the dark theme and ink on the light one,
+ * The big top card of a main page: deep green with a soft glow and white text,
  * with the page's main number large and its decimals or unit smaller and lighter.
  */
 export function HeroCard({
@@ -327,7 +329,8 @@ export function HeroCard({
   const { bg, ink, soft } = useHeroInk();
   const reveal = useReveal();
   return (
-    <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={[styles.hero, { backgroundColor: bg }, reveal.style]}>
+    <Animated.View ref={reveal.ref} onLayout={reveal.onLayout} style={[styles.hero, { backgroundColor: bg, overflow: 'hidden' }, reveal.style]}>
+      <GreenGlow />
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.sm }}>
         <T v="bodySm" style={{ color: soft }}>
           {label}
@@ -352,15 +355,31 @@ export function HeroCard({
 
 /** A thick progress bar for the top card; it fills with a spring when the page opens. */
 export function HeroBar({ fraction }: { fraction: number }) {
-  const { dark } = useApp();
   const v = useRef(new Animated.Value(0)).current;
   const f = Math.max(0, Math.min(1, fraction));
   useEffect(() => {
     Animated.spring(v, { toValue: f, useNativeDriver: false, speed: 6, bounciness: 4 }).start();
   }, [f, v]);
   return (
-    <View style={{ height: 12, borderRadius: 6, backgroundColor: dark ? '#ECECF1' : '#2C2C33', overflow: 'hidden', marginTop: spacing.xs }}>
-      <Animated.View style={{ height: 12, borderRadius: 6, backgroundColor: dark ? '#AD87FF' : '#DAFF72', width: v.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }} />
+    <View style={{ height: 12, borderRadius: 6, backgroundColor: '#1E4430', overflow: 'hidden', marginTop: spacing.xs }}>
+      <Animated.View style={{ height: 12, borderRadius: 6, backgroundColor: '#4ADE80', width: v.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }} />
+    </View>
+  );
+}
+
+/** A soft green light in the top corner of a card. */
+export function GreenGlow({ at = 'top' }: { at?: 'top' | 'corner' }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <RadialGradient id="gg" cx={at === 'top' ? '50%' : '100%'} cy="0%" rx="80%" ry="90%">
+            <Stop offset="0" stopColor="#4ADE80" stopOpacity={0.35} />
+            <Stop offset="1" stopColor="#4ADE80" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#gg)" />
+      </Svg>
     </View>
   );
 }
@@ -372,11 +391,11 @@ export function splitFigure(text: string): { value: string; small: string } {
   return { value: m[1]!, small: m[2]! };
 }
 
-/** Design D: a bold coloured tile with a label, a figure and a line under it. */
+/** A bold coloured tile with a label, a figure and a line under it. */
 export function Tile({ label, value, sub, color = 'lime', onPress, style }: { label: string; value: string; sub?: string; color?: 'lime' | 'lavender' | 'mint' | 'plain'; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   const bg = color === 'lime' ? c.primaryContainer : color === 'lavender' ? c.secondaryContainer : color === 'mint' ? c.tertiaryContainer : c.surfaceContainer;
-  const ink = color === 'plain' ? c.onSurface : '#121214';
+  const ink = color === 'plain' ? c.onSurface : color === 'lime' ? '#04140A' : '#06301A';
   const reveal = useReveal(60);
   const body = (
     <>
