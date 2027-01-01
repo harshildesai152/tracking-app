@@ -57,7 +57,7 @@ export function groupErrorText(e: unknown): string {
     case 'full':
       return 'This group already has 8 members.';
     case 'denied':
-      return 'The group did not accept this. If you just set up Firebase, check that the rules were published.';
+      return "The group server didn't allow this. Its database rules are probably older than this app: paste the newest rules in the Firebase console and tap Publish.";
     default:
       return 'Something went wrong. Try again.';
   }

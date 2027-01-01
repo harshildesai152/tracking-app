@@ -264,7 +264,13 @@ export async function createGroup(name: string): Promise<Joined> {
     } catch (e) {
       const err = toError(e);
       if (err.code !== 'denied') throw err;
-      // Someone took the code at the same moment: try another.
+      // A refusal is a code clash only if someone took this code in the moment since we looked.
+      // Otherwise the database said no to the group itself (for example rules older than the app),
+      // and trying other codes would only end in a vague error.
+      const taken = await get(ref(db, groupPath(code, 'meta')))
+        .then((s) => s.exists())
+        .catch(() => false);
+      if (!taken) throw err;
     }
   }
   throw new GroupOnlineError('unknown');
